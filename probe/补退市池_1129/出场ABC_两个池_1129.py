@@ -25,9 +25,9 @@ def 读():
     hold = json.load(open(os.path.join(ROOT, "probe/新策略_1106/holdout_newpool_1106.json"), encoding="utf-8")); hs = set(hold["留出池名单"])
     pool = pd.read_csv(RANK, usecols=["year", "symbol"]); pool = pool[(pool.year >= 2005) & (pool.year <= 2014) & ~pool.symbol.isin(hs)]
     yrs = pool.groupby("symbol").year.apply(set).to_dict(); syms = set(yrs)
-    W = pd.read_parquet(PAN); W = W.loc[:"2014-12-31"]
-    keep = [c for c in W.columns if c[0] in ("open", "high", "low", "close") and c[1] in syms]
-    W = W[keep].astype("float32")
+    sys.path.insert(0, HERE); import 环境2004补退市_1129 as E
+    P = E.读面板(PAN)                                   # 省内存的读法，数值不变
+    W = pd.concat({f: P[f].loc[:"2014-12-31", [c for c in P[f].columns if c in syms]].astype("float32") for f in ("open", "high", "low", "close")}, axis=1); del P
     spx = pd.read_csv(os.path.join(ROOT, "market_ext_1105/指数长历史_1123/标普500指数_日线.csv"))
     dc = [c for c in spx.columns if "date" in c.lower() or "日期" in c][0]; cc = [c for c in spx.columns if c.lower() in ("close", "收盘", "adj_close")][0]
     spx = spx.set_index(pd.to_datetime(spx[dc]))[cc].astype(float).sort_index(); m200 = spx.rolling(200).mean(); m50 = spx.rolling(50).mean()

@@ -17,13 +17,15 @@ D = Q.G.L.读("标普500指数").loc[:Q.封]
 灯 = Q.灯(D)
 def 最深(r):
     cum = np.concatenate([[0], np.cumsum(r)]); return float((np.maximum.accumulate(cum) - cum).max())
-目录 = {"旧": os.path.join(ROOT, "probe/成绩单_1122/out_手册_修"), "新": os.path.join(HERE, "out_新")}
+目录 = {"旧": os.path.join(ROOT, "probe/成绩单_1122/out_手册_修"), "新": os.path.join(HERE, "out_新"), "新去疑似拆股": os.path.join(HERE, "out_新_去疑似拆股")}
 a, b = "2005-01-01", "2014-12-31"; yrs = (pd.Timestamp(b) - pd.Timestamp(a)).days / 365.25
 rows = []; 汇 = {}
 for 池, d in 目录.items():
     X = []
     for nm in 三十四条:
-        t = pd.read_csv(os.path.join(d, f"流水_二_{nm}.csv"), parse_dates=["entry_date", "exit_date"])
+        f_ = os.path.join(d, f"流水_二_{nm}.csv")
+        if not os.path.exists(f_): f_ = os.path.join(HERE, "out_旧", f"流水_二_{nm}.csv")     # 技-6-行业：同环境修过坏点重跑的
+        t = pd.read_csv(f_, parse_dates=["entry_date", "exit_date"])
         t = t[(t.exit_date <= Q.封) & (t.entry_date >= a) & (t.entry_date <= b)].sort_values("exit_date")
         r = t.r_multiple_net.to_numpy(float); 坏 = int(np.isnan(r).sum()); r = np.nan_to_num(r)     # NaN 的几笔按 0 计（《585》错号 #142：原来整条变 NaN 掉出表）
         L_ = 灯.reindex(t.entry_date, method="ffill").to_numpy()
