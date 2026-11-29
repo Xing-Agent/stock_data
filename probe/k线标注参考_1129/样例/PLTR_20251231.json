@@ -1,0 +1,376 @@
+{
+ "schema": "xing.chart_annotations/v0",
+ "calc_id": "c_20251231_PLTR_913a1b",
+ "symbol": "PLTR",
+ "timeframe_shown": "1d",
+ "price_basis": "raw",
+ "data_asof": "2025-12-31T16:00:00-05:00",
+ "plan_id": null,
+ "valid_until": null,
+ "on_symbol_change": "clear",
+ "on_timeframe_change": "keep",
+ "context": {
+  "close": 177.75,
+  "atr14": 6.87,
+  "adx14": 13.0,
+  "flat": true,
+  "pivot_n": 5,
+  "notes": [
+   "现在是横着磨，没有明显方向，拉回撤容易出假信号，只标了箱体上下沿。"
+  ]
+ },
+ "annotations": [
+  {
+   "kind": "band",
+   "role": "resistance",
+   "label": "历史 4 次受阻区（187.55–189.62）｜收盘站上则转强",
+   "price": 187.55,
+   "price_high": 189.62,
+   "t_start": "2025-08-12",
+   "t_end": null,
+   "points": [
+    {
+     "t": "2025-09-23",
+     "p": 185.75
+    },
+    {
+     "t": "2025-10-02",
+     "p": 188.2
+    },
+    {
+     "t": "2025-08-12",
+     "p": 190.0
+    },
+    {
+     "t": "2025-12-10",
+     "p": 190.39
+    }
+   ],
+   "source_tf": "1d",
+   "source_note": "碰过 4 次，最近一次 2025-12-10",
+   "trigger": "close",
+   "text_only_on_chart": false,
+   "id": "a1"
+  },
+  {
+   "kind": "band",
+   "role": "support",
+   "label": "历史 3 次止跌区（169.31–171.37）｜收盘跌破则转弱",
+   "price": 169.31,
+   "price_high": 171.37,
+   "t_start": "2025-10-03",
+   "t_end": null,
+   "points": [
+    {
+     "t": "2025-10-22",
+     "p": 169.42
+    },
+    {
+     "t": "2025-10-03",
+     "p": 170.77
+    },
+    {
+     "t": "2025-10-14",
+     "p": 170.82
+    }
+   ],
+   "source_tf": "1d",
+   "source_note": "碰过 3 次，最近一次 2025-10-22",
+   "trigger": "close",
+   "text_only_on_chart": false,
+   "id": "a2"
+  },
+  {
+   "kind": "band",
+   "role": "support",
+   "label": "历史 4 次止跌区（147.69–149.75）｜收盘跌破则转弱",
+   "price": 147.69,
+   "price_high": 149.75,
+   "t_start": "2025-06-26",
+   "t_end": null,
+   "points": [
+    {
+     "t": "2025-11-21",
+     "p": 147.56
+    },
+    {
+     "t": "2025-09-05",
+     "p": 148.04
+    },
+    {
+     "t": "2025-06-26",
+     "p": 148.22
+    },
+    {
+     "t": "2025-08-01",
+     "p": 151.06
+    }
+   ],
+   "source_tf": "1d",
+   "source_note": "碰过 4 次，最近一次 2025-11-21",
+   "trigger": "close",
+   "text_only_on_chart": false,
+   "id": "a3"
+  },
+  {
+   "kind": "hline",
+   "role": "resistance",
+   "label": "箱体上沿 198.88（收盘算）",
+   "price": 198.88,
+   "price_high": null,
+   "t_start": "2025-12-03",
+   "t_end": null,
+   "points": null,
+   "source_tf": "1d",
+   "source_note": "最近 20 根的最高 / 最低",
+   "trigger": "close",
+   "text_only_on_chart": false,
+   "id": "a4"
+  },
+  {
+   "kind": "hline",
+   "role": "support",
+   "label": "箱体下沿 168.83（收盘算）",
+   "price": 168.83,
+   "price_high": null,
+   "t_start": "2025-12-03",
+   "t_end": null,
+   "points": null,
+   "source_tf": "1d",
+   "source_note": "最近 20 根的最高 / 最低",
+   "trigger": "close",
+   "text_only_on_chart": false,
+   "id": "a5"
+  },
+  {
+   "kind": "measure",
+   "role": "info",
+   "label": "-10.6%，6 根",
+   "price": null,
+   "price_high": null,
+   "t_start": "2025-12-22",
+   "t_end": "2025-12-31",
+   "points": [
+    {
+     "t": "2025-12-22",
+     "p": 198.88,
+     "name": "起点"
+    },
+    {
+     "t": "2025-12-31",
+     "p": 177.75,
+     "name": "终点"
+    }
+   ],
+   "pct": -10.6,
+   "bars": 6,
+   "source_tf": "1d",
+   "source_note": "从最近一个确认的转折点量起（默认值）",
+   "trigger": "close",
+   "text_only_on_chart": false,
+   "id": "a6"
+  },
+  {
+   "kind": "gap",
+   "role": "info",
+   "label": "2025-12-29 向下缺口（187.20–188.62）未补",
+   "price": 187.2,
+   "price_high": 188.62,
+   "t_start": "2025-12-29",
+   "t_end": null,
+   "points": null,
+   "source_tf": "1d",
+   "source_note": "今天最低高过昨天最高（或反过来）",
+   "trigger": "touch",
+   "text_only_on_chart": false,
+   "id": "a7"
+  },
+  {
+   "kind": "gap",
+   "role": "info",
+   "label": "2025-11-04 向下缺口（195.70–201.82）未补",
+   "price": 195.7,
+   "price_high": 201.82,
+   "t_start": "2025-11-04",
+   "t_end": null,
+   "points": null,
+   "source_tf": "1d",
+   "source_note": "今天最低高过昨天最高（或反过来）",
+   "trigger": "touch",
+   "text_only_on_chart": false,
+   "id": "a8"
+  },
+  {
+   "kind": "gap",
+   "role": "info",
+   "label": "2025-04-23 向上缺口（96.34–97.83）未补",
+   "price": 96.34,
+   "price_high": 97.83,
+   "t_start": "2025-04-23",
+   "t_end": null,
+   "points": null,
+   "source_tf": "1d",
+   "source_note": "今天最低高过昨天最高（或反过来）",
+   "trigger": "touch",
+   "text_only_on_chart": false,
+   "id": "a9"
+  },
+  {
+   "kind": "volume_profile",
+   "role": "info",
+   "label": "最近 120 根成交最集中（154.60–158.03）",
+   "price": 154.6,
+   "price_high": 158.03,
+   "t_start": "2025-07-14",
+   "t_end": null,
+   "bins": [
+    {
+     "p_lo": 148.58,
+     "p_hi": 150.3,
+     "vol": 190781395
+    },
+    {
+     "p_lo": 150.3,
+     "p_hi": 152.02,
+     "vol": 102709799
+    },
+    {
+     "p_lo": 152.02,
+     "p_hi": 153.74,
+     "vol": 127627530
+    },
+    {
+     "p_lo": 153.74,
+     "p_hi": 155.45,
+     "vol": 345607776
+    },
+    {
+     "p_lo": 155.45,
+     "p_hi": 157.17,
+     "vol": 810787286
+    },
+    {
+     "p_lo": 157.17,
+     "p_hi": 158.89,
+     "vol": 505370710
+    },
+    {
+     "p_lo": 160.61,
+     "p_hi": 162.33,
+     "vol": 227445061
+    },
+    {
+     "p_lo": 162.33,
+     "p_hi": 164.05,
+     "vol": 97883059
+    },
+    {
+     "p_lo": 164.05,
+     "p_hi": 165.77,
+     "vol": 88133712
+    },
+    {
+     "p_lo": 165.77,
+     "p_hi": 167.49,
+     "vol": 150532023
+    },
+    {
+     "p_lo": 167.49,
+     "p_hi": 169.2,
+     "vol": 114234611
+    },
+    {
+     "p_lo": 169.2,
+     "p_hi": 170.92,
+     "vol": 69966629
+    },
+    {
+     "p_lo": 170.92,
+     "p_hi": 172.64,
+     "vol": 213422447
+    },
+    {
+     "p_lo": 172.64,
+     "p_hi": 174.36,
+     "vol": 361704344
+    },
+    {
+     "p_lo": 174.36,
+     "p_hi": 176.08,
+     "vol": 191925720
+    },
+    {
+     "p_lo": 176.08,
+     "p_hi": 177.8,
+     "vol": 320629299
+    },
+    {
+     "p_lo": 177.8,
+     "p_hi": 179.52,
+     "vol": 346151456
+    },
+    {
+     "p_lo": 179.52,
+     "p_hi": 181.23,
+     "vol": 380063875
+    },
+    {
+     "p_lo": 181.23,
+     "p_hi": 182.95,
+     "vol": 547634820
+    },
+    {
+     "p_lo": 182.95,
+     "p_hi": 184.67,
+     "vol": 283535699
+    },
+    {
+     "p_lo": 184.67,
+     "p_hi": 186.39,
+     "vol": 130989027
+    },
+    {
+     "p_lo": 186.39,
+     "p_hi": 188.11,
+     "vol": 371347716
+    },
+    {
+     "p_lo": 188.11,
+     "p_hi": 189.83,
+     "vol": 111616059
+    },
+    {
+     "p_lo": 189.83,
+     "p_hi": 191.55,
+     "vol": 171200585
+    },
+    {
+     "p_lo": 193.27,
+     "p_hi": 194.98,
+     "vol": 280672473
+    },
+    {
+     "p_lo": 198.42,
+     "p_hi": 200.14,
+     "vol": 65537255
+    },
+    {
+     "p_lo": 200.14,
+     "p_hi": 201.86,
+     "vol": 52697644
+    },
+    {
+     "p_lo": 207.01,
+     "p_hi": 208.73,
+     "vol": 81016835
+    }
+   ],
+   "points": null,
+   "source_tf": "1d",
+   "source_note": "按收盘价分格、按量加权",
+   "trigger": "close",
+   "text_only_on_chart": false,
+   "id": "a10"
+  }
+ ]
+}

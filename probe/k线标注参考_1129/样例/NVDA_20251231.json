@@ -1,0 +1,427 @@
+{
+ "schema": "xing.chart_annotations/v0",
+ "calc_id": "c_20251231_NVDA_392f21",
+ "symbol": "NVDA",
+ "timeframe_shown": "1d",
+ "price_basis": "adjusted_forward_splits_only",
+ "data_asof": "2025-12-31T16:00:00-05:00",
+ "plan_id": null,
+ "valid_until": null,
+ "on_symbol_change": "clear",
+ "on_timeframe_change": "keep",
+ "context": {
+  "close": 186.5,
+  "atr14": 5.29,
+  "adx14": 13.0,
+  "flat": true,
+  "pivot_n": 5,
+  "notes": [
+   "现在是横着磨，没有明显方向，拉回撤容易出假信号，只标了箱体上下沿。"
+  ]
+ },
+ "annotations": [
+  {
+   "kind": "band",
+   "role": "resistance",
+   "label": "历史 2 次受阻区（195.02–196.60）｜收盘站上则转强",
+   "price": 195.02,
+   "price_high": 196.6,
+   "t_start": "2025-10-10",
+   "t_end": null,
+   "points": [
+    {
+     "t": "2025-10-10",
+     "p": 195.62
+    },
+    {
+     "t": "2025-11-20",
+     "p": 196.0
+    }
+   ],
+   "source_tf": "1d",
+   "source_note": "碰过 2 次，最近一次 2025-11-20",
+   "trigger": "close",
+   "text_only_on_chart": false,
+   "id": "a1"
+  },
+  {
+   "kind": "band",
+   "role": "support",
+   "label": "历史 3 次止跌区（177.86–179.44）｜收盘跌破则转弱",
+   "price": 177.86,
+   "price_high": 179.44,
+   "t_start": "2025-09-11",
+   "t_end": null,
+   "points": [
+    {
+     "t": "2025-10-22",
+     "p": 176.76
+    },
+    {
+     "t": "2025-11-07",
+     "p": 178.91
+    },
+    {
+     "t": "2025-09-11",
+     "p": 180.28
+    }
+   ],
+   "source_tf": "1d",
+   "source_note": "碰过 3 次，最近一次 2025-11-07",
+   "trigger": "close",
+   "text_only_on_chart": false,
+   "id": "a2"
+  },
+  {
+   "kind": "band",
+   "role": "support",
+   "label": "历史 5 次止跌区（168.80–170.39）｜收盘跌破则转弱",
+   "price": 168.8,
+   "price_high": 170.39,
+   "t_start": "2025-08-01",
+   "t_end": null,
+   "points": [
+    {
+     "t": "2025-09-17",
+     "p": 168.41
+    },
+    {
+     "t": "2025-08-20",
+     "p": 168.8
+    },
+    {
+     "t": "2025-11-25",
+     "p": 169.55
+    },
+    {
+     "t": "2025-12-17",
+     "p": 170.31
+    },
+    {
+     "t": "2025-08-01",
+     "p": 170.89
+    }
+   ],
+   "source_tf": "1d",
+   "source_note": "碰过 5 次，最近一次 2025-12-17",
+   "trigger": "close",
+   "text_only_on_chart": false,
+   "id": "a3"
+  },
+  {
+   "kind": "hline",
+   "role": "resistance",
+   "label": "箱体上沿 192.69（收盘算）",
+   "price": 192.69,
+   "price_high": null,
+   "t_start": "2025-12-03",
+   "t_end": null,
+   "points": null,
+   "source_tf": "1d",
+   "source_note": "最近 20 根的最高 / 最低",
+   "trigger": "close",
+   "text_only_on_chart": false,
+   "id": "a4"
+  },
+  {
+   "kind": "hline",
+   "role": "support",
+   "label": "箱体下沿 170.31（收盘算）",
+   "price": 170.31,
+   "price_high": null,
+   "t_start": "2025-12-03",
+   "t_end": null,
+   "points": null,
+   "source_tf": "1d",
+   "source_note": "最近 20 根的最高 / 最低",
+   "trigger": "close",
+   "text_only_on_chart": false,
+   "id": "a5"
+  },
+  {
+   "kind": "measure",
+   "role": "info",
+   "label": "+9.5%，9 根",
+   "price": null,
+   "price_high": null,
+   "t_start": "2025-12-17",
+   "t_end": "2025-12-31",
+   "points": [
+    {
+     "t": "2025-12-17",
+     "p": 170.31,
+     "name": "起点"
+    },
+    {
+     "t": "2025-12-31",
+     "p": 186.5,
+     "name": "终点"
+    }
+   ],
+   "pct": 9.5,
+   "bars": 9,
+   "source_tf": "1d",
+   "source_note": "从最近一个确认的转折点量起（默认值）",
+   "trigger": "close",
+   "text_only_on_chart": false,
+   "id": "a6"
+  },
+  {
+   "kind": "gap",
+   "role": "info",
+   "label": "2025-12-22 向上缺口（181.45–182.35）未补",
+   "price": 181.45,
+   "price_high": 182.35,
+   "t_start": "2025-12-22",
+   "t_end": null,
+   "points": null,
+   "source_tf": "1d",
+   "source_note": "今天最低高过昨天最高（或反过来）",
+   "trigger": "touch",
+   "text_only_on_chart": false,
+   "id": "a7"
+  },
+  {
+   "kind": "gap",
+   "role": "info",
+   "label": "2025-11-04 向下缺口（203.97–205.56）未补",
+   "price": 203.97,
+   "price_high": 205.56,
+   "t_start": "2025-11-04",
+   "t_end": null,
+   "points": null,
+   "source_tf": "1d",
+   "source_note": "今天最低高过昨天最高（或反过来）",
+   "trigger": "touch",
+   "text_only_on_chart": false,
+   "id": "a8"
+  },
+  {
+   "kind": "gap",
+   "role": "info",
+   "label": "2025-07-09 向上缺口（160.22–161.16）未补",
+   "price": 160.22,
+   "price_high": 161.16,
+   "t_start": "2025-07-09",
+   "t_end": null,
+   "points": null,
+   "source_tf": "1d",
+   "source_note": "今天最低高过昨天最高（或反过来）",
+   "trigger": "touch",
+   "text_only_on_chart": false,
+   "id": "a9"
+  },
+  {
+   "kind": "volume_profile",
+   "role": "info",
+   "label": "最近 120 根成交最集中（179.28–181.92）",
+   "price": 179.28,
+   "price_high": 181.92,
+   "t_start": "2025-07-14",
+   "t_end": null,
+   "bins": [
+    {
+     "p_lo": 164.07,
+     "p_hi": 165.39,
+     "vol": 136975754
+    },
+    {
+     "p_lo": 166.71,
+     "p_hi": 168.04,
+     "vol": 417555762
+    },
+    {
+     "p_lo": 168.04,
+     "p_hi": 169.36,
+     "vol": 163769133
+    },
+    {
+     "p_lo": 169.36,
+     "p_hi": 170.68,
+     "vol": 373309857
+    },
+    {
+     "p_lo": 170.68,
+     "p_hi": 172.0,
+     "vol": 1419826045
+    },
+    {
+     "p_lo": 172.0,
+     "p_hi": 173.33,
+     "vol": 307297535
+    },
+    {
+     "p_lo": 173.33,
+     "p_hi": 174.65,
+     "vol": 875184279
+    },
+    {
+     "p_lo": 174.65,
+     "p_hi": 175.97,
+     "vol": 1039502999
+    },
+    {
+     "p_lo": 175.97,
+     "p_hi": 177.29,
+     "vol": 1149800779
+    },
+    {
+     "p_lo": 177.29,
+     "p_hi": 178.62,
+     "vol": 2051615485
+    },
+    {
+     "p_lo": 178.62,
+     "p_hi": 179.94,
+     "vol": 1389162875
+    },
+    {
+     "p_lo": 179.94,
+     "p_hi": 181.26,
+     "vol": 2264993486
+    },
+    {
+     "p_lo": 181.26,
+     "p_hi": 182.58,
+     "vol": 2264934990
+    },
+    {
+     "p_lo": 182.58,
+     "p_hi": 183.91,
+     "vol": 1568431765
+    },
+    {
+     "p_lo": 183.91,
+     "p_hi": 185.23,
+     "vol": 282460629
+    },
+    {
+     "p_lo": 185.23,
+     "p_hi": 186.55,
+     "vol": 848248962
+    },
+    {
+     "p_lo": 186.55,
+     "p_hi": 187.87,
+     "vol": 1027162035
+    },
+    {
+     "p_lo": 187.87,
+     "p_hi": 189.2,
+     "vol": 1093964118
+    },
+    {
+     "p_lo": 189.2,
+     "p_hi": 190.52,
+     "vol": 361465477
+    },
+    {
+     "p_lo": 190.52,
+     "p_hi": 191.84,
+     "vol": 293192996
+    },
+    {
+     "p_lo": 191.84,
+     "p_hi": 193.16,
+     "vol": 359480561
+    },
+    {
+     "p_lo": 193.16,
+     "p_hi": 194.48,
+     "vol": 154935263
+    },
+    {
+     "p_lo": 194.48,
+     "p_hi": 195.81,
+     "vol": 166849081
+    },
+    {
+     "p_lo": 198.45,
+     "p_hi": 199.77,
+     "vol": 387816454
+    },
+    {
+     "p_lo": 199.77,
+     "p_hi": 201.1,
+     "vol": 297986180
+    },
+    {
+     "p_lo": 202.42,
+     "p_hi": 203.74,
+     "vol": 358666621
+    },
+    {
+     "p_lo": 206.39,
+     "p_hi": 207.71,
+     "vol": 489096849
+    }
+   ],
+   "points": null,
+   "source_tf": "1d",
+   "source_note": "按收盘价分格、按量加权",
+   "trigger": "close",
+   "text_only_on_chart": false,
+   "id": "a10"
+  },
+  {
+   "kind": "event",
+   "role": "info",
+   "label": "除息 每股 0.01",
+   "event_type": "dividend",
+   "t_start": "2025-03-12",
+   "price": null,
+   "price_high": null,
+   "points": null,
+   "source_tf": "1d",
+   "source_note": "公司公告",
+   "trigger": null,
+   "text_only_on_chart": true,
+   "id": "a11"
+  },
+  {
+   "kind": "event",
+   "role": "info",
+   "label": "除息 每股 0.01",
+   "event_type": "dividend",
+   "t_start": "2025-06-11",
+   "price": null,
+   "price_high": null,
+   "points": null,
+   "source_tf": "1d",
+   "source_note": "公司公告",
+   "trigger": null,
+   "text_only_on_chart": true,
+   "id": "a12"
+  },
+  {
+   "kind": "event",
+   "role": "info",
+   "label": "除息 每股 0.01",
+   "event_type": "dividend",
+   "t_start": "2025-09-11",
+   "price": null,
+   "price_high": null,
+   "points": null,
+   "source_tf": "1d",
+   "source_note": "公司公告",
+   "trigger": null,
+   "text_only_on_chart": true,
+   "id": "a13"
+  },
+  {
+   "kind": "event",
+   "role": "info",
+   "label": "除息 每股 0.01",
+   "event_type": "dividend",
+   "t_start": "2025-12-04",
+   "price": null,
+   "price_high": null,
+   "points": null,
+   "source_tf": "1d",
+   "source_note": "公司公告",
+   "trigger": null,
+   "text_only_on_chart": true,
+   "id": "a14"
+  }
+ ]
+}
