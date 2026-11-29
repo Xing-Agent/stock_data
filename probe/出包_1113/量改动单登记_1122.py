@@ -64,6 +64,19 @@ def 题对得上(题, 描述):
     return any(a[i:i + 3] in b for i in range(max(len(a) - 2, 0)))
 
 
+def 挪出去的流水(目录):
+    """1129 清卡：用户在产品里能看到卡的正文，卡头那段「哪天改了什么」原样挪到了 手册/卡改动记录_1129/<卡>.md。
+    判据没变，只是换了个地方读同一段字。🔴 版本最大的排最前（原卡头不是严格倒序，这里排一下）。"""
+    q = os.path.join(ROOT, "手册", "卡改动记录_1129", 目录 + ".md")
+    if not os.path.isfile(q):
+        return ""
+    行们 = [l for l in io.open(q, encoding="utf-8").read().splitlines() if re.search(r"\*\*(v[\d.]+)\s*[（(]", l)]
+    def 键(l):
+        m = re.search(r"\*\*v(\d+)\.(\d+)", l)
+        return (-int(m.group(1)), -int(m.group(2))) if m else (0, 0)
+    return "\n".join(sorted(行们, key=键))
+
+
 def 卡里有过的版本(卡):
     """卡顶部那一行会写「v0.20 = … ；v0.19 = … ；v0.18 = …」的沿革。
     ★★★★★ 为什么要读它：1122 当天踩过一次**假阴性** —— 卡头从 v0.20 跳到 v0.21，
@@ -77,6 +90,7 @@ def 卡里有过的版本(卡):
     if not os.path.isfile(p):
         return None
     头 = "\n".join(io.open(p, encoding="utf-8").read().splitlines()[:40])
+    头 = 挪出去的流水(目录) + "\n" + 头      # 1129：卡里的修改流水挪到了 手册/卡改动记录_1129/，从那里接着读
     return set(re.findall(r"(v[\d.]+)\s*[=（(]", 头))
 
 
@@ -88,7 +102,7 @@ def 卡头版本(卡):
     p = os.path.join(ROOT, "skills_v2", 目录, "SKILL.md")
     if not os.path.isfile(p):
         return None
-    for 行 in io.open(p, encoding="utf-8").read().splitlines()[:40]:
+    for 行 in (挪出去的流水(目录).splitlines() + io.open(p, encoding="utf-8").read().splitlines()[:40]):
         m = re.search(r"\*\*(v[\d.]+)\s*[（(]", 行)
         if m:
             return m.group(1)
