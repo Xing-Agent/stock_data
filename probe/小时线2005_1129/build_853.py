@@ -146,6 +146,15 @@ MANUAL = {'SPF': [('2005-08-30', 2.0)],    # Standard Pacific 1 拆 2(ISE 期权
           'WKC': [('2005-02-16', 2.0), ('2009-12-08', 2.0)],  # 当时叫 World Fuel(INT),两次 1 拆 2(CME 公告 2009-12-08)
           'TDS': [('2005-05-16', 2.0)],    # TDS 每股派 1 股特别普通股(TDS.S),相当于 1 拆 2(2005 年 8-K)
           'NCS': [('2010-03-08', 0.2)]}    # NCI Building Systems 5 并 1(2010 年 8-K)    # 当时叫 Total(TOT),ADR 1 拆 2(普通股 1 拆 4 时 ADR 比例跟着改，F-6 申报)
+# 代码当时指的是别的公司的那几段，丢掉(换成当时真正的代码另取):
+#   WEX 2013-04-15 以前的 WEX 是 Winland Electronics,真正的 WEX(Wright Express)那时叫 WXS
+#   MS 2006-01-17 以前的 MS 是别的证券，摩根士丹利那时叫 MWD(和日线修正《三只票的修正》一致)
+#   T 2005-12-01 以前的 T 是老 AT&T 公司，现在的 AT&T 那时叫 SBC
+#   MGM 2005-05-02 以前的 MGM 是米高梅电影公司，美高梅那时叫 MGG
+#   RBC 用 ROLL 取到的是 RBC Bearings,池子里的 RBC 是 Regal Beloit(当时代码就是 RBC)
+WRONG = {'WEX': ('WEX', '2013-04-15'), 'MS': ('MS', '2006-01-17'), 'T': ('T', '2005-12-01'), 'MGM': ('MGM', '2005-05-02'), 'RBC': ('ROLL', '9999')}
+# 不认的拆股记录(核过是重复记的)
+BLOCK = {('ETFC', '2010-06-30')}   # 1 并 10 只有一次(2010-06-02),Polygon/Yahoo 又记了一条 06-30
 # 和池子里重复的(同一只证券，池子里用的是后来的代码),这里不出，以池子那份为准
 DROP = set(json.load(open(f'{WORK}/drop.json'))) if os.path.exists(f'{WORK}/drop.json') else set()
 spy = json.load(gzip.open(f'{R}/market_etf_1106/SPY/daily.json.gz'))['data']
@@ -168,6 +177,8 @@ for ci in range(0, len(syms), CH):
     T['symbol'] = T['symbol'].map(lambda x: MERGE.get(x, x))
     outs = []
     for sym, part in T.groupby('symbol', sort=True):
+        if sym in WRONG:
+            wt, wd = WRONG[sym]; part = part[~((part.source_ticker == wt) & (part.date_et < wd))]
         part = part.sort_values('time_utc').drop_duplicates('time_utc').reset_index(drop=True)
         tick = part[['source_ticker', 'seg_from', 'seg_to']].drop_duplicates()
         ev, src = lib_splits(sym)
@@ -183,7 +194,7 @@ for ci in range(0, len(syms), CH):
             # 2014 年以后的拆股也折(和 1119 一样折到今天的股数，两段才接得上)
             ev = [(d, r) for d, r in ev if lo_all < d] + add
             if add: src += ' + Polygon/Yahoo 补的'
-        ev = [(d, r) for d, r in ev if 0.01 < r < 100]   # 比例离谱的记录(比如 MOVE 2012-08-29 记成 500 并 1)不认
+        ev = [(d, r) for d, r in ev if 0.01 < r < 100 and (sym, d) not in BLOCK]   # 比例离谱的记录(比如 MOVE 2012-08-29 记成 500 并 1)不认
         if sym in MANUAL: ev += MANUAL[sym]; src += ' + 人工核过的补记'
         ev = sorted(set(ev))
         dts = part['date_et'].values; opn = part['open'].values; cls = part['close'].values
