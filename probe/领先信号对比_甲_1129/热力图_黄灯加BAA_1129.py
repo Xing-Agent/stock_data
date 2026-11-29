@@ -17,6 +17,7 @@ def 拆(D, ev, 起):
     else: S["虚惊·跌不到6%"] = S["虚惊·跌6%到10%"] = 0
     S["对应几个不同的顶"] = int((T["第一次亮"] != "没亮").sum()) if len(T) else 0
     S["逐顶"] = {r["顶"]: (r["第一次亮"], r.get("亮时离顶%"), r["这一轮里亮了几次"]) for r in T.to_dict("records")}
+    S["顶前6个月内亮过"] = {r["顶"]: r.get("顶前6个月内亮过", []) for r in T.to_dict("records")}
     return S
 
 

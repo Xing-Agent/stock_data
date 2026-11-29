@@ -59,10 +59,11 @@ def 灯状态(ev, idx):
 def 评(D, ev, 起, 前=0):
     """前 = 认顶窗口往前放几个月。返回 概要 + 逐顶 + 别的报警（每轮里的每一次都数）。"""
     c = D.close; idx = D.index; tops = [(a, b) for a, b in G.L.真顶(c) if idx[a] < 封 and idx[a] >= 起]
-    ev = [e for e in ev if 起 <= e["确认"] <= 封]; 用 = set(); rows = []
+    全 = [e for e in ev if e["确认"] <= 封]                          # 段开始前亮起、到顶时还亮着的，也要算「到顶时已亮着」
+    ev = [e for e in 全 if 起 <= e["确认"]]; 用 = set(); rows = []
     for a, b in tops:
         ta = idx[a]; w0 = ta - pd.DateOffset(months=前); tb = G.熊底(c, a)
-        亮着 = [e for e in ev if e["确认"] < w0 and (e["解除"] is None or e["解除"] >= ta)]          # 顶之前就亮了、到顶那天还亮着
+        亮着 = [e for e in 全 if e["确认"] < w0 and (e["解除"] is None or e["解除"] >= ta)]          # 顶之前就亮了、到顶那天还亮着
         x = 亮着[-1:] + [e for e in ev if w0 <= e["确认"] <= tb]
         row = {"顶": str(ta.date()), "熊底": str(tb.date()), "整轮跌幅%": round((c.loc[tb] / c.iloc[a] - 1) * 100, 1), "这一轮里亮了几次": len(x), "到顶时已亮着": bool(亮着)}
         if x:
