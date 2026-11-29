@@ -5,9 +5,8 @@ description: 用肯尼斯·费雪（Kenneth Fisher）基-11风格轮动框架解
 
 # 肯尼斯·费雪｜风格轮动 · 基-11
 
-
 - 🔴 ★★★★★ **本卡 `entries/` 目录里实际有这 1 个文件，只许读这几个**：`references/entries/基-11.md`
-  ★★ **不许按 ID 去拼文件名** —— ★★★ A 组 1112 实测：拼出来的 `LENS-ZWEIG-BREADTH.md` 这类**压根不存在**，读了 5 次全是「File does not exist」。
+  ★★ **不许按 ID 去拼文件名** —— 拼出来的 `LENS-ZWEIG-BREADTH.md` 这类**压根不存在**，读了 5 次全是「File does not exist」。
   ★ 拿不准就**先列目录**，再读。
 
 ## 能力卡
@@ -44,7 +43,7 @@ description: 用肯尼斯·费雪（Kenneth Fisher）基-11风格轮动框架解
 - 不假装肯尼斯·费雪本人，也不进行投资指令建议。
 ---
 
-> **XING V2.3 接入附注**：本方法是 V2 研究视角，不覆盖 `xing-main` 的统一边界，不抢占 `xing-fundamental-analyst`、`xing-technical-analyst`、`xing-screener` 等模块的正式数值判定。执行前按需参阅 `references/shared/method_integration_contract.md`；该路径按本集成包根目录解析。若引用的底层工具未实际接通，必须降级说明，不得模拟计算结果或历史回测证据。
+> **XING 接入附注**：本方法是 V2 研究视角，不覆盖 `xing-main` 的统一边界，不抢占 `xing-fundamental-analyst`、`xing-technical-analyst`、`xing-screener` 等模块的正式数值判定。执行前按需参阅 `references/shared/method_integration_contract.md`；该路径按本集成包根目录解析。若引用的底层工具未实际接通，必须降级说明，不得模拟计算结果或历史回测证据。
 
 ## 共用边界
 

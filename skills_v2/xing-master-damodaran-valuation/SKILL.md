@@ -43,4 +43,4 @@ master: damodaran
 进一步说明见 `references/valuation-notes.md`。优先遵守老板 `xing-main` 和 `references/shared/common_boundaries.md`，研究事实复用 `xing-fundamental-analyst`。
 ---
 
-> **XING V2.3 接入附注**：本方法是 V2 研究视角，不覆盖 `xing-main` 的统一边界，不抢占 `xing-fundamental-analyst`、`xing-technical-analyst`、`xing-screener` 等模块的正式数值判定。执行前按需参阅 `references/shared/method_integration_contract.md`；该路径按本集成包根目录解析。若引用的底层工具未实际接通，必须降级说明，不得模拟计算结果或历史回测证据。
+> **XING 接入附注**：本方法是 V2 研究视角，不覆盖 `xing-main` 的统一边界，不抢占 `xing-fundamental-analyst`、`xing-technical-analyst`、`xing-screener` 等模块的正式数值判定。执行前按需参阅 `references/shared/method_integration_contract.md`；该路径按本集成包根目录解析。若引用的底层工具未实际接通，必须降级说明，不得模拟计算结果或历史回测证据。
