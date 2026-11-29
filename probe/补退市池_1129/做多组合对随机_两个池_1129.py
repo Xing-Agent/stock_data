@@ -33,6 +33,8 @@ for 套 in (0, 1):
     for s in cols:
         if not MK[s].loc[a:b].any(): continue
         D = pd.DataFrame({f: W[f][s] for f in ("open", "high", "low", "close", "volume")}).astype(float)
+        if (D[["open", "high", "low", "close"]] == 0).any().any():     # 破产清零那根 0 价：原脚本会除以 0，改成 0.0001 美元（等于亏光），只影响新池的破产股
+            D[["open", "high", "low", "close"]] = D[["open", "high", "low", "close"]].mask(D[["open", "high", "low", "close"]] == 0, 1e-4)
         X = K.跑一只(D, 套, MK[s], a, b, 缓冲=P["缓冲"], 拿=P["拿"], 斜率天=P["斜率天"], 照字面=P["照字面"])
         if X is not None:
             X["品种"] = s; X["段"] = "2005–2014"; L.append(X)
