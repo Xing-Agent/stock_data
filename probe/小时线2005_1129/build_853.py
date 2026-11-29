@@ -5,7 +5,8 @@
 切法和《318》1119 全量一样(常规时段那一段):
   09:30–10:30 … 14:30–15:30,15:30–16:00 是半根;一天 7 根。
   半日交易日(13:00 收盘)到 12:30–13:00 为止,13:00 以后零星的成交(收盘后的补报)丢掉。
-  哪些天是半日，从数据里认:13:00 以后的成交量不到全天一成的交易日(正常日是三到四成，半日不到 4%,分得很开)。
+  哪些天是半日，从数据里认:13:30 以后的成交量不到全天一成的交易日(正常日是三成多，半日几乎为零，分得很开)。
+  (不用 13:00 当界：半日那天 13:00 那根里有收盘集合竞价的成交，有时会超过一成。)
 折算(拆股 / 并股):
   · 池子里本来就有的票：研究库日线的 split_coefficient(和 1119 一样);
   · 池子里缺的退市票：研究库没有日线，用 Polygon 自己的拆股记录(/v3/reference/splits),只认落在这只票取数区间里的;
@@ -68,7 +69,7 @@ else:
         for s, t, a, arr in entries(fp):
             df = et_frame(s, t, a, arr)
             if df is None or df.empty: continue
-            g = df.groupby('d')['v'].sum(); gl = df[df.mins >= 780].groupby('d')['v'].sum(); gc_ = df.groupby('d').size()
+            g = df.groupby('d')['v'].sum(); gl = df[df.mins >= 810].groupby('d')['v'].sum(); gc_ = df.groupby('d').size()
             for d, v in g.items(): tot[d] += v; cnt[d] += gc_[d]
             for d, v in gl.items(): late[d] += v
         gc.collect()
