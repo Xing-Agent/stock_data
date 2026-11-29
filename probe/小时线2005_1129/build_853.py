@@ -137,7 +137,15 @@ MANUAL = {'SPF': [('2005-08-30', 2.0)],    # Standard Pacific 1 拆 2(ISE 期权
           # 池子里的票，研究库日线和 Polygon 都没记(研究库日线也该补，已列给主 chat)
           'ANTM': [('2005-06-01', 2.0)],   # 当时叫 WellPoint(WLP),1 拆 2(2005 年 8-K)
           'NVRI': [('2007-03-27', 2.0)],   # 当时叫 Harsco(HSC),1 拆 2(2007 年 8-K)
-          'TTE': [('2006-05-23', 2.0)]}    # 当时叫 Total(TOT),ADR 1 拆 2(普通股 1 拆 4 时 ADR 比例跟着改，F-6 申报)
+          'TTE': [('2006-05-23', 2.0)],
+          'ECA': [('2005-05-23', 2.0)],    # EnCana 1 拆 2(ISE 期权调整公告 2005-61)
+          'SWM': [('2012-08-22', 2.0)],    # Schweitzer-Mauduit 1 拆 2(2012 年公告)
+          'TECK': [('2007-05-11', 2.0)],   # 当时叫 Teck Cominco(TCK),1 拆 2(2007 年 6-K)
+          'UA': [('2012-07-10', 2.0)],     # Under Armour 1 拆 2(2012 年 8-K:6-25 登记，7-09 派股)
+          'LCII': [('2005-09-08', 2.0)],   # 当时叫 Drew Industries(DW),1 拆 2(2005 年 8-K)
+          'WKC': [('2005-02-16', 2.0), ('2009-12-08', 2.0)],  # 当时叫 World Fuel(INT),两次 1 拆 2(CME 公告 2009-12-08)
+          'TDS': [('2005-05-16', 2.0)],    # TDS 每股派 1 股特别普通股(TDS.S),相当于 1 拆 2(2005 年 8-K)
+          'NCS': [('2010-03-08', 0.2)]}    # NCI Building Systems 5 并 1(2010 年 8-K)    # 当时叫 Total(TOT),ADR 1 拆 2(普通股 1 拆 4 时 ADR 比例跟着改，F-6 申报)
 # 和池子里重复的(同一只证券，池子里用的是后来的代码),这里不出，以池子那份为准
 DROP = set(json.load(open(f'{WORK}/drop.json'))) if os.path.exists(f'{WORK}/drop.json') else set()
 spy = json.load(gzip.open(f'{R}/market_etf_1106/SPY/daily.json.gz'))['data']
