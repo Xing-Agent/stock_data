@@ -137,7 +137,7 @@ MANUAL = {'SPF': [('2005-08-30', 2.0)],    # Standard Pacific 1 拆 2(ISE 期权
           # 池子里的票，研究库日线和 Polygon 都没记(研究库日线也该补，已列给主 chat)
           'ANTM': [('2005-06-01', 2.0)],   # 当时叫 WellPoint(WLP),1 拆 2(2005 年 8-K)
           'NVRI': [('2007-03-27', 2.0)],   # 当时叫 Harsco(HSC),1 拆 2(2007 年 8-K)
-          'TTE': [('2006-05-23', 2.0)]}    # 当时叫 Total(TOT),ADR 1 拆 2(普通股 1 拆 4 时 ADR 比例跟着改，F-6 申报)   # 当时叫 NTL(NTLI):和 Telewest 合并，每股老 NTL 换 2.5 股(ISE 期权调整公告 2006-040);价格在这天跳
+          'TTE': [('2006-05-23', 2.0)]}    # 当时叫 Total(TOT),ADR 1 拆 2(普通股 1 拆 4 时 ADR 比例跟着改，F-6 申报)
 # 和池子里重复的(同一只证券，池子里用的是后来的代码),这里不出，以池子那份为准
 DROP = set(json.load(open(f'{WORK}/drop.json'))) if os.path.exists(f'{WORK}/drop.json') else set()
 spy = json.load(gzip.open(f'{R}/market_etf_1106/SPY/daily.json.gz'))['data']
