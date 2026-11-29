@@ -101,12 +101,30 @@ for fp in RAWS:
 
 
 # ---- 3. 按代码折算 ----
+# 研究库日线的拆股系数：2016 以前在 exam_pre2016_1107,2016 以后在 exam_1042,其余票在 market_ext_1105,三处合起来
+# 再加上《417》《142》日线核查里定成「漏记拆股」的(研究库源头还没改，先在这里补;系数是「之前价格乘几」,拆股比例 = 1 ÷ 系数)
+PATCH = defaultdict(list)
+for f in ('优先核的47处_1123.csv', '剩下的142处_1129.csv'):
+    for x in csv.DictReader(open(f'{R}/market_ext_1105/日线修正_1123/{f}', encoding='utf-8-sig')):
+        if x['结论'] == '漏记拆股' and x['系数']: PATCH[x['代码']].append((x['日期'], round(1 / float(x['系数']), 6)))
+# Yahoo 拆股记录(《562》扫过的 1,514 只):只用整比例的(比例不整的是分拆折算，不在这里折)
+YS = {}
+_y = json.load(gzip.open(os.path.join(os.path.dirname(SPL), 'yahoo_splits_562.json.gz')))['YS2']
+for t, L in _y.items():
+    YS[t] = [(d, n / dd) for d, n, dd in L if max(n, dd) <= 20 and n != dd]
+
+
 def lib_splits(sym):
-    for p in (f'{R}/market_ext_1105/{sym}/daily.json.gz', f'{R}/exam_pre2016_1107/{sym}/daily.json.gz'):
+    ev = []; found = False
+    for p in (f'{R}/market_ext_1105/{sym}/daily.json.gz', f'{R}/exam_pre2016_1107/{sym}/daily.json.gz', f'{R}/exam_1042/{sym}/daily.json'):
         if os.path.exists(p):
-            D = json.load(gzip.open(p)); D = D['data'] if isinstance(D, dict) else D
-            return [(x['date'], float(x['split_coefficient'])) for x in D if x.get('split_coefficient') not in (None, 1, 1.0)], '研究库日线'
-    return None, None
+            found = True
+            D = json.load(gzip.open(p)) if p.endswith('gz') else json.load(open(p)); D = D['data'] if isinstance(D, dict) else D
+            ev += [(x['date'], float(x['split_coefficient'])) for x in D if x.get('split_coefficient') not in (None, 1, 1.0)]
+    if not found: return None, None
+    src = '研究库日线'
+    if PATCH.get(sym): ev += PATCH[sym]; src += ' + 日线核查补的'
+    return sorted(set(ev)), src
 
 
 # 人工核过、Polygon 拆股记录里漏了的拆股(《857》大跳空逐处核：比例正好、公司公告查得到)
@@ -115,7 +133,11 @@ MANUAL = {'SPF': [('2005-08-30', 2.0)],    # Standard Pacific 1 拆 2(ISE 期权
           'LIFE': [('2008-05-28', 2.0)],   # 当时叫 Invitrogen(IVGN), 1 拆 2(公司公告)
           'USTR': [('2011-06-01', 2.0)],   # United Stationers 1 拆 2(2011-03-01 公告)
           'RKT__201507': [('2014-08-28', 2.0)],  # Rock-Tenn 1 拆 2(2014-07-28 公告)
-          'VMED': [('2006-04-03', 2.5)]}   # 当时叫 NTL(NTLI):和 Telewest 合并，每股老 NTL 换 2.5 股(ISE 期权调整公告 2006-040);价格在这天跳
+          'VMED': [('2006-04-03', 2.5)],   # 当时叫 NTL(NTLI):和 Telewest 合并，每股老 NTL 换 2.5 股(ISE 期权调整公告 2006-040);价格在这天跳
+          # 池子里的票，研究库日线和 Polygon 都没记(研究库日线也该补，已列给主 chat)
+          'ANTM': [('2005-06-01', 2.0)],   # 当时叫 WellPoint(WLP),1 拆 2(2005 年 8-K)
+          'NVRI': [('2007-03-27', 2.0)],   # 当时叫 Harsco(HSC),1 拆 2(2007 年 8-K)
+          'TTE': [('2006-05-23', 2.0)]}    # 当时叫 Total(TOT),ADR 1 拆 2(普通股 1 拆 4 时 ADR 比例跟着改，F-6 申报)   # 当时叫 NTL(NTLI):和 Telewest 合并，每股老 NTL 换 2.5 股(ISE 期权调整公告 2006-040);价格在这天跳
 # 和池子里重复的(同一只证券，池子里用的是后来的代码),这里不出，以池子那份为准
 DROP = set(json.load(open(f'{WORK}/drop.json'))) if os.path.exists(f'{WORK}/drop.json') else set()
 spy = json.load(gzip.open(f'{R}/market_etf_1106/SPY/daily.json.gz'))['data']
@@ -144,13 +166,15 @@ for ci in range(0, len(syms), CH):
         # Polygon 拆股记录：用这只票(含改名前)第一天到最后一天的整段(取数只取了够流动性的年份，中间可能有空档，空档里的拆股也要折)
         lo_all, hi_all = part['date_et'].iloc[0], part['date_et'].iloc[-1]
         pev = [(d, r) for t in tick['source_ticker'].unique() for d, r in PS.get(t, []) if lo_all < d <= hi_all]
+        for d, r in YS.get(sym, []):   # Yahoo 的(按研究库代码对)
+            if lo_all < d <= hi_all and not any(abs(r / r2 - 1) < 0.02 and abs((pd.Timestamp(d) - pd.Timestamp(d2)).days) <= 15 for d2, r2 in pev): pev.append((d, r))
         if ev is None: ev, src = pev, 'Polygon 拆股记录'
         else:
             # 池子里的票：研究库日线的拆股系数为主，Polygon 记录里有、研究库前后 15 天内没有同比例的，也拿来核
             add = [(d, r) for d, r in pev if not any(abs(r / r2 - 1) < 0.02 and abs((pd.Timestamp(d) - pd.Timestamp(d2)).days) <= 15 for d2, r2 in ev)]
             # 2014 年以后的拆股也折(和 1119 一样折到今天的股数，两段才接得上)
             ev = [(d, r) for d, r in ev if lo_all < d] + add
-            if add: src += ' + Polygon 补的'
+            if add: src += ' + Polygon/Yahoo 补的'
         ev = [(d, r) for d, r in ev if 0.01 < r < 100]   # 比例离谱的记录(比如 MOVE 2012-08-29 记成 500 并 1)不认
         if sym in MANUAL: ev += MANUAL[sym]; src += ' + 人工核过的补记'
         ev = sorted(set(ev))
