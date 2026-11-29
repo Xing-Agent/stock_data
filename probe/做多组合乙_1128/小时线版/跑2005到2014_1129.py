@@ -2,7 +2,7 @@
 """《868》把《675》小时线版（默认档）和《678》「只做每段第一个扳机」原样搬到 2005–2014。规则一个字不改，对照用《678》的 D（不偷看的随机）。
 数据：
   小时线：market_ext_1105/ 下所有 小时线_2005_2014_* 目录（现在只有「退市补的」1,410 只；池子里那 1,804 只到了以后放进同一类目录，重跑就会一起用上）。
-  日线：丁重建的补退市面板（probe/补退市池_1129/面板_补退市_1129.parquet，照《695》复现）；池子 = 补退市池中档掩膜（流动性池掩膜2004补退市_中_1129.parquet）。
+  日线：退市那批用丁重建的补退市面板（probe/补退市池_1129/面板_补退市_1129.parquet，照《695》复现）；池子那批用它自己的小时线拼（见 拼日线）；池子 = 补退市池中档掩膜（流动性池掩膜2004补退市_中_1129.parquet）。
   标普：SPY 1 小时线 2004–2014（扣标普用同一时刻）。
 退市的票：小时线在退市那天就断了。单子到断的时候还没平：被收购 / 其他原因按最后一根收盘平（照引擎）；破产（怎么退的.csv）按清零算（整笔亏光）。
   到 2014 年底数据结束时还没平的（不是退市），照《675》不进统计。
@@ -25,9 +25,11 @@ PF = pq.ParquetFile(os.path.join(ROOT, "probe/补退市池_1129/面板_补退市
 有日线 = set(n.split("'")[3] for n in names if n.startswith("('close',"))
 ix = [c for c in (PF.schema_arrow.pandas_metadata or {}).get("index_columns", []) if isinstance(c, str)]
 日期 = pd.DatetimeIndex(PF.read(columns=ix).column(0).to_pandas())
-hs = set()
+hs = set(); 池子票 = set()
 for d in dirs:
-    for f in glob.glob(d + "/20*.parquet"): hs |= set(pd.read_parquet(f, columns=["symbol"]).symbol.unique())
+    for f in glob.glob(d + "/20*.parquet"):
+        u = set(pd.read_parquet(f, columns=["symbol"]).symbol.unique()); hs |= u
+        if "池子" in os.path.basename(d): 池子票 |= u
 syms = sorted(hs & 有日线 & set(MK.columns)); print("小时线票", len(hs), "能用的（有日线、在池子名单里）", len(syms), flush=True)
 退 = pd.read_csv(os.path.join(ROOT, "market_ext_1105/退市股日线_1121/怎么退的.csv"))
 破产 = set(退.loc[退["怎么退的"].astype(str).str.contains("破产"), "代码"].astype(str))
@@ -41,6 +43,12 @@ def 日线(ss):
     for s in ss:
         out[s] = pd.DataFrame({f: (t.column(f"('{f}', '{s}')").to_numpy(zero_copy_only=False) if f"('{f}', '{s}')" in have else np.nan) for f in ("open", "high", "low", "close", "volume")}, index=日期).astype(float)
     return out
+
+
+def 拼日线(h):
+    """池子那批的日线用它自己的小时线拼（研究库日线有没折算的拆股、《875》5 只接错公司，小时线这边都已经改对）。收盘不含 16:00 集合竞价那一笔。"""
+    g = h.groupby(h.t.dt.normalize())
+    return pd.DataFrame({"open": g.open.first(), "high": g.high.max(), "low": g.low.min(), "close": g.close.last(), "volume": g.volume.sum()}).astype(float)
 
 
 def 小时(ss):
@@ -72,7 +80,7 @@ for bi, ss in enumerate(包):
     for s in ss:
         h = H[H.symbol == s]
         if len(h) < 300: continue
-        Dd = D[s].dropna(subset=["close"]); days = MK.index[MK[s]]
+        Dd = 拼日线(h) if s in 池子票 else D[s].dropna(subset=["close"]); days = MK.index[MK[s]]
         末 = h.t.iloc[-1]; 退市 = 末 < pd.Timestamp("2014-12-20")
         for 套 in (0, 1):
             for dv in (False, True):
