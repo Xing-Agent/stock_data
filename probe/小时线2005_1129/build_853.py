@@ -141,12 +141,16 @@ for ci in range(0, len(syms), CH):
         part = part.sort_values('time_utc').drop_duplicates('time_utc').reset_index(drop=True)
         tick = part[['source_ticker', 'seg_from', 'seg_to']].drop_duplicates()
         ev, src = lib_splits(sym)
-        if ev is None:
-            ev = []; src = 'Polygon 拆股记录'
-            # 用这只票(含改名前)第一天到最后一天的整段：取数只取了够流动性的年份，中间可能有空档，空档里的拆股也要折
-            lo_all, hi_all = part['date_et'].iloc[0], part['date_et'].iloc[-1]
-            for t in tick['source_ticker'].unique():
-                ev += [(d, r) for d, r in PS.get(t, []) if lo_all < d <= hi_all]
+        # Polygon 拆股记录：用这只票(含改名前)第一天到最后一天的整段(取数只取了够流动性的年份，中间可能有空档，空档里的拆股也要折)
+        lo_all, hi_all = part['date_et'].iloc[0], part['date_et'].iloc[-1]
+        pev = [(d, r) for t in tick['source_ticker'].unique() for d, r in PS.get(t, []) if lo_all < d <= hi_all]
+        if ev is None: ev, src = pev, 'Polygon 拆股记录'
+        else:
+            # 池子里的票：研究库日线的拆股系数为主，Polygon 记录里有、研究库前后 15 天内没有同比例的，也拿来核
+            add = [(d, r) for d, r in pev if not any(abs(r / r2 - 1) < 0.02 and abs((pd.Timestamp(d) - pd.Timestamp(d2)).days) <= 15 for d2, r2 in ev)]
+            # 2014 年以后的拆股也折(和 1119 一样折到今天的股数，两段才接得上)
+            ev = [(d, r) for d, r in ev if lo_all < d] + add
+            if add: src += ' + Polygon 补的'
         ev = [(d, r) for d, r in ev if 0.01 < r < 100]   # 比例离谱的记录(比如 MOVE 2012-08-29 记成 500 并 1)不认
         if sym in MANUAL: ev += MANUAL[sym]; src += ' + 人工核过的补记'
         ev = sorted(set(ev))
@@ -158,7 +162,8 @@ for ci in range(0, len(syms), CH):
         chk = []; use = []
         for d, r in ev:
             i0 = int(np.searchsorted(ud, d)); exp = 1 / r
-            if i0 == 0 or i0 >= len(ud): use.append((d, r)); chk.append(f'{d}×{r:g}(在区间边上，核不了，照记录折)'); continue
+            if i0 >= len(ud): use.append((d, r)); chk.append(f'{d}×{r:g}(在这段数据以后，照研究库折)'); continue
+            if i0 == 0: use.append((d, r)); chk.append(f'{d}×{r:g}(在区间边上，核不了，照记录折)'); continue
             if (pd.Timestamp(ud[i0]) - pd.Timestamp(ud[i0 - 1])).days > 20:
                 use.append((d, r)); chk.append(f'{d}×{r:g}(落在取数空档里，核不了，照记录折)'); continue
             gap = gap_at(ud[i0])
@@ -166,7 +171,7 @@ for ci in range(0, len(syms), CH):
             alt = None
             for x in ud[max(1, i0 - 5): i0 + 6]:
                 g2 = gap_at(x)
-                if g2 and 0.75 < g2 / exp < 1.33: alt = (x, g2); break
+                if g2 and 0.75 < g2 / exp < 1.33 and not any(u == x and abs(r2 / r - 1) < 0.02 for u, r2 in use): alt = (x, g2); break
             if alt: use.append((alt[0], r)); chk.append(f'{d}×{r:g}(记录那天没跳;{alt[0]} 跳 {alt[1]:.3f},应 {exp:.3f} → 日期挪到 {alt[0]})')
             elif 0.85 < gap < 1.18: chk.append(f'{d}×{r:g}(跳 {gap:.3f},应 {exp:.3f} ← 对不上:价格那天没跳，没折)')
             else: use.append((d, r)); chk.append(f'{d}×{r:g}(跳 {gap:.3f},应 {exp:.3f} ← 对不上:照记录折了，要人看)')
