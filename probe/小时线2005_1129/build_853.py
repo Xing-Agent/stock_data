@@ -1,0 +1,184 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""手册 853 / 857:2005–2014 个股 1 小时线(只要常规时段)。
+原料:Polygon 30 分钟线，原始价(adjusted=false),取数时已只留美东 09:30–16:00。
+切法和《318》1119 全量一样(常规时段那一段):
+  09:30–10:30 … 14:30–15:30,15:30–16:00 是半根;一天 7 根。
+  半日交易日(13:00 收盘)到 12:30–13:00 为止,13:00 以后零星的成交(收盘后的补报)丢掉。
+  哪些天是半日，从数据里认:13:00 以后的成交量不到全天一成的交易日(正常日是三到四成，半日不到 4%,分得很开)。
+折算(拆股 / 并股):
+  · 池子里本来就有的票：研究库日线的 split_coefficient(和 1119 一样);
+  · 池子里缺的退市票：研究库没有日线，用 Polygon 自己的拆股记录(/v3/reference/splits),只认落在这只票取数区间里的;
+  · 每条拆股都拿价格核：生效日前最后一根收盘 ÷ 生效日第一根开盘，应约等于 旧股数 ÷ 新股数。
+      对得上 → 折;记录那天没跳、前后 5 个交易日里有一天对得上 → 挪到那天折;
+      那天价格根本没跳 → 不折;跳了但幅度对不上 → 照记录折，标「要人看」。
+  折算价 = 原始价 ÷ adj_factor,折算量 = 原始量 × adj_factor,adj_factor = 这根之后所有拆股的(新股数 ÷ 旧股数)之积。
+  折完以后隔夜开盘比前收涨过 60% 或跌过 40% 的，列在说明里(可能是漏记的拆股，也可能是真行情)。
+省内存的做法：三步走，每步只拿一部分进内存。
+  1. 扫一遍原料，算每天 13:00 以后的成交量占比 → 认半日交易日;
+  2. 每个原料文件单独拼成 1 小时线(原始价),写中间文件;
+  3. 按代码分组读回中间文件，折算、核拆股、写说明，再按年合并。
+用法:python3 build_853.py JOBS_JSON SPLITS_CSV_GZ OUT_DIR WORK_DIR raw1.json.gz raw2.json.gz ...
+  JOBS_JSON:[[symbol, polygon_ticker, from, to], ...]
+"""
+import csv, gzip, json, os, re, sys, glob, gc
+from collections import defaultdict
+import numpy as np, pandas as pd
+import pyarrow as pa, pyarrow.parquet as pq, pyarrow.dataset as ds
+
+R = '/home/claude/stock_data'
+JOBS, SPL, OUT, WORK = sys.argv[1:5]; RAWS = sys.argv[5:]
+os.makedirs(OUT, exist_ok=True); os.makedirs(WORK, exist_ok=True)
+TO = {(s, t, a): b for s, t, a, b in json.load(open(JOBS))}
+PS = defaultdict(list)
+for l in gzip.open(SPL, 'rt'):
+    t, d, f, to = l.strip().split(','); PS[t].append((d, float(to) / float(f)))
+KEY = re.compile(r'"([^"|]+)\|([^"|]+)\|(\d{4}-\d\d-\d\d)":\[')
+
+
+def entries(fp):
+    """一个键一个键地读，不把整份 JSON 变成 Python 对象"""
+    txt = gzip.open(fp, 'rt').read()
+    ms = list(KEY.finditer(txt))
+    for i, m in enumerate(ms):
+        end = ms[i + 1].start() if i + 1 < len(ms) else len(txt)
+        body = txt[m.end() - 1:end].rstrip().rstrip(',').rstrip('}').rstrip()
+        arr = np.array(json.loads(body), dtype='float64').reshape(-1, 7)
+        yield m.group(1), m.group(2), m.group(3), arr
+    del txt
+
+
+def et_frame(s, t, a, arr):
+    b = TO.get((s, t, a))
+    if b is None: print('不在 jobs 里', s, t, a); return None
+    df = pd.DataFrame(arr, columns=['m', 'o', 'h', 'l', 'c', 'v', 'n'])
+    df['dt'] = pd.to_datetime(df['m'].astype('int64') * 60, unit='s', utc=True).dt.tz_convert('America/New_York')
+    df['d'] = df['dt'].dt.strftime('%Y-%m-%d')
+    df = df[(df['d'] >= a) & (df['d'] <= b)].copy()
+    df['mins'] = df['dt'].dt.hour * 60 + df['dt'].dt.minute
+    return df
+
+
+# ---- 1. 半日交易日 ----
+ef = f'{WORK}/半日交易日.json'
+if os.path.exists(ef): EARLY = json.load(open(ef))
+else:
+    tot = defaultdict(float); late = defaultdict(float); cnt = defaultdict(int)
+    for fp in RAWS:
+        for s, t, a, arr in entries(fp):
+            df = et_frame(s, t, a, arr)
+            if df is None or df.empty: continue
+            g = df.groupby('d')['v'].sum(); gl = df[df.mins >= 780].groupby('d')['v'].sum(); gc_ = df.groupby('d').size()
+            for d, v in g.items(): tot[d] += v; cnt[d] += gc_[d]
+            for d, v in gl.items(): late[d] += v
+        gc.collect()
+    EARLY = sorted(d for d in tot if late[d] < 0.1 * tot[d] and cnt[d] > 50)
+    json.dump(EARLY, open(ef, 'w'))
+print('半日交易日', len(EARLY), EARLY)
+ES = set(EARLY)
+
+# ---- 2. 每个原料文件拼成 1 小时线(原始价) ----
+for fp in RAWS:
+    of = f'{WORK}/h_{os.path.basename(fp).split(".")[0]}.parquet'
+    if os.path.exists(of): continue
+    parts = []
+    for s, t, a, arr in entries(fp):
+        df = et_frame(s, t, a, arr)
+        if df is None or df.empty: continue
+        df = df[~(df['d'].isin(ES) & (df.mins >= 780))]
+        k = (df.mins - 570) // 60
+        df['start'] = df['dt'].dt.normalize() + pd.to_timedelta(570 + 60 * k, unit='m')
+        g = df.sort_values('m').groupby('start', sort=True)
+        H = g.agg(open=('o', 'first'), high=('h', 'max'), low=('l', 'min'), close=('c', 'last'), volume=('v', 'sum'), trades=('n', 'sum'),
+                  bars30=('o', 'size')).reset_index()
+        H['symbol'] = s; H['source_ticker'] = t; H['seg_from'] = a; H['seg_to'] = TO[(s, t, a)]
+        H['time_utc'] = H['start'].dt.tz_convert('UTC'); H['date_et'] = H['start'].dt.strftime('%Y-%m-%d')
+        parts.append(H.drop(columns='start'))
+    P = pd.concat(parts, ignore_index=True)
+    P['trades'] = P['trades'].astype('int64'); P['bars30'] = P['bars30'].astype('int32')
+    P.to_parquet(of, index=False); print('中间文件', of, len(P), P.symbol.nunique()); del P, parts; gc.collect()
+
+
+# ---- 3. 按代码折算 ----
+def lib_splits(sym):
+    for p in (f'{R}/market_ext_1105/{sym}/daily.json.gz', f'{R}/exam_pre2016_1107/{sym}/daily.json.gz'):
+        if os.path.exists(p):
+            D = json.load(gzip.open(p)); D = D['data'] if isinstance(D, dict) else D
+            return [(x['date'], float(x['split_coefficient'])) for x in D if x.get('split_coefficient') not in (None, 1, 1.0)], '研究库日线'
+    return None, None
+
+
+spy = json.load(gzip.open(f'{R}/market_etf_1106/SPY/daily.json.gz'))['data']
+CAL = [x['date'] for x in spy if '2005-01-01' <= x['date'] <= '2014-12-31']
+mids = sorted(glob.glob(f'{WORK}/h_*.parquet'))
+dset = ds.dataset(mids)
+syms = sorted(set(pa.concat_arrays([pq.read_table(f, columns=['symbol'])['symbol'].combine_chunks() for f in mids]).to_pylist()))
+print('只数', len(syms))
+info = []; CH = 150
+cols = ['symbol', 'time_utc', 'session', 'open', 'high', 'low', 'close', 'volume', 'open_adj', 'high_adj', 'low_adj', 'close_adj', 'volume_adj',
+        'adj_factor', 'trades', 'bars30', 'source_ticker']
+for ci in range(0, len(syms), CH):
+    chunk = syms[ci:ci + CH]
+    T = dset.to_table(filter=ds.field('symbol').isin(chunk)).to_pandas()
+    outs = []
+    for sym, part in T.groupby('symbol', sort=True):
+        part = part.sort_values('time_utc').drop_duplicates('time_utc').reset_index(drop=True)
+        tick = part[['source_ticker', 'seg_from', 'seg_to']].drop_duplicates()
+        ev, src = lib_splits(sym)
+        if ev is None:
+            ev = []; src = 'Polygon 拆股记录'
+            for t, a, b in tick.itertuples(index=False):
+                ev += [(d, r) for d, r in PS.get(t, []) if a < d <= b]
+        ev = sorted(set(ev))
+        dts = part['date_et'].values; opn = part['open'].values; cls = part['close'].values
+        ud = np.unique(dts); first = {d: i for i, d in reversed(list(enumerate(dts)))}
+        def gap_at(d):
+            i = first.get(d)
+            return None if i is None or i == 0 else opn[i] / cls[i - 1]
+        chk = []; use = []
+        for d, r in ev:
+            i0 = int(np.searchsorted(ud, d)); exp = 1 / r
+            if i0 == 0 or i0 >= len(ud): use.append((d, r)); chk.append(f'{d}×{r:g}(在区间边上，核不了，照记录折)'); continue
+            gap = gap_at(ud[i0])
+            if 0.75 < gap / exp < 1.33: use.append((ud[i0], r)); chk.append(f'{d}×{r:g}(跳 {gap:.3f},应 {exp:.3f})'); continue
+            alt = None
+            for x in ud[max(1, i0 - 5): i0 + 6]:
+                g2 = gap_at(x)
+                if g2 and 0.75 < g2 / exp < 1.33: alt = (x, g2); break
+            if alt: use.append((alt[0], r)); chk.append(f'{d}×{r:g}(记录那天没跳;{alt[0]} 跳 {alt[1]:.3f},应 {exp:.3f} → 日期挪到 {alt[0]})')
+            elif 0.85 < gap < 1.18: chk.append(f'{d}×{r:g}(跳 {gap:.3f},应 {exp:.3f} ← 对不上:价格那天没跳，没折)')
+            else: use.append((d, r)); chk.append(f'{d}×{r:g}(跳 {gap:.3f},应 {exp:.3f} ← 对不上:照记录折了，要人看)')
+        fac = np.ones(len(part))
+        for d, r in use: fac[dts < d] *= r
+        part['adj_factor'] = fac
+        for c in ('open', 'high', 'low', 'close'): part[c + '_adj'] = part[c] / fac
+        part['volume_adj'] = part['volume'] * fac; part['session'] = 'regular'
+        op = opn / fac; cl = cls / fac
+        jj = np.where(dts[1:] != dts[:-1])[0] + 1
+        big = [f'{dts[j]} {op[j] / cl[j - 1]:.2f}' for j in jj if not (0.6 < op[j] / cl[j - 1] < 1.6)]
+        lo, hi = ud[0], ud[-1]; SD = set(ud); miss = [d for d in CAL if lo <= d <= hi and d not in SD]
+        info.append(dict(代码=sym, 当时代码='→'.join(dict.fromkeys(tick['source_ticker'])), 起=lo, 止=hi, 行数=len(part), 有K线的交易日=len(ud),
+                         缺的交易日数=len(miss), 缺天举例=';'.join(miss[:10]), 折算来源=src if ev else '', 拆股折算=';'.join(chk),
+                         折完还剩的大跳空=';'.join(big[:8]) + (f' …共{len(big)}处' if len(big) > 8 else '')))
+        part['y'] = part['date_et'].str[:4]
+        outs.append(part[cols + ['y']])
+    O = pd.concat(outs, ignore_index=True)
+    for y, p in O.groupby('y'):
+        os.makedirs(f'{WORK}/adj/y={y}', exist_ok=True)
+        p[cols].to_parquet(f'{WORK}/adj/y={y}/c{ci:05d}.parquet', index=False)
+    print('折算', ci, len(O)); del T, O, outs; gc.collect()
+
+# 按年合并
+for yd in sorted(glob.glob(f'{WORK}/adj/y=*')):
+    y = yd.split('=')[-1]
+    t = ds.dataset(sorted(glob.glob(f'{yd}/*.parquet'))).to_table().sort_by([('symbol', 'ascending'), ('time_utc', 'ascending')])
+    pq.write_table(t, f'{OUT}/{y}.parquet', compression='zstd'); print(y, t.num_rows, len(set(t['symbol'].to_pylist())))
+with open(f'{OUT}/说明_每只票.csv', 'w', newline='', encoding='utf-8-sig') as fh:
+    w = csv.DictWriter(fh, fieldnames=list(info[0])); w.writeheader(); w.writerows(info)
+json.dump(EARLY, open(f'{OUT}/半日交易日.json', 'w'))
+bad = [r for r in info if '对不上' in r['拆股折算']]
+print('只数', len(info), '有拆股', sum(1 for r in info if r['拆股折算']), '对不上', len(bad))
+for r in bad[:30]: print(r['代码'], r['拆股折算'])
+bj = [r for r in info if r['折完还剩的大跳空']]
+print('还剩大跳空的票', len(bj))
+for r in bj[:60]: print(r['代码'], r['折完还剩的大跳空'])
