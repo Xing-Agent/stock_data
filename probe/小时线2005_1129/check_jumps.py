@@ -38,6 +38,16 @@ for sym, p in D.groupby('symbol'):
         if vr is None: lab += '(前后天数不够，量没法比)'
         rows.append(dict(代码=sym, 当时代码=want[sym]['当时代码'], 日期=d, 开盘除以前收=round(jump, 3), 最近的简单比例=f'{fr:.4g}', 差=f'{err:.1%}',
                          成交股数前后比=None if vr is None else round(vr, 2), 成交金额前后比=None if dr is None else round(dr, 2), 判断=lab))
+# 11-29 逐条查过公司消息的
+CHK = {('HGSI', '2012-04-19'): '真行情:葛兰素史克出价收购，股价翻倍',
+       ('KNDL', '2009-04-21'): '真行情:一季度预告很差(项目取消),股价腰斩',
+       ('PALM', '2007-10-25'): '特别分红：每股派 9 美元现金(私募入股时的资本重组),不是拆股;按拆股口径不折',
+       ('SIRF', '2008-02-05'): '真行情:2008 年指引大幅下调，股价腰斩',
+       ('CHTP', '2012-07-03'): '真行情:FDA 对 Northera 的意见不利，股价大跌',
+       ('CYPB', '2005-09-29'): '真行情:纤维肌痛三期试验失败',
+       ('ELN', '2005-02-28'): '真行情:Tysabri 停售',
+       ('ITMN', '2010-12-17'): '真行情:吡非尼酮在欧洲拿到正面意见'}
+for r in rows: r['人工核过'] = CHK.get((r['代码'], r['日期']), '')
 rows.sort(key=lambda r: (r['判断'] != '像漏记拆股', r['代码'], r['日期']))
 with open(f'{OUT}/大跳空逐处看.csv', 'w', newline='', encoding='utf-8-sig') as fh:
     w = csv.DictWriter(fh, fieldnames=list(rows[0])); w.writeheader(); w.writerows(rows)

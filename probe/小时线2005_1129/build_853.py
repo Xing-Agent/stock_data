@@ -109,18 +109,33 @@ def lib_splits(sym):
     return None, None
 
 
+# 人工核过、Polygon 拆股记录里漏了的拆股(《857》大跳空逐处核：比例正好、公司公告查得到)
+MANUAL = {'SPF': [('2005-08-30', 2.0)],    # Standard Pacific 1 拆 2(ISE 期权调整公告 2005-138)
+          'HANS': [('2006-07-10', 4.0)],   # Hansen Natural 1 拆 4(2006-06-12 的 8-K)
+          'LIFE': [('2008-05-28', 2.0)],   # 当时叫 Invitrogen(IVGN), 1 拆 2(公司公告)
+          'USTR': [('2011-06-01', 2.0)],   # United Stationers 1 拆 2(2011-03-01 公告)
+          'RKT__201507': [('2014-08-28', 2.0)],  # Rock-Tenn 1 拆 2(2014-07-28 公告)
+          'VMED': [('2006-04-03', 2.5)]}   # 当时叫 NTL(NTLI):和 Telewest 合并，每股老 NTL 换 2.5 股(ISE 期权调整公告 2006-040);价格在这天跳
+# 和池子里重复的(同一只证券，池子里用的是后来的代码),这里不出，以池子那份为准
+DROP = set(json.load(open(f'{WORK}/drop.json'))) if os.path.exists(f'{WORK}/drop.json') else set()
 spy = json.load(gzip.open(f'{R}/market_etf_1106/SPY/daily.json.gz'))['data']
 CAL = [x['date'] for x in spy if '2005-01-01' <= x['date'] <= '2014-12-31']
 mids = sorted(glob.glob(f'{WORK}/h_*.parquet'))
 dset = ds.dataset(mids)
 syms = sorted(set(pa.concat_arrays([pq.read_table(f, columns=['symbol'])['symbol'].combine_chunks() for f in mids]).to_pylist()))
-print('只数', len(syms))
+# 改名重复：老代码那段并到新代码名下(同一家公司换了代码),当时代码一列会写成 老→新
+MERGE = json.load(open(f'{WORK}/merge.json')) if os.path.exists(f'{WORK}/merge.json') else {}
+OLD = defaultdict(list)
+for a, b in MERGE.items(): OLD[b].append(a)
+syms = sorted({MERGE.get(x, x) for x in syms} - DROP)
+print('只数', len(syms), '去掉和池子重复的', len(DROP), '改名并过去的', len(MERGE))
 info = []; CH = 150
 cols = ['symbol', 'time_utc', 'session', 'open', 'high', 'low', 'close', 'volume', 'open_adj', 'high_adj', 'low_adj', 'close_adj', 'volume_adj',
         'adj_factor', 'trades', 'bars30', 'source_ticker']
 for ci in range(0, len(syms), CH):
     chunk = syms[ci:ci + CH]
-    T = dset.to_table(filter=ds.field('symbol').isin(chunk)).to_pandas()
+    T = dset.to_table(filter=ds.field('symbol').isin(chunk + [o for c in chunk for o in OLD.get(c, [])])).to_pandas()
+    T['symbol'] = T['symbol'].map(lambda x: MERGE.get(x, x))
     outs = []
     for sym, part in T.groupby('symbol', sort=True):
         part = part.sort_values('time_utc').drop_duplicates('time_utc').reset_index(drop=True)
@@ -128,8 +143,12 @@ for ci in range(0, len(syms), CH):
         ev, src = lib_splits(sym)
         if ev is None:
             ev = []; src = 'Polygon 拆股记录'
-            for t, a, b in tick.itertuples(index=False):
-                ev += [(d, r) for d, r in PS.get(t, []) if a < d <= b]
+            # 用这只票(含改名前)第一天到最后一天的整段：取数只取了够流动性的年份，中间可能有空档，空档里的拆股也要折
+            lo_all, hi_all = part['date_et'].iloc[0], part['date_et'].iloc[-1]
+            for t in tick['source_ticker'].unique():
+                ev += [(d, r) for d, r in PS.get(t, []) if lo_all < d <= hi_all]
+        ev = [(d, r) for d, r in ev if 0.01 < r < 100]   # 比例离谱的记录(比如 MOVE 2012-08-29 记成 500 并 1)不认
+        if sym in MANUAL: ev += MANUAL[sym]; src += ' + 人工核过的补记'
         ev = sorted(set(ev))
         dts = part['date_et'].values; opn = part['open'].values; cls = part['close'].values
         ud = np.unique(dts); first = {d: i for i, d in reversed(list(enumerate(dts)))}
@@ -140,6 +159,8 @@ for ci in range(0, len(syms), CH):
         for d, r in ev:
             i0 = int(np.searchsorted(ud, d)); exp = 1 / r
             if i0 == 0 or i0 >= len(ud): use.append((d, r)); chk.append(f'{d}×{r:g}(在区间边上，核不了，照记录折)'); continue
+            if (pd.Timestamp(ud[i0]) - pd.Timestamp(ud[i0 - 1])).days > 20:
+                use.append((d, r)); chk.append(f'{d}×{r:g}(落在取数空档里，核不了，照记录折)'); continue
             gap = gap_at(ud[i0])
             if 0.75 < gap / exp < 1.33: use.append((ud[i0], r)); chk.append(f'{d}×{r:g}(跳 {gap:.3f},应 {exp:.3f})'); continue
             alt = None
