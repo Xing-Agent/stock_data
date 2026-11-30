@@ -640,7 +640,10 @@ def 打包(卡, 文件):
     with io.open(清, "w", encoding="utf-8") as fh:
         for p in sorted(文件):
             fh.write(f"{md5(p)}  {os.path.relpath(p, ROOT)}\n")
-    rc, out = 跑(f"cd {ROOT} && zip -q -r '{出}' skills_v2 && echo OK")
+    # 1130：改用 Python 打包。原来的 zip 命令不给中文文件名打 UTF-8 标记，别的系统解压会乱码（产品审查 P0-02）
+    if os.path.exists(出):
+        os.remove(出)
+    rc, out = 跑(f"cd {ROOT} && python3 -c \"import zipfile,os\nz=zipfile.ZipFile('{出}','w',zipfile.ZIP_DEFLATED)\nfor r,d,fs in sorted(os.walk('skills_v2')):\n    for f in sorted(fs): z.write(os.path.join(r,f))\nz.close()\" && echo OK")
     if rc != 0:
         问题.append(f"★★★ zip 失败：{out[:300]}")
         return None
