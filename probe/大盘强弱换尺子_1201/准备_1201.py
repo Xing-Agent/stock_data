@@ -43,6 +43,11 @@ ma200 = Cs.rolling(200, min_periods=200).mean(); 上200 = ((Cs > ma200) & (ma200
 ma50 = Cs.rolling(50, min_periods=50).mean(); 上50 = (Cs > ma50).where(M)
 宽度 = (上50.sum(axis=1).to_numpy() / np.maximum(M.sum(axis=1), 1))            # 池子里站上 50 日线的占比
 ma20 = Cs.rolling(20, min_periods=20).mean().to_numpy(); ma50a = ma50.to_numpy()
+# 《810》第 2 条：宽度另算一版「当天 60 日成交额最大的 500 只」里站上 50 日线的占比（没有标普成分股名单，用成交额前 500 代替）
+adv60_ = (Cs * pd.DataFrame(V)).rolling(60, min_periods=40).mean()
+top500 = adv60_.rank(axis=1, ascending=False) <= 500
+宽度500 = ((Cs > ma50) & top500).sum(axis=1).to_numpy() / np.maximum(top500.sum(axis=1).to_numpy(), 1)
+adv20 = (Cs * pd.DataFrame(V)).rolling(20, min_periods=20).mean().to_numpy()
 adv60 = (Cs * pd.DataFrame(V)).rolling(60, min_periods=20).mean().to_numpy()
 pc = np.vstack([np.full(ns, np.nan), C[:-1]])
 tr = np.fmax(H - L, np.fmax(np.abs(H - pc), np.abs(L - pc))); ATR = pd.DataFrame(tr).rolling(14, min_periods=14).mean().to_numpy()
@@ -52,6 +57,10 @@ Q = mod("DZQ", os.path.join(ROOT, "probe/财报大周期_1128/大周期两级_11
 D = Q.G.L.读("标普500指数").loc[:"2021-12-31"]; 灯 = Q.灯(D).reindex(idx).ffill().fillna(0).to_numpy(int)
 spy = pd.read_csv(os.path.join(ROOT, "market_ext_1105/ETF和币_1120/日线/SPY_日线.csv"), parse_dates=["date"]).set_index("date").loc[:"2021-12-31"]
 spyC = spy.adjusted_close.reindex(idx).ffill().to_numpy(); spyV = spy.volume.reindex(idx).to_numpy(float)
+qqq = pd.read_csv(os.path.join(ROOT, "market_ext_1105/ETF和币_1120/日线/QQQ_日线.csv"), parse_dates=["date"]).set_index("date").loc[:"2021-12-31"]
+qqqC = qqq.adjusted_close.reindex(idx).ffill().to_numpy()
+tb = pd.read_csv(os.path.join(ROOT, "market_ext_1105/FRED_1125/DGS3MO.csv")); tb.columns = ["date", "v"]; tb["date"] = pd.to_datetime(tb.date)
+tb3 = pd.to_numeric(tb.set_index("date").v, errors="coerce").reindex(idx).ffill().fillna(0).to_numpy() / 100      # 3 个月国债年利率
 
 # 全部箱体突破（照《543》）+ 每只票的正常洗盘幅度（之前走完的突破：20 根里最低价比起涨线低多少个 ATR，没踩回来记负数）
 ev = []
@@ -77,11 +86,11 @@ for k, r in enumerate(ev.itertuples()):
     if 全: 洗[k] = (len(a) * (np.median(a) if a else 0) + 50 * np.median(全)) / (len(a) + 50)
 ev["之前次数"] = 次; ev["正常洗盘"] = 洗; ev["合占比"] = 合占; ev["合深度"] = 合深
 tt = ev.t.to_numpy(); jj = ev.j.to_numpy()
-ev["在池"] = M[tt, jj]; ev["强_老"] = 强_老[tt, jj]; ev["强_新"] = 强_新[tt, jj]; ev["上200"] = 上200[tt, jj]; ev["adv60"] = adv60[tt, jj]
+ev["在池"] = M[tt, jj]; ev["收盘"] = C[tt, jj]; ev["adv20"] = adv20[tt, jj]; ev["强_老"] = 强_老[tt, jj]; ev["强_新"] = 强_新[tt, jj]; ev["上200"] = 上200[tt, jj]; ev["adv60"] = adv60[tt, jj]
 ev["日"] = idx[tt]; ev["票"] = [syms[j] for j in jj]
 ev = ev[ev.在池 & (ev.日 >= 起) & (ev.日 <= 止)]          # ★ 不再要求「这只票之前至少 5 次」（那是《543》看自己习惯才要的），之前次数留着可以再筛
 ev = ev[[not (r.票 in 剔875 and r.日 <= pd.Timestamp(剔875[r.票]) and 段 == "一") for r in ev.itertuples()]]
 print("够格的突破", len(ev), flush=True)
-np.savez_compressed(os.path.join(HERE, f"数_{段}.npz"), O=O, H=H, L=L, C=C, ATR=ATR, ma20=ma20, ma50=ma50a, M=M, 宽度=宽度, 灯=灯, spyC=spyC, spyV=spyV,
+np.savez_compressed(os.path.join(HERE, f"数_{段}.npz"), O=O, H=H, L=L, C=C, ATR=ATR, ma20=ma20, ma50=ma50a, M=M, 宽度=宽度, 宽度500=宽度500, 灯=灯, spyC=spyC, spyV=spyV, qqqC=qqqC, tb3=tb3,
                     强_新=强_新.astype("float32"), 上200=上200, idx=idx.values.astype("datetime64[D]").astype(str), syms=np.array(syms))
 ev.to_parquet(os.path.join(HERE, f"突破_{段}.parquet")); print("DONE")
