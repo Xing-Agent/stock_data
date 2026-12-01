@@ -7,7 +7,10 @@
   做顶区：顶前后收盘在顶价 ×(1 − 带宽) 之上的那一段（带宽：QQQ / SPY 10%）；中间掉出去不到 40 个交易日又回来的，算同一个区（两个顶中间回落一成也认得出）；不越过前后两个大转折。
          「正式跌下来」= 最后一次掉出去、之后 40 天都没回来的那天。做底区反过来。
   区里的高点 / 低点：日线最高价 / 最低价的小之字形（带宽的三分之一，QQQ 是 3.3%）。列出来的价位是**不复权的原价**（和看图软件默认对得上），算涨跌用复权价。
-  形态（可以同时有几种，排第一的是程序认的，后面的写「看着也像」；只有一个最高点、但左右有肩的，排头肩在前）：
+  形态：照《807》第 5 条 / Gemini 的排他次序认一个（尖 → 头肩 / 箱子 / 两个 → 楔形或高点降低 → 说不清）：
+    尖顶：做顶 < 4 周、前 4 周涨 > 25%（底反过来）；头肩：左肩 = 头左边区里最高的高点、右肩 = 右边最高的，两个肩都比头低 3% 以上、相差 5% 以内、离头各 2 周以上；
+    箱子：≥ 3 个高点在 2% 以内；两个顶：另一个高点和顶差 3% 以内、隔 3~15 周；楔形：新高一次比一次高得少；高点降低：顶之后又有一个低 2% 以上的高点。
+  下面这些是原来那套（可以同时有几种），放在「看着也像」里：
     尖顶 / V 形底：区里离顶价 3% 以内的高点只有一个（隔 2 周以内的算同一个）；
     两个顶 / 三个顶：区里离顶价 3% 以内的高点有 2 / 3 个，中间至少隔 2 周；
     头肩：区里顶的左右各有一个比顶低 2% 以上的高点，两个肩相差不到 4%；
@@ -30,6 +33,37 @@ def 读ETF(s, 起=None, 止="2021-12-31"):
     d = pd.read_csv(os.path.join(ROOT, f"market_ext_1105/ETF和币_1120/日线/{s}_日线.csv"), parse_dates=["date"]).set_index("date").sort_index()
     k = d.adjusted_close / d.close; x = pd.DataFrame({"o": d.open * k, "h": d.high * k, "l": d.low * k, "c": d.adjusted_close, "v": d.volume, "hr": d.high, "lr": d.low, "cr": d.close})
     return x.loc[起:止]
+
+def 读ETF长(s, 起=None, 止="2021-12-31"):
+    d = pd.read_csv(os.path.join(ROOT, f"market_ext_1105/指数ETF_1993起_1122/{s}_日线_1993起.csv"), parse_dates=["date"]).set_index("date").sort_index()
+    k = d.adjusted_close / d.close
+    return pd.DataFrame({"o": d.open * k, "h": d.high * k, "l": d.low * k, "c": d.adjusted_close, "v": d.volume, "hr": d.high, "lr": d.low, "cr": d.close}).loc[起:止]
+
+
+def 读ETF拼(s, 起=None, 止="2021-12-31"):
+    """1993 起那份（Yahoo，到 2004 年）接 2003-09 起那份（Polygon）：在接缝那天把前一段的复权价乘一个系数对齐，原价不动。"""
+    a = 读ETF长(s); b = 读ETF(s, None, 止); 缝 = b.index[0]
+    r = b.c.iat[0] / a.c.loc[缝] if 缝 in a.index else 1.0
+    a = a.loc[:缝 - pd.Timedelta(days=1)].copy()
+    for k in ("o", "h", "l", "c"): a[k] *= r
+    return pd.concat([a, b]).loc[起:止]
+
+
+def 读个股(s, 起=None, 止="2021-12-31"):
+    """个股用 2004 并池那份面板（已按拆股、分红折算），原价那几列也用它（写明）。"""
+    import pyarrow.parquet as pq
+    f = os.path.join(ROOT, "probe/并池2004_1107/ohlcv_panel_newpool.parquet"); cols = [f"('{x}', '{s}')" for x in ("open", "high", "low", "close", "volume")]
+    t = pq.read_table(f, columns=cols + ["date"]).to_pandas(); t = t.set_index("date") if "date" in t.columns else t; t.index = pd.to_datetime(t.index)
+    t.columns = [c[0] if isinstance(c, tuple) else c.split("'")[1] for c in t.columns]
+    x = pd.DataFrame({"o": t.open, "h": t.high, "l": t.low, "c": t.close, "v": t.volume}).dropna(subset=["c"]); x["hr"], x["lr"], x["cr"] = x.h, x.l, x.c
+    return x.loc[起:止]
+
+
+def 读币(s, 起=None, 止=None):
+    d = pd.read_csv(os.path.join(ROOT, f"market_tech_exam_1118/{s}_日线_Coinbase.csv")); d["date"] = pd.to_datetime(d.time).dt.tz_localize(None).dt.normalize(); d = d.set_index("date").sort_index()
+    x = pd.DataFrame({"o": d.open, "h": d.high, "l": d.low, "c": d.close, "v": d.volume}); x["hr"], x["lr"], x["cr"] = x.h, x.l, x.c
+    return x.loc[起:止]
+
 
 def 读指数(名, 起=None, 止="2021-12-31"):
     d = pd.read_csv(os.path.join(ROOT, f"market_ext_1105/指数长历史_1123/{名}_日线.csv"), parse_dates=["date"]).set_index("date").sort_index()
@@ -130,6 +164,38 @@ def 列点(点, 主价, 高, d, 最多=10):
     return "；".join(f"{日(d.index[i])} {raw[i]:.2f}" for i, _ in z)
 
 
+def 关键位(d, 顶, K, 末, 止):
+    """跌到关键位有没有弹、跌破以后反抽过没过、之后怎么走（底反过来）。K 是复权价。返回 (dict, 图上的点)。"""
+    c, h, l, o = d.c.to_numpy(), d.h.to_numpy(), d.l.to_numpy(), d.o.to_numpy(); idx = d.index; n = len(c); 原 = (d.cr / d.c).to_numpy()
+    pc = np.r_[np.nan, c[:-1]]; A = pd.Series(np.nanmax(np.vstack([h - l, np.abs(h - pc), np.abs(l - pc)]), axis=0)).rolling(14, min_periods=5).mean().to_numpy()
+    s = (lambda x: x) if 顶 else (lambda x: -x)                         # 顶：往下是「跌」；底：反过来
+    H, L_, C = (h, l, c) if 顶 else (-l, -h, -c); K_ = s(K)
+    out = {}; 点 = []; 止 = min(n - 1, max(止, 末 + 260))
+    碰 = next((j for j in range(末 + 1, 止 + 1) if L_[j] <= K_ + 0.01 * abs(K)), None)
+    if 碰 is None: return dict(碰到关键位="没" + ("跌" if 顶 else "涨") + "到"), 点
+    破 = next((j for j in range(碰, 止 + 1) if C[j] < K_), None)
+    end = 破 if 破 is not None else min(止, 碰 + 40); 弹 = (H[碰:end + 1].max() - K_) / abs(K) if end >= 碰 else 0.0; jb = 碰 + int(np.argmax(H[碰:end + 1]))
+    out["碰到关键位"] = f"{日(idx[碰])}；" + ("碰到当天就收在关键位" + ("下面" if 顶 else "上面") + "，没有" + ("弹" if 顶 else "回落") if 弹 <= 0.002 else f"碰到以后{'弹' if 顶 else '回落'}了 {弹:.1%}") + f"（到 {日(idx[jb])} {abs(H[jb]) * 原[jb]:.2f}）" + ("" if 破 is not None else "，后来没有收盘跌破" if 顶 else "，后来没有收盘站上去")
+    点 += [("碰到关键位", 日(idx[碰]), round(abs(L_[碰]) * 原[碰], 2))]
+    if 破 is None: return out, 点
+    点 += [("收盘跌破" if 顶 else "收盘站上", 日(idx[破]), round(float(d.cr.iat[破]), 2))]
+    win = range(破 + 1, min(n, 破 + 41)); 过 = None
+    for j in win:
+        if C[j] > K_ and C[j - 1] > K_ and j - 1 > 破: 过 = j; break
+    if 过 is not None:
+        结 = "过了（连着两天收回到关键位上面）" if 顶 else "没守住（连着两天跌回关键位下面）"; jr = 过
+    else:
+        jr = 破 + 1 + int(np.argmax(H[破 + 1:min(n, 破 + 41)])) if 破 + 1 < n else 破
+        距 = (K_ - H[jr]) / (A[jr] if np.isfinite(A[jr]) and A[jr] > 0 else abs(K) * 0.01)
+        结 = ("碰到没过（反抽到关键位 0.5 倍 ATR 以内，没收回去）" if 顶 else "踩到守住了（回踩到关键位 0.5 倍 ATR 以内，没跌回去）") if 距 <= 0.5 else f"没" + ("抽" if 顶 else "踩") + f"回来（最近还差 {距:.1f} 倍 ATR）"
+    out["跌破后反抽" if 顶 else "站上后回踩"] = f"{结}：{日(idx[jr])} {abs(H[jr] if 过 is None else C[jr]) * 原[jr]:.2f}"
+    点 += [(("反抽高点" if 顶 else "回踩低点") if 过 is None else ("收回关键位" if 顶 else "跌回关键位"), 日(idx[jr]), round(abs(H[jr] if 过 is None else C[jr]) * 原[jr], 2))]
+    后 = lambda m: (c[min(n - 1, jr + m)] / c[jr] - 1) if jr + m < n else np.nan
+    out["之后20天"] = f"{后(20):+.1%}" if np.isfinite(后(20)) else "数据到头"; out["之后60天"] = f"{后(60):+.1%}" if np.isfinite(后(60)) else "数据到头"
+    out["_结果"] = ("过了" if 顶 else "没守住") if 过 is not None else (("碰到没过" if 顶 else "踩到守住") if ("碰到没过" in 结 or "守住了" in 结) else "没回来"); out["_后60"] = 后(60); out["_弹"] = 弹; out["_后20"] = 后(20)
+    return out, 点
+
+
 def 认(d, i0, 类, 带, 界=None):
     """i0 = 顶（类='顶'）或底在日线里的位置。返回一行 dict。"""
     c, h, l, v = d.c.to_numpy(), d.h.to_numpy(), d.l.to_numpy(), d.v.to_numpy(); idx = d.index; n = len(c); P = c[i0]; 顶 = 类 == "顶"
@@ -178,7 +244,6 @@ def 认(d, i0, 类, 带, 界=None):
     # 量
     vv = pd.Series(v, dtype=float); 区量 = np.nanmean(vv[a:b + 1]) / np.nanmean(vv[max(0, a - 60):a]) if a >= 20 and np.isfinite(vv[max(0, a - 60):a]).any() else np.nan
     极日量 = vv[主i] / np.nanmean(vv[max(0, 主i - 50):主i]) if 主i >= 20 else np.nan
-    # 颈线 / 箱子边
     颈 = None
     if len(近2) >= 2:
         z = [p for i, p in 谷 if 近2[0][0] < i < 近2[-1][0]]
@@ -202,9 +267,49 @@ def 认(d, i0, 类, 带, 界=None):
                 天 = (idx[j1] - idx[i0]).days; 时 = f"{天} 天" if 天 < 14 else f"{天 // 7} 周"
                 第一 = dict(第一段=f"{段1:+.1%}，{时}到 {日(idx[j1])}", 反抽=(f"{'反抽' if 顶 else '回踩'}到 {日(idx[j2])}，收回第一段的 {反抽:.0%}" if 反抽 <= 1 else f"第一段走完就是这一轮的{'底' if 顶 else '顶'}，之后{'涨过了顶' if 顶 else '跌破了底'}"),
                             反抽到=("、".join(到) if 到 else "都没到"), 走法=("一口气" if 反抽 < 0.382 else ("先" + ("反抽" if 顶 else "回踩") + "一大截再走" if 反抽 <= 1 else "—")))
-    row = dict(类=类, 日期=日(idx[i0]), 收盘=round(float(d.cr.iat[i0]), 2), 程序认的=标[0], 看着也像="、".join(标[1:]) or "—", 做区=f"{日(idx[a])} ~ {日(idx[b])}（{周数:.0f} 周）",
+    # ---- 排他次序（《807》第 5 条 / Gemini《806》）：尖 → 头肩 / 箱子 / 两个 → 楔形或高点降低 → 说不清
+    前4 = c[i0] / c[max(0, i0 - 20)] - 1; 名 = (lambda x, y: x if 顶 else y)
+    间隔 = lambda i, j: abs(i - j)
+    同高 = lambda p, tol: (abs(p / 主价 - 1) <= tol)
+    if 周数 < 4 and ((前4 > 0.25) if 顶 else (前4 < -0.25)): 排 = 名("尖顶", "V 形底")
+    else:
+        左3 = [p for i, p in 点[:k] if (p <= 主价 / 1.03 if 顶 else p >= 主价 * 1.03)]; 右3 = [p for i, p in 点[k + 1:] if (p <= 主价 / 1.03 if 顶 else p >= 主价 * 1.03)]
+        箱3 = [近2[0]] if 近2 else []
+        for i, p in 近2[1:]:
+            if 同高(p, 0.02): 箱3.append((i, p))
+        两 = [(i, p) for i, p in 点 if i != 主i and 同高(p, 0.03) and 15 <= 间隔(i, 主i) <= 75]
+        肩 = None
+        if k >= 1 and k + 1 < len(点):                                   # 左肩 = 头左边最高的那个高点，右肩 = 头右边最高的那个（底反过来）
+            lsel = max(点[:k], key=lambda x: x[1]) if 顶 else min(点[:k], key=lambda x: x[1]); rsel = max(点[k + 1:], key=lambda x: x[1]) if 顶 else min(点[k + 1:], key=lambda x: x[1])
+            低3 = (lambda p: p <= 主价 / 1.03) if 顶 else (lambda p: p >= 主价 * 1.03)
+            if 低3(lsel[1]) and 低3(rsel[1]) and abs(lsel[1] / rsel[1] - 1) <= 0.05 and 主i - lsel[0] >= 10 and rsel[0] - 主i >= 10: 肩 = (lsel[0], rsel[0])
+        if 肩: 排 = 名("头肩顶", "头肩底") + f"（左肩 {日(idx[肩[0]])}、右肩 {日(idx[肩[1]])}）"
+        elif len([x for x in 近2 if 同高(x[1], 0.02)]) >= 3: 排 = 名("箱子（≥3 个高点在 2% 以内）", "箱子（≥3 个低点在 2% 以内）")
+        elif 两: 排 = 名("两个顶（隔 3~15 周、差 3% 以内）", "两个底（隔 3~15 周、差 3% 以内）")
+        elif 顶 and "高点抬高但越来越没劲" in 标: 排 = "楔形（新高越来越没劲）"
+        elif (not 顶) and "低点降低但越跌越没劲" in 标: 排 = "楔形（新低越来越没劲）"
+        elif 右: 排 = 名("高点降低", "低点抬高")
+        else: 排 = "说不清"
+    if 周数 < 4 and not 排.startswith(("尖", "V")): 排 += "（做区不到 4 周，很快）"
+    旧 = [x for x in 标 if x.split("（")[0] not in 排]
+    # ---- 关键位：两个顶 / 三个顶 / 头肩用颈线，其余用区里最低的那个低点（底反过来）
+    颈 = None
+    if len(近2) >= 2:
+        z = [p for i, p in 谷 if 近2[0][0] < i < 近2[-1][0]]
+        if z: 颈 = min(z) if 顶 else max(z)
+    箱边 = (min(p for _, p in 谷) if 谷 else None) if 顶 else (max(p for _, p in 谷) if 谷 else None)
+    K = 颈 if 颈 is not None else (箱边 if 箱边 is not None else (ll[a:b + 1].min() if 顶 else hh[a:b + 1].max()))
+    K名 = "颈线" if 颈 is not None else ("区里最低的低点" if 顶 else "区里最高的高点")
+    末 = max(i for i, _ in 点); 关, 点们 = 关键位(d, 顶, K, 末, 界[1] if 界 else n - 1)
+    k原 = d.cr.iat[末] / c[末]
+    点们 = [(名("顶", "底"), 日(idx[i0]), round(float(d.cr.iat[i0]), 2))] + [(名("区里高点", "区里低点"), 日(idx[i]), round(float((d.hr if 顶 else d.lr).iat[i]), 2)) for i, _ in 点] + \
+          [(名("区里低点", "区里高点"), 日(idx[i]), round(float((d.lr if 顶 else d.hr).iat[i]), 2)) for i, _ in 谷] + [(f"关键位（{K名}）", "水平线", round(K * k原, 2))] + 点们
+    次 = ""
+    if 末 != 主i:
+        次 = f"{日(idx[末])} {float((d.hr if 顶 else d.lr).iat[末]):.2f}（比{名('顶', '底')}{'低' if 顶 else '高'} {abs(价[末] / 主价 - 1):.1%}，在{名('顶', '底')}之后 {(idx[末] - idx[主i]).days // 7} 周）"
+    row = dict(类=类, 日期=日(idx[i0]), 收盘=round(float(d.cr.iat[i0]), 2), 程序认的=排, 看着也像="、".join(旧) or "—", 破位前最后一个高点=(次 or "—"), _末=末, _点=点们, **关, 做区=f"{日(idx[a])} ~ {日(idx[b])}（{周数:.0f} 周）",
                **{("区里的高点" if 顶 else "区里的低点"): 列点(点, 主价, 顶, d), ("区里的低点" if 顶 else "区里的高点"): 列点(谷, None, not 顶, d)},
-               颈线=(round(颈 * d.cr.iat[i0] / P, 2) if 颈 else "—"), 区里量比进区前=(f"{区量:.2f} 倍" if np.isfinite(区量) else "没量"), 极点那天量比前50天=(f"{极日量:.2f} 倍" if np.isfinite(极日量) else "没量"),
+               颈线=(round(颈 * d.cr.iat[i0] / P, 2) if 颈 else "—"), 关键位=f"{K名} {K * k原:.2f}", 区里量比进区前=(f"{区量:.2f} 倍" if np.isfinite(区量) else "没量"), 极点那天量比前50天=(f"{极日量:.2f} 倍" if np.isfinite(极日量) else "没量"),
                正式出区=(日(idx[破]) if 破 is not None else "数据到头还没出区"), **第一)
     # 两个底：第二只脚
     if len(近2) >= 2:
@@ -215,7 +320,7 @@ def 认(d, i0, 类, 带, 界=None):
     return row
 
 
-def 跑(名, d, 门槛, 带, 前置说明=""):
+def 跑(名, d, 门槛, 带, 前置说明="", 四列开=False, 要个股=False):
     w = 周(d); wc = w.c.to_numpy(); zz = 之字(wc, 门槛); c = d.c.to_numpy(); idx = d.index; n = len(c)
     # 周线转折 → 日线极点
     转 = []
@@ -228,6 +333,24 @@ def 跑(名, d, 门槛, 带, 前置说明=""):
     for k, (i, t) in enumerate(转):
         r = 认(d, i, "顶" if t == "H" else "底", 带, (转[k - 1][0] if k > 0 else 0, 转[k + 1][0] if k + 1 < len(转) else n - 1))
         if k == 0: r["程序认的"] = "（数据开头，不算）"
+        r["标签"] = "大" + ("顶" if t == "H" else "底")
+        if t == "H":
+            前顶 = [x for x in 转[:k] if x[1] == "H"]
+            if 前顶 and c[i] < c[前顶[-1][0]] and not any(c[前顶[-1][0]:i] > c[前顶[-1][0]] * 1.0001): r["标签"] = "熊市里的反弹顶（比上一个顶低，上一个顶还没收复）"
+            if k + 1 < len(转):
+                jb = 转[k + 1][0]; z = np.where(c[jb:] >= c[i])[0]
+                if (idx[jb] - idx[i]).days / 7 <= 20 and len(z) and (idx[jb + z[0]] - idx[jb]).days / 7 <= 26: r["标签"] = "牛市里的深调（跌不到 20 周、半年内收复）"
+        else:
+            后底 = [x for x in 转[k + 1:] if x[1] == "L"]
+            if 后底 and c[后底[0][0]] < c[i]: r["标签"] = "熊市里的反弹底（后面还有更低的底）"
+            if k > 0:
+                jt = 转[k - 1][0]; z = np.where(c[i:] >= c[jt])[0]
+                if (idx[i] - idx[jt]).days / 7 <= 20 and len(z) and (idx[i + z[0]] - idx[i]).days / 7 <= 26 and "熊市" not in r["标签"]: r["标签"] = "牛市里的深调（跌不到 20 周、半年内收复）"
+        if t == "H" and 四列开:
+            import importlib.util as _u; _sp = _u.spec_from_file_location("四", os.path.join(HERE, "四列_881_1201.py")); _m = _u.module_from_spec(_sp); _sp.loader.exec_module(_m)
+            r.update(_m.四列(d, i, 要个股))
+        if r.get("_末") is not None and k + 1 < len(转) and r["_末"] != i:
+            j = 转[k + 1][0]; r["破位前最后一个高点"] += f"；从这个点算{'跌' if t == 'H' else '涨'} {c[j] / c[r['_末']] - 1:+.0%}"
         if k + 1 < len(转):
             j = 转[k + 1][0]; r["之后"] = f"{'跌' if t == 'H' else '涨'} {c[j] / c[i] - 1:+.0%}、{(idx[j] - idx[i]).days // 7} 周到 {日(idx[j])}"
         else:
@@ -305,8 +428,8 @@ if __name__ == "__main__":
     tk = sys.argv[1]
     cfg = json.load(open(os.path.join(HERE, "配置.json"), encoding="utf-8"))[tk]
     for 片 in cfg["片"]:
-        d = 读ETF(片["源"], 片.get("起"), 片.get("止", "2021-12-31")) if 片["类"] == "ETF" else 读指数(片["源"], 片.get("起"), 片.get("止", "2021-12-31"))
-        rows, 段们, _ = 跑(tk, d, cfg["门槛"], cfg["带"]); 箱 = {f"{W}/{N}": 横盘(d, W, N) for W, N in ((8, 40), (6, 30), (10, 50))}
+        d = {"ETF": 读ETF, "ETF长": 读ETF长, "ETF拼": 读ETF拼, "指数": 读指数, "个股": 读个股, "币": 读币}[片["类"]](片["源"], 片.get("起"), 片.get("止", "2021-12-31"))
+        rows, 段们, _ = 跑(tk, d, cfg["门槛"], cfg["带"], 四列开=cfg.get("四列", False), 要个股=cfg.get("领涨股", False)); 箱 = {f"{W}/{N}": 横盘(d, W, N) for W, N in ((8, 40), (6, 30), (10, 50))}
         敏 = {}
         for g in (cfg["门槛"] - 0.05, cfg["门槛"] + 0.05):
             r2, _, _ = 跑(tk, d, g, cfg["带"]); 敏[f"{g:.0%}"] = [(x["类"], x["日期"]) for x in r2]
