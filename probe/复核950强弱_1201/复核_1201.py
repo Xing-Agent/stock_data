@@ -59,7 +59,7 @@ def 成交和出场(o, h, l, c, atr, t, lim):
 
 
 @njit(cache=False)
-def 账户(sel, 票, k, Ep, S, hk, hp, x, xp, dv, C, n天, 起, 止, 先进=False):
+def 账户(sel, 票, k, Ep, S, hk, hp, x, xp, dv, C, n天, 起, 止, 先进, 上限, 用ATR, atrk, 息):
     """sel: 这次用哪些单子（布尔）；C: 天 × 票 的收盘（已前向填充）。返回每天收盘总资金。"""
     eq = np.empty(止 - 起 + 1); npos = np.empty(止 - 起 + 1); used = np.empty(止 - 起 + 1); cash = 1e6; prev = 1e6
     # 按成交日分组（单子已按 成交日、成交额降序 排好）
@@ -67,6 +67,7 @@ def 账户(sel, 票, k, Ep, S, hk, hp, x, xp, dv, C, n天, 起, 止, 先进=Fals
     while p < m and k[p] < 起: p += 1
     pos_i = np.full(10, -1); pos_sh = np.zeros(10)
     for d in range(起, 止 + 1):
+        cash += cash * 息[d]
         if not 先进:
             # 先出
             for s in range(10):
@@ -86,8 +87,8 @@ def 账户(sel, 票, k, Ep, S, hk, hp, x, xp, dv, C, n天, 起, 止, 先进=Fals
             for s in range(10):
                 if pos_i[s] < 0: free = s; break
             if free < 0: continue
-            sh = prev * 0.01 / (Ep[i] - S[i])
-            notional = min(sh * Ep[i], prev * 0.20, cash / (1 + FEE))
+            sh = prev * 0.01 / ((1.5 * atrk[i]) if 用ATR else (Ep[i] - S[i]))
+            notional = min(sh * Ep[i], prev * 上限, cash / (1 + FEE))
             if notional <= 0: continue
             sh = notional / Ep[i]; cash -= notional * (1 + FEE)
             if x[i] == d:          # 当天进当天出（成交那根就打到止损的不会有，这里只防万一）
@@ -138,6 +139,8 @@ CL = P["close"][syms].replace(0, 1e-4)
 动 = 动.where(MKr[syms] & np.isfinite(动))
 排 = 动.rank(axis=1, pct=True)
 dv = (CL * P["volume"][syms]).rolling(60, min_periods=20).mean().shift(1)
+dv20 = (CL * P["volume"][syms]).rolling(20, min_periods=20).mean()
+口径 = os.environ.get("口径", "950")
 
 ALL = []; 票号 = {s: i for i, s in enumerate(syms)}; ARR = {}
 for s in syms:
@@ -164,18 +167,26 @@ for r in Ev.itertuples():
     o, h, l, c, atr = ARR[r.票]; lim = -1.0 if 无 else r.L - d_all * r.A
     k, Ep, S, hk, hp, x, xp = 成交和出场(o, h, l, c, atr, r.i, lim)
     rows.append(dict(票=r.票, 日=r.日, t=r.i, 排名=排.at[r.日, r.票] if r.日 in 排.index else np.nan, k=k, Ep=Ep, S=S, hk=hk, hp=hp, x=x, xp=xp,
+                     atrk=atr[k] if k >= 0 else np.nan, 收=c[r.i], 额20=dv20.at[r.日, r.票],
                      dv=dv.at[idx[k], r.票] if k >= 0 else np.nan))
-X = pd.DataFrame(rows); print(段, "在池突破", len(X), "成交", int((X.k >= 0).sum()), flush=True)
+X = pd.DataFrame(rows)
+if 口径 == "952": X = X[(X.收 >= 10) & (X.额20 >= 2e7)].reset_index(drop=True)
+print(段, 口径, "在池突破", len(X), "成交", int((X.k >= 0).sum()), flush=True)
 X.to_parquet(os.path.join(OUT, f"信号_{段}.parquet"))
 
 # ---------- 账户 ----------
 先买 = os.environ.get("先买", "成交额")
 T = X[X.k >= 0].copy(); T["dvs"] = T.dv.fillna(0); T["排s"] = T.排名.fillna(-1)
 T = T.sort_values(["k", "排s" if 先买 == "强弱" else "dvs"], ascending=[True, False], kind="stable").reset_index(drop=True)
-C = CL.ffill().to_numpy(float); 起 = int(idx.searchsorted(pd.Timestamp(起日))); 止 = int(idx.searchsorted(pd.Timestamp(止日), side="right") - 1)
+C = CL.ffill().to_numpy(float)
+fr = pd.read_csv(os.path.join(ROOT, "market_ext_1105/FRED_1125/DGS3MO.csv"))
+fr.columns = ["date", "v"]; fr["date"] = pd.to_datetime(fr.date); fr["v"] = pd.to_numeric(fr.v, errors="coerce")
+息 = (fr.set_index("date").v.reindex(idx).ffill().fillna(0).to_numpy() / 100 / 252) if 口径 == "952" else np.zeros(len(idx))
+起 = int(idx.searchsorted(pd.Timestamp(起日))); 止 = int(idx.searchsorted(pd.Timestamp(止日), side="right") - 1)
 dates = idx[起:止 + 1]
 args = (T.票.map(票号).to_numpy(np.int64), T.k.to_numpy(np.int64), T.Ep.to_numpy(float), T.S.to_numpy(float), T.hk.to_numpy(np.int64), T.hp.to_numpy(float),
-        T.x.to_numpy(np.int64), T.xp.to_numpy(float), T.dvs.to_numpy(float), C, len(idx), 起, 止, os.environ.get("先进后出") == "1")
+        T.x.to_numpy(np.int64), T.xp.to_numpy(float), T.dvs.to_numpy(float), C, len(idx), 起, 止, os.environ.get("先进后出") == "1",
+        0.10 if 口径 == "952" else 0.20, 口径 == "952", T.atrk.to_numpy(float), 息)
 # 随机对照按「信号」抽：先在全部在池突破里抽，再看哪些成交了
 sig_all = X.reset_index(drop=True); sig_fill_row = {}
 key = list(zip(T.票, T.t)); 行 = {kk: i for i, kk in enumerate(key)}
@@ -201,6 +212,6 @@ for 名, q in [("光突破（等回踩）", None), ("强弱前10%", 0.10), ("强
         m_ = (dates.year == y)
         if m_.any(): rec[f"{y}年最深"] = round((eq[m_] / np.maximum.accumulate(eq[m_]) - 1).min() * 100, 1)
 R = pd.DataFrame(res)
-tag = ("_先进后出" if os.environ.get("先进后出") == "1" else "") + ("_按强弱先买" if 先买 == "强弱" else "")
+tag = ("_952口径" if 口径 == "952" else "") + ("_先进后出" if os.environ.get("先进后出") == "1" else "") + ("_按强弱先买" if 先买 == "强弱" else "")
 R.to_csv(os.path.join(OUT, f"表_{段}{tag}.csv"), index=False, encoding="utf-8-sig"); pd.DataFrame(eqs, index=dates).to_parquet(os.path.join(OUT, f"净值_{段}{tag}.parquet"))
 pd.set_option("display.width", 250); print(R.to_string(index=False)); print("DONE")
