@@ -61,7 +61,7 @@ def 成交和出场(o, h, l, c, atr, t, lim):
 @njit(cache=False)
 def 账户(sel, 票, k, Ep, S, hk, hp, x, xp, dv, C, n天, 起, 止, 先进=False):
     """sel: 这次用哪些单子（布尔）；C: 天 × 票 的收盘（已前向填充）。返回每天收盘总资金。"""
-    eq = np.empty(止 - 起 + 1); cash = 1e6; prev = 1e6
+    eq = np.empty(止 - 起 + 1); npos = np.empty(止 - 起 + 1); used = np.empty(止 - 起 + 1); cash = 1e6; prev = 1e6
     # 按成交日分组（单子已按 成交日、成交额降序 排好）
     m = len(k); p = 0
     while p < m and k[p] < 起: p += 1
@@ -108,8 +108,11 @@ def 账户(sel, 票, k, Ep, S, hk, hp, x, xp, dv, C, n天, 起, 止, 先进=Fals
         for s in range(10):
             i = pos_i[s]
             if i >= 0: v += pos_sh[s] * C[d, 票[i]]
-        eq[d - 起] = v; prev = v
-    return eq
+        eq[d - 起] = v; prev = v; cnt = 0
+        for s in range(10):
+            if pos_i[s] >= 0: cnt += 1
+        npos[d - 起] = cnt; used[d - 起] = 1 - cash / v
+    return eq, npos, used
 
 
 def 指标(eq, dates):
@@ -166,8 +169,9 @@ X = pd.DataFrame(rows); print(段, "在池突破", len(X), "成交", int((X.k >=
 X.to_parquet(os.path.join(OUT, f"信号_{段}.parquet"))
 
 # ---------- 账户 ----------
-T = X[X.k >= 0].copy(); T["dvs"] = T.dv.fillna(0)
-T = T.sort_values(["k", "dvs"], ascending=[True, False], kind="stable").reset_index(drop=True)
+先买 = os.environ.get("先买", "成交额")
+T = X[X.k >= 0].copy(); T["dvs"] = T.dv.fillna(0); T["排s"] = T.排名.fillna(-1)
+T = T.sort_values(["k", "排s" if 先买 == "强弱" else "dvs"], ascending=[True, False], kind="stable").reset_index(drop=True)
 C = CL.ffill().to_numpy(float); 起 = int(idx.searchsorted(pd.Timestamp(起日))); 止 = int(idx.searchsorted(pd.Timestamp(止日), side="right") - 1)
 dates = idx[起:止 + 1]
 args = (T.票.map(票号).to_numpy(np.int64), T.k.to_numpy(np.int64), T.Ep.to_numpy(float), T.S.to_numpy(float), T.hk.to_numpy(np.int64), T.hp.to_numpy(float),
@@ -184,19 +188,19 @@ for 名, q in [("光突破（等回踩）", None), ("强弱前10%", 0.10), ("强
     if q is None: sig = np.ones(len(sig_all), bool)
     else: sig = (sig_all.排名 >= 1 - q).to_numpy()
     sel = np.zeros(len(T), bool); sel[sig_to_T[sig & (sig_to_T >= 0)]] = True
-    eq = 账户(sel, *args); eqs[名] = eq; met = 指标(eq, dates)
-    rec = dict(段=段, 组=名, 信号数=int(sig.sum()), 成交单数=int(sel.sum()), **met)
+    eq, npos, used = 账户(sel, *args); eqs[名] = eq; met = 指标(eq, dates)
+    rec = dict(段=段, 组=名, 信号数=int(sig.sum()), 成交单数=int(sel.sum()), **met, 平均拿几只=round(npos.mean(), 1), 资金用了几成pct=round(used.mean() * 100, 1))
     if q is not None:
         rnd = []
         for _ in range(NR):
             pick = rng.choice(len(sig_all), int(sig.sum()), replace=False); s2 = np.zeros(len(T), bool); tt = sig_to_T[pick]; s2[tt[tt >= 0]] = True
-            rnd.append(指标(账户(s2, *args), dates)["年化pct"])
+            rnd.append(指标(账户(s2, *args)[0], dates)["年化pct"])
         rnd = np.array(rnd); rec.update(随机年化中位=round(np.median(rnd), 2), 随机年化95=round(np.percentile(rnd, 95), 2), 排随机第几分位=round((rnd < met["年化pct"]).mean() * 100, 1))
     res.append(rec); print(rec, flush=True)
     for y in (2008, 2011, 2018, 2020):
         m_ = (dates.year == y)
         if m_.any(): rec[f"{y}年最深"] = round((eq[m_] / np.maximum.accumulate(eq[m_]) - 1).min() * 100, 1)
 R = pd.DataFrame(res)
-tag = "_先进后出" if os.environ.get("先进后出") == "1" else ""
+tag = ("_先进后出" if os.environ.get("先进后出") == "1" else "") + ("_按强弱先买" if 先买 == "强弱" else "")
 R.to_csv(os.path.join(OUT, f"表_{段}{tag}.csv"), index=False, encoding="utf-8-sig"); pd.DataFrame(eqs, index=dates).to_parquet(os.path.join(OUT, f"净值_{段}{tag}.parquet"))
 pd.set_option("display.width", 250); print(R.to_string(index=False)); print("DONE")
