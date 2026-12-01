@@ -24,6 +24,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.pat
 sys.path.insert(0, os.path.join(ROOT, "probe/每只票的脾气_1129"))
 import importlib; 甲 = importlib.import_module("习惯甲_突破后回踩_1129")
 FEE = 0.0005; MAXH = 120
+SB = float(os.environ.get("SB", "0.3"))        # 止损缓冲（几倍 ATR）。主口径 0.3；另跑 1.0 看是不是止损太紧造成的
 
 
 def 找跌破(o, h, l, c, v, LB, DEP):
@@ -83,16 +84,16 @@ def 一组(S, LB, DEP, W, 随机次数, 标签, rng):
                 lo_since = min(lo_since, l[j])
                 if 到位 < 0 and h[j] >= L - 0.5 * A:
                     到位 = j
-                    if "到了就空" not in 做: 做["到了就空"] = (j, h[j] + 0.3 * A, -1)
+                    if "到了就空" not in 做: 做["到了就空"] = (j, h[j] + SB * A, -1)
                 if 到位 >= 0: hi_touch = max(hi_touch, h[j])
                 if 到位 >= 0 and 过了 < 0:
-                    if "确认②" not in 做 and h[j] > L and c[j] < L: 做["确认②"] = (j, h[j] + 0.3 * A, -1)
-                    if "确认①" not in 做 and j > 到位 and c[j] < o[j] and c[j] < l[j - 1] and c[j] < L: 做["确认①"] = (j, hi_touch + 0.3 * A, -1)
+                    if "确认②" not in 做 and h[j] > L and c[j] < L: 做["确认②"] = (j, h[j] + SB * A, -1)
+                    if "确认①" not in 做 and j > 到位 and c[j] < o[j] and c[j] < l[j - 1] and c[j] < L: 做["确认①"] = (j, hi_touch + SB * A, -1)
                     if "确认③" not in 做 and j > 到位 and c[j] < o[j] and c[j] < ma5[j] and ma20[j] < ma20[j - 5] and np.nanmean(v[到位:j + 1]) < va[j] and c[j] < L:
-                        做["确认③"] = (j, hi_touch + 0.3 * A, -1)
+                        做["确认③"] = (j, hi_touch + SB * A, -1)
                 if 过了 < 0 and c[j] > L + 0.3 * A:
-                    过了 = j; st = lo_since - 0.3 * A
-                    if c[j] - st > 2 * A: st = l[j] - 0.3 * A
+                    过了 = j; st = lo_since - SB * A
+                    if c[j] - st > 2 * A: st = l[j] - SB * A
                     做["过了反手多"] = (j, st, 1)
             base = dict(票=s, 类=cls, 跌破日=idx[t], 到位=到位 >= 0, 过了=过了 >= 0,
                         后20=c[min(n - 1, t + 20)] / c[t] - 1, 后60=c[min(n - 1, t + 60)] / c[t] - 1)
@@ -104,7 +105,7 @@ def 一组(S, LB, DEP, W, 随机次数, 标签, rng):
                 rs = []; rl = []; xs = []
                 for j in range(t + 1, j1):
                     if np.isnan(c[j]): continue
-                    R1, x1 = 跑(o, h, l, c, j, h[j] + 0.3 * A, -1, L, FEE, MAXH); R2, x2 = 跑(o, h, l, c, j, l[j] - 0.3 * A, 1, L, FEE, MAXH)
+                    R1, x1 = 跑(o, h, l, c, j, h[j] + SB * A, -1, L, FEE, MAXH); R2, x2 = 跑(o, h, l, c, j, l[j] - SB * A, 1, L, FEE, MAXH)
                     rs.append(R1 if x1 >= 0 else np.nan); rl.append(R2 if x2 >= 0 else np.nan); xs.append(idx[x1] if x1 >= 0 else pd.NaT)
                 if rs: RND.append((cls, idx[t], np.array(rs), np.array(rl)))
     D = pd.DataFrame(rows); D["组"] = 标签
@@ -138,10 +139,12 @@ if __name__ == "__main__":
     S = 甲.读数据(); rng = np.random.default_rng(8911)
     print("票数", {k: sum(1 for v in S.values() if v[0] == k) for k in ("ETF", "个股")}, flush=True)
     组们 = [("主口径", 20, 0.3, 10, 1000), ("箱子15天", 15, 0.3, 10, 0), ("箱子30天", 30, 0.3, 10, 0), ("跌破0.2", 20, 0.2, 10, 0), ("跌破0.5", 20, 0.5, 10, 0), ("看5天", 20, 0.3, 5, 0), ("看15天", 20, 0.3, 15, 0)]
+    if os.environ.get("ONLY_MAIN"): 组们 = 组们[:1]
+    TAG = os.environ.get("TAG", "")
     allsum = []
     for 标签, LB, DEP, W, NR in 组们:
         D, RND = 一组(S, LB, DEP, W, NR, 标签, rng); Sm = 汇总(D, RND, NR, rng); Sm["组"] = 标签; allsum.append(Sm)
-        if 标签 == "主口径": D.to_parquet(os.path.join(OUT, "主口径_逐笔.parquet"))
+        if 标签 == "主口径": D.to_parquet(os.path.join(OUT, f"主口径_逐笔{TAG}.parquet"))
         print(标签, "事件数", int((D.做法 == "（事件）").sum()), "成交单数", int((D.做法 != "（事件）").sum()), flush=True)
-    A = pd.concat(allsum, ignore_index=True); A.to_csv(os.path.join(OUT, "表_汇总.csv"), index=False, encoding="utf-8-sig")
+    A = pd.concat(allsum, ignore_index=True); A.to_csv(os.path.join(OUT, f"表_汇总{TAG}.csv"), index=False, encoding="utf-8-sig")
     print("完成", flush=True)
