@@ -1,3 +1,4 @@
 数_*.npz
 out/净值_*.npy
 out2/*.npy
+量_*.npz
