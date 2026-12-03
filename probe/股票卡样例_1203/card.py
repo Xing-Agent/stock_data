@@ -64,7 +64,7 @@ stock = f'''<div class="card"><div class="tag">样例 · 属性数值是示意�
 <div class="play"><div class="t">财报前 3 个交易日不开新单<span class="src">经验</span></div><div class="chip ok">条件满足</div><div class="d">离下次财报还有 50 多个交易日，不受影响。</div></div>
 <div class="play"><div class="t">个股不做空，要空用板块 ETF<span class="src">经验</span></div><div class="chip ok">一直适用</div><div class="d">想做空这一类，用 SOXX 或 SMH 出计划。</div></div>
 <div class="foot"><b>这张卡没有总分。</b>每条属性各说各的，买不买由你自己判断。<br>每个数都能点开：怎么算的、数据到哪一天。<b>「试过」</b>= 我们拿过去的数据试过并站得住；<b>「经验」</b>= 行内常见做法，没有统计。</div></div>'''
-strat = f'''<div class="card"><div class="tag">样例 · 策略卡（数是我们实际试出来的）</div>
+strat = f'''<div class="card"><div class="tag">样例 · 策略卡（每条下面的文字是实际试出来的；条的长短是示意）</div>
 <div class="head"><div class="mono s">等<br>回踩</div><div><div class="name">突破后等回踩</div><div class="sub">做多 · 波段 · 一笔平均拿 20 天</div></div>
 <div class="px"><b>试过</b><div>2005–2021 · 两段 · 含退市的票</div></div></div>
 <h3>底子 <span>这条策略长期的样子</span></h3>
