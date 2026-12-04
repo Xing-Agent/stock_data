@@ -20,6 +20,7 @@ h3 span{font-size:21px;font-weight:400;color:#7f8a99}
 .fill{position:absolute;left:0;top:0;bottom:0;border-radius:12px}
 .rng{position:absolute;top:-6px;height:36px;border-left:3px solid #cfd6df;border-right:3px solid #cfd6df;border-radius:3px;opacity:.55}
 .peer{position:absolute;top:-9px;width:0;height:0;border-left:9px solid transparent;border-right:9px solid transparent;border-top:13px solid #f0b35a;transform:translateX(-9px)}
+.seg{display:flex;gap:8px}.seg span{flex:1;text-align:center;font-size:24px;padding:6px 0;border-radius:10px;background:#222a36;color:#6f7a89}.seg span.on{color:#fff;font-weight:900}.seg span.dn{background:linear-gradient(90deg,#9b2c2c,#e86a6a)}
 .note{grid-column:3;font-size:22px;color:#9aa4b2;margin-top:-4px}
 .c1{background:linear-gradient(90deg,#2c9c8f,#4fd1c5)}.c2{background:linear-gradient(90deg,#2b6cb0,#63b3ed)}.c3{background:linear-gradient(90deg,#b7791f,#f6ad55)}.c4{background:linear-gradient(90deg,#9b2c2c,#fc8181)}
 .line{font-size:27px;padding:9px 0 9px 34px;position:relative;line-height:1.45}
@@ -50,7 +51,7 @@ stock = f'''<div class="card"><div class="tag">样例 · 属性数值是示意�
 {bar('现金',95,'c2','赚到的利润基本都变成了真金白银（自由现金流）',(55,97),58)}
 {bar('稳健',88,'c2','负债少，手里的现金比债多',(70,92),60)}
 <h3>股价的身手 <span>技术面 · 每天在变</span></h3>
-{bar('趋势',35,'c4','下跌：收盘在 20 日线、50 日线下方',(10,95),48)}
+<div class="row"><div class="k">趋势</div><div class="v"></div><div class="seg"><span class="on dn">下跌</span><span>震荡</span><span>上涨</span></div><div class="note">收盘在 20 日线、50 日线下方，20 日线在往下走 · 现在全部股票里 27% 在下跌、35% 震荡、38% 在上涨 · 半导体同行多数在震荡</div></div>
 {bar('强弱',62,'c1','这半年比 62% 的票强 · 自己三年里最高到过 97',(18,97),55)}
 {bar('波动',78,'c3','平时一天晃 3.4%，比多数票大',(55,90),60)}
 {bar('成交',99,'c1','最好买卖的那一档；最近量比平时小',None,70)}
