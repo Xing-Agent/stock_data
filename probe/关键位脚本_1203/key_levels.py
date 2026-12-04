@@ -8,6 +8,7 @@
 params 可以给：
   side        "auto"（默认，按日线行情定主做哪边）/ "long" / "short"
   min_start   回踩最浅从哪一档起等，默认 0.382；BTC、ETH、KORU 传 0.5
+  strong_atr  这一段的幅度超过几倍 ATR 算强，默认 7.2；mid_atr 超过几倍算中，默认 4.6
   swing_n     摆动点左右各几根确认，默认 5
   leg_atr     一段走势至少要有几倍 ATR 才算一段，默认 3
   box_bars    箱体看多少根，默认 120
@@ -195,19 +196,13 @@ def plan(bars, side, a, p):
         ext = max([b["high"] for b in after], default=ev)
         depth = (ext - ev) / rng if rng else 0
         cdepth = (max([b["close"] for b in after], default=ev) - ev) / rng if rng else 0
-    c = [b["close"] for b in bars]
-    # 强弱三项
+    # 前面这一段走得有多强：这一段的幅度是几倍 ATR（用这一段终点那天的 ATR）。强 → 回踩一般浅，从 0.382 起等；中 → 0.5；弱 → 0.618
     t_leg, t_pb = ei - si, len(after)
-    v_leg = sum(b["volume"] for b in bars[si:ei + 1]) / max(1, ei - si + 1)
-    v_pb = sum(b["volume"] for b in after) / max(1, len(after))
-    hold = True
-    for q in range(ei + 1, len(bars)):
-        m = sma(c, 20, q)
-        if m is not None and ((side == "long" and c[q] < m) or (side == "short" and c[q] > m)):
-            hold = False
-    items = {"回踩用时不超过上涨用时": t_pb <= t_leg, "回踩缩量": bool(after) and v_pb < v_leg, "守住20均线": hold}
-    good = sum(items.values())
-    start = TIERS[0] if good == 3 else TIERS[1] if good == 2 else TIERS[2]
+    a_end = atr(bars[:ei + 1]) or a
+    mult = rng / a_end if a_end else 0
+    strong, mid = float(p.get("strong_atr", 7.2)), float(p.get("mid_atr", 4.6))
+    grade = "强" if mult > strong else "中" if mult > mid else "弱"
+    start = {"强": TIERS[0], "中": TIERS[1], "弱": TIERS[2]}[grade]
     start = max(start, min_start)
     near, far = lvl(start), lvl(DEAD)
     stop = far + sign * 0.5 * a
@@ -226,7 +221,7 @@ def plan(bars, side, a, p):
                   "走了几根": t_leg, "之后已经走了几根": t_pb},
         "这一段的状态": status,
         "已经回撤到": round(depth, 3),
-        "强弱三项": items, "强弱": ["弱", "弱", "一般", "强"][good], "从哪一档起等": start,
+        "这一段走得强不强": grade, "这一段的幅度是几倍ATR": round(mult, 1), "从哪一档起等": start,
         "回撤档位": {str(f): r2(lvl(f)) for f in TIERS},
         "等待区": {"近的一头": r2(near), "远的一头（0.618，底线）": r2(far)},
         "暂定止损": r2(stop),
@@ -286,7 +281,7 @@ def _main(data, params=None):
         "下方支撑（由近到远，价位 / 碰过几次 / 最近一次）": sorted(sup, reverse=True)[:4],
         "计划": {s: plan(bars, s, a, p) for s in sides},
         "拆股": splits[-5:], "复权后仍离谱的单日涨跌": check_jumps(daily)[-5:],
-        "参数": {k: p.get(k, d) for k, d in (("side", "auto"), ("min_start", 0.382), ("swing_n", 5), ("leg_atr", 3), ("box_bars", 120), ("as_of", None))},
+        "参数": {k: p.get(k, d) for k, d in (("side", "auto"), ("min_start", 0.382), ("strong_atr", 7.2), ("mid_atr", 4.6), ("swing_n", 5), ("leg_atr", 3), ("box_bars", 120), ("as_of", None))},
         "数据指纹": hashlib.md5(key.encode()).hexdigest()[:12],
     }
     return out

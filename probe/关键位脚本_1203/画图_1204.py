@@ -44,6 +44,6 @@ for d in sys.argv[2:]:
     ax.set_xticks(ticks); ax.set_xticklabels([dates[i][:7] for i in ticks], fontsize=10)
     ax.set_xlim(lo - 1, hi + 22); ax.grid(axis="y", color="#e6e8eb", lw=0.6); ax.set_axisbelow(True)
     for s in ("top", "right"): ax.spines[s].set_visible(False)
-    ax.set_title(f"QQQ 日线 · 假设今天是 {d}\n蓝线 = 脚本挑的「最近一段上涨」 · 判成「{p['强弱']}」，从回撤 {p['从哪一档起等']} 起等 · 日线行情：{o['日线行情']}", fontsize=14, loc="left", fontweight="bold")
+    ax.set_title(f"QQQ 日线 · 假设今天是 {d}\n蓝线 = 脚本挑的「最近一段上涨」 · 这一段走得「{p["这一段走得强不强"]}」，从回撤 {p['从哪一档起等']} 起等 · 日线行情：{o['日线行情']}", fontsize=14, loc="left", fontweight="bold")
     fig.tight_layout(); fig.savefig(f"QQQ_{d}.png"); plt.close(fig)
     print("ok", d, p["这一段的状态"][:10])
