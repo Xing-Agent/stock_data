@@ -29,7 +29,7 @@ for d in sys.argv[2:]:
     ax.scatter([si, ei], [sv, ev], color="#2456a6", s=70, zorder=6)
     ax.annotate(f"起点 {dates[si][5:]}\n{sv}", (si, sv), xytext=(0, -34), textcoords="offset points", ha="center", fontsize=12, color="#2456a6", fontweight="bold")
     ax.annotate(f"终点 {dates[ei][5:]}\n{ev}", (ei, ev), xytext=(0, 12), textcoords="offset points", ha="center", fontsize=12, color="#2456a6", fontweight="bold")
-    z = p["等待区"]; near, far = z["近的一头"], z["远的一头（0.786，过了作废）"]
+    z = p["等待区"]; near, far = z["近的一头"], z["远的一头（0.618，底线）"]
     ax.add_patch(plt.Rectangle((lo - 1, far), hi - lo + 1, near - far, color="#f2b233", alpha=0.22, lw=0))
     right = hi + 1
     for k, v in p["回撤档位"].items():

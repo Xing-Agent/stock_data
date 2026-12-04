@@ -17,13 +17,29 @@ import hashlib
 import json
 
 TIERS = [0.382, 0.5, 0.618]
-DEAD = 0.786
+DEAD = 0.618   # 底线：收盘跌破回撤 0.618，这一段不再当回调看
+
+
+def _clean(bars):
+    """平台给的每根 K 线字段名可能不一样（date / datetime / timestamp / time / t），统一成 date；缺价格的丢掉。"""
+    out = []
+    for b in bars or []:
+        if not isinstance(b, dict):
+            continue
+        d = b.get("date") or b.get("datetime") or b.get("timestamp") or b.get("time") or b.get("t")
+        try:
+            row = {"date": str(d), "open": float(b["open"]), "high": float(b["high"]), "low": float(b["low"]), "close": float(b["close"]), "volume": float(b.get("volume") or 0)}
+        except (KeyError, TypeError, ValueError):
+            continue
+        if d is not None:
+            out.append(row)
+    return out
 
 
 def adjust_for_splits(bars, actions):
-    bars = sorted(({**b} for b in bars), key=lambda b: b["date"])
-    splits = sorted(((e["effective_date"], float(e["split_coefficient"])) for e in (actions or [])
-                     if e.get("action_type") == "split" and e.get("split_coefficient")), key=lambda x: x[0])
+    bars = sorted(_clean(bars), key=lambda b: b["date"])
+    splits = sorted(((str(e.get("effective_date")), float(e["split_coefficient"])) for e in (actions or [])
+                     if isinstance(e, dict) and e.get("action_type") == "split" and e.get("split_coefficient") and e.get("effective_date")), key=lambda x: x[0])
     for day, ratio in splits:
         if not ratio or ratio == 1:
             continue
@@ -173,12 +189,12 @@ def plan(bars, side, a, p):
     lvl = lambda f: ev + sign * f * rng
     if side == "long":
         ext = min([b["low"] for b in after], default=ev)
-        broke_end = any(b["high"] > ev for b in after)
         depth = (ev - ext) / rng if rng else 0
+        cdepth = (ev - min([b["close"] for b in after], default=ev)) / rng if rng else 0
     else:
         ext = max([b["high"] for b in after], default=ev)
-        broke_end = any(b["low"] < ev for b in after)
         depth = (ext - ev) / rng if rng else 0
+        cdepth = (max([b["close"] for b in after], default=ev) - ev) / rng if rng else 0
     c = [b["close"] for b in bars]
     # 强弱三项
     t_leg, t_pb = ei - si, len(after)
@@ -198,8 +214,8 @@ def plan(bars, side, a, p):
     t1 = ev
     rr = lambda entry: round(abs(t1 - entry) / abs(entry - stop), 2) if entry != stop else None
     status = "有效"
-    if depth > DEAD:
-        status = "这一段已经回撤超过 0.786，作废"
+    if cdepth > DEAD:
+        status = "收盘已经跌破回撤 0.618 这条底线，这一段不再当回调看，不等了" if side == "long" else "收盘已经涨过反抽 0.618 这条底线，这一段不再当反抽看，不等了"
     if (side == "long" and ext < sv) or (side == "short" and ext > sv):
         status = "已经跌破起涨点，要改判趋势" if side == "long" else "已经涨过起跌点，要改判趋势"
     if prov and status == "有效":
@@ -211,17 +227,28 @@ def plan(bars, side, a, p):
         "这一段的状态": status,
         "已经回撤到": round(depth, 3),
         "强弱三项": items, "强弱": ["弱", "弱", "一般", "强"][good], "从哪一档起等": start,
-        "回撤档位": {str(f): r2(lvl(f)) for f in TIERS + [DEAD]},
-        "等待区": {"近的一头": r2(near), "远的一头（0.786，过了作废）": r2(far)},
+        "回撤档位": {str(f): r2(lvl(f)) for f in TIERS},
+        "等待区": {"近的一头": r2(near), "远的一头（0.618，底线）": r2(far)},
         "暂定止损": r2(stop),
         "第一目标（这一段的终点）": r2(t1),
         "到第一目标是几倍风险": {"在近的一头进": rr(near), "在 0.618 进": rr(lvl(0.618))},
+        "底线": "收盘跌破回撤 0.618 就不等了" if side == "long" else "收盘涨过反抽 0.618 就不等了",
     }
 
 
 def main(data, params=None):
+    try:
+        return _main(data, params)
+    except Exception as e:   # 不让脚本报错中断：把原因交回去，模型照卡里的规矩手算
+        return {"error": "脚本没算成", "原因": type(e).__name__ + ": " + str(e)[:200]}
+
+
+def _main(data, params=None):
     p = params or {}
-    daily, splits = adjust_for_splits(data["market"]["bars"], data["market"].get("actions"))
+    mk = (data or {}).get("market") or {}
+    if not mk.get("bars"):
+        return {"error": "没有取到日线（market）", "拿到的数据集": sorted((data or {}).keys())}
+    daily, splits = adjust_for_splits(mk["bars"], mk.get("actions"))
     if p.get("as_of"):
         daily = [b for b in daily if b["date"][:10] <= p["as_of"]]
     if len(daily) < 60:
@@ -229,7 +256,7 @@ def main(data, params=None):
     frame, bars = "日线", daily
     intr = (data.get("intraday") or {}).get("bars")
     if intr:
-        m5, _ = adjust_for_splits(intr, data["market"].get("actions"))
+        m5, _ = adjust_for_splits(intr, mk.get("actions"))
         if p.get("as_of"):
             m5 = [b for b in m5 if b["date"][:10] <= p["as_of"]]
         h4 = merge(merge(m5, 12), 4)
@@ -258,7 +285,7 @@ def main(data, params=None):
         "上方阻力（由近到远，价位 / 碰过几次 / 最近一次）": sorted(res)[:4],
         "下方支撑（由近到远，价位 / 碰过几次 / 最近一次）": sorted(sup, reverse=True)[:4],
         "计划": {s: plan(bars, s, a, p) for s in sides},
-        "拆股": splits, "复权后仍离谱的单日涨跌": check_jumps(daily),
+        "拆股": splits[-5:], "复权后仍离谱的单日涨跌": check_jumps(daily)[-5:],
         "参数": {k: p.get(k, d) for k, d in (("side", "auto"), ("min_start", 0.382), ("swing_n", 5), ("leg_atr", 3), ("box_bars", 120), ("as_of", None))},
         "数据指纹": hashlib.md5(key.encode()).hexdigest()[:12],
     }
