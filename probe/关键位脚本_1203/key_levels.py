@@ -157,6 +157,16 @@ def plan(bars, side, a, p):
     if not leg:
         return {"error": "没找到一段已确认的" + ("上涨段" if side == "long" else "下跌段")}
     (si, _, sv), (ei, _, ev) = leg
+    # 价格已经越过这一段的终点（还在创新高 / 新低）：把终点顺延到之后的最高 / 最低点，标成「还没确认」
+    prov = False
+    if side == "long":
+        m = max(range(ei, len(bars)), key=lambda q: (bars[q]["high"], -q))
+        if bars[m]["high"] > ev:
+            ei, ev, prov = m, bars[m]["high"], True
+    else:
+        m = min(range(ei, len(bars)), key=lambda q: (bars[q]["low"], q))
+        if bars[m]["low"] < ev:
+            ei, ev, prov = m, bars[m]["low"], True
     rng = abs(ev - sv)
     after = bars[ei + 1:]
     sign = -1 if side == "long" else 1          # 回踩的方向：做多往下，做空往上
@@ -192,8 +202,8 @@ def plan(bars, side, a, p):
         status = "这一段已经回撤超过 0.786，作废"
     if (side == "long" and ext < sv) or (side == "short" and ext > sv):
         status = "已经跌破起涨点，要改判趋势" if side == "long" else "已经涨过起跌点，要改判趋势"
-    if broke_end:
-        status = "价格已经越过这一段的终点，这一段不再是「最近一段」，要等新的摆动点确认"
+    if prov and status == "有效":
+        status = "有效（终点是到今天为止的最高点，还没确认；再创新高要重算）" if side == "long" else "有效（终点是到今天为止的最低点，还没确认；再创新低要重算）"
     return {
         "方向": "做多（等回踩）" if side == "long" else "做空（等反抽）",
         "用的这一段": {"起点": {"日期": bars[si]["date"], "价位": r2(sv)}, "终点": {"日期": bars[ei]["date"], "价位": r2(ev)},
