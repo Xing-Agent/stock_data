@@ -45,7 +45,9 @@ def _设(d, path, v):
     else: cur[ks[-1]] = v
 
 def 装(段, 融合):
-    import pandas as pd
+    import pandas as pd, numpy as np
+    try: pd.set_option("future.infer_string", False)   # pandas 3 默认把文字列存成 Arrow 字符串，读财报时内存翻好几倍；旧那一轮用的 pandas 2 没有这个
+    except Exception: pass
     from engine import cache, data
     if 段 == "2015":
         B = mod("B", os.path.join(ROOT, "probe/基本面跑批_1106/跑基本面_1106.py")); RC, _ = B.装层()
@@ -59,6 +61,26 @@ def 装(段, 融合):
         RC, _ = B9.装层()
         X = mod("X", os.path.join(ROOT, "probe/成绩单_1122/跑手册全套_修坏点_1123.py")); log = X.修面板()
         scope = mod("B", os.path.join(ROOT, "probe/基本面跑批_1106/跑基本面_1106.py")).SCOPE; 修 = (f"11-23 坏点修正 {len(log)} 条", None)
+    # 引擎读财报时每只票每个科目都缓存、永不释放（上限 16384 条），2000 多只票在这台机器上会撑爆内存 —— 在本进程里把缓存上限调小（只影响快慢，不影响数）
+    import functools
+    from engine import fundamentals as _F, data as _D
+    _改 = 0
+    for _mn, _mod in list(sys.modules.items()):
+        if _mod is None or not (_mn.startswith("engine") or getattr(_mod, "__file__", "") and "/probe/" in (_mod.__file__ or "")): continue
+        for _n, _fn in list(vars(_mod).items()):
+            _mx = _fn.cache_parameters().get("maxsize") or 10**9 if isinstance(_fn, functools._lru_cache_wrapper) else None
+            _新 = {"_读": 96, "quarterly": 512, "ttm": 512, "quarter_frame": 256}.get(_n, 384)
+            if _mx and _mx > _新 and _n not in ("_cal",):
+                setattr(_mod, _n, functools.lru_cache(maxsize=_新)(_fn.__wrapped__)); _改 += 1
+    # effective_date 每次都把交易日历整个转一遍 numpy，几百万次调用很慢 —— 换成同一算法的快版（结果完全一样：受理日之后的下一个交易日）
+    _calnp = _F._cal().to_numpy(); _calidx = _F._cal()
+    @functools.lru_cache(maxsize=None)
+    def _eff(filing_ts):
+        d = pd.Timestamp(filing_ts).tz_localize(None).normalize()
+        pos = int(np.searchsorted(_calnp, np.datetime64(d), side="right"))
+        return _calidx[pos] if pos < len(_calidx) else None
+    _F.effective_date = _eff
+    print(f"[缓存] 调小了 {_改} 个", file=sys.stderr, flush=True)
     s, e = 段表[段]
     if 段 == "2009" and 融合: s = "2005-01-03"
     data.PERF_START, data.PERF_END = s, e
@@ -71,10 +93,14 @@ def 装(段, 融合):
     cache.panel_meta = pm
     return RC, scope, 修, s, e
 
+def _rss(tag):
+    import resource; print(f"[内存] {tag}: {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1e6:.2f} GB", file=sys.stderr, flush=True)
+
 def 跑一条(段, arm):
     import yaml, numpy as np, pandas as pd
+    _rss("开始")
     融合 = os.path.basename(arm["配置"]).startswith("融-")
-    RC, SCOPE, 修, s, e = 装(段, 融合)
+    RC, SCOPE, 修, s, e = 装(段, 融合); _rss("装完")
     from engine import matrices, cache
     from engine_v2 import chain
     import 成绩单_1122 as cj
@@ -84,7 +110,7 @@ def 跑一条(段, arm):
     dev = [x for x in cache._PANEL["close"].columns if bool(has.get(x, False)) and x not in hs] if 段 == "2009" else [x for x in hold["研发池名单"]]
     raw = yaml.safe_load(io.open(os.path.join(ROOT, arm["配置"]), encoding="utf-8")); raw = copy.deepcopy(raw)
     for k, v in arm["覆盖"].items(): _设(raw, k, v)
-    m = matrices.build(chain.ChainConfig.from_dict(copy.deepcopy(raw)).raw, dev)
+    m = matrices.build(chain.ChainConfig.from_dict(copy.deepcopy(raw)).raw, dev); _rss("建完矩阵")
     RC.apply_scope(m, SCOPE)
     剔 = 0
     if 修[1] is not None: 剔 = 修[1](m)
@@ -93,7 +119,7 @@ def 跑一条(段, arm):
             if t in m.col:
                 rows = m.index <= pd.Timestamp(d); m.universe[rows, m.col[t]] = False; 剔 += 1
     res = chain.run_chain(chain.ChainConfig.from_dict(copy.deepcopy(raw)), dev, s, e, m=m, total_return=True)
-    L = res.ledger
+    L = res.ledger; _rss("跑完")
     if len(L) and (set(L["symbol"].astype(str)) & hs): raise RuntimeError("留出池漏进来")
     idx = m.index; perf = idx[(idx >= pd.Timestamp(s)) & (idx <= pd.Timestamp(e))]
     eq = res.equity.reindex(perf).ffill(); ex = res.exposure.reindex(perf).fillna(0)
