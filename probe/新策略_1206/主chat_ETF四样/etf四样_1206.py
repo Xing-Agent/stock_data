@@ -221,7 +221,7 @@ for N in (20,40,60,120,250):
     a_=I['C'].loc[idx].pct_change(N); b_=-(X['C'].loc[idx].pct_change(N))
     d=(a_-b_).dropna(); loss[f'拿{N}天'] = dict(中位差=round(float(d.median()*100),2),最差一成=round(float(d.quantile(0.1)*100),2))
 OUT['D2 SH比「指数涨跌取负」少多少（2006-06~2021）']=loss
-json.dump(OUT,open('out_795.json','w'),ensure_ascii=False,indent=1,default=str)
+json.dump(OUT,open('/home/claude/stock_data/probe/新策略_1206/主chat_ETF四样/out_795.json','w'),ensure_ascii=False,indent=1,default=str)
 def show(o,ind=0):
     for k,v in o.items():
         if isinstance(v,dict) and any(isinstance(x,dict) for x in v.values()): print(' '*ind+str(k)); show(v,ind+2)
