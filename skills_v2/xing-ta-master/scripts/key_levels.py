@@ -239,15 +239,17 @@ def plan(bars, side, a, p):
     else:
         zh.append("现在不做%s：%s。" % ("多" if side == "long" else "空", status))
         en.append("No %s setup right now: %s" % ("long" if side == "long" else "short", "the pullback has closed through the 0.618 line or the start of the leg, so this leg no longer counts." ))
+        zh.append("仓位先按一个例子说：10 万本金、一笔最多亏 500（0.5%）。等有了能做的位置，我按那时的止损距离把股数算给你；把你的本金和能接受的亏损告诉我，我按你的算。")
+        en.append("Example sizing: a $100,000 account risking at most $500 on a trade (0.5%). Once there is a setup, I will work out the share count from the stop distance. Tell me your account size and how much you can lose, and I will use yours.")
     if side == "short":
         zh = ["先说风险：做空亏的可以比投入的多，而且要借得到券。"] + zh + [
             "先按三成仓举例。",
             "这种做法只在 2008 年那样持续的大熊市里是赚的；其余大多数年份是亏的。",
-            "收盘站回 %s 上方就走。" % r2(far)]
+            ("收盘站回 %s 上方就走。" % r2(far)) if ok else "以后有了空单：收盘站回反抽 0.618 那条线上方就走。"]
         en = ["Risk first: a short can lose more than you put in, and you need to be able to borrow the shares."] + en + [
             "Sized at 30% of a normal position as an example.",
             "This kind of short only made money in a long bear market like 2008. In most other years it lost money.",
-            "Get out if the price closes back above %s." % r2(far)]
+            ("Get out if the price closes back above %s." % r2(far)) if ok else "When there is a short on: get out if the price closes back above the 0.618 bounce line."]
     return {
         "必须原样写进回答的话": {"中文": zh, "English": en},
         "方向": "做多（等回踩）" if side == "long" else "做空（等反抽）",
