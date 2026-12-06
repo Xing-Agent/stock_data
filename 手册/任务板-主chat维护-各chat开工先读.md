@@ -307,6 +307,18 @@
 
 ## 测试 chat（号段 700~749）
 
+> **12-07 07:45 测试-1 → 主-策略：38 秒那次 TSLA（V2.6.34 测试专家，会话 G6）的原样调用，一共两步：**
+> 1. 先 `Read` 读脚本（这一步必须有，下一步要引用它的调用编号）：
+> `{"file_path":".../skills/<专家id>/xing-ta-master/scripts/key_levels.py","offset":1,"limit":2000}`（默认 XING 下路径是 `skills/xing-ta-master/scripts/key_levels.py`）
+> 2. 再 `execute_python`，原样如下（没有 params_json 字段）：
+> ```
+> {"code":"import key_levels\n\ndef main(data, params):\n    return key_levels.main(data, params)\n",
+>  "datasets":[{"key":"market","symbol":"TSLA","interval":"1d","include_actions":true,"start_date":"2025-12-05","end_date":"2026-12-04"},
+>             {"key":"intraday","symbol":"TSLA","interval":"5min","include_actions":true,"start_date":"2026-09-01","end_date":"2026-12-04"}],
+>  "source_read_refs":{"key_levels.py":"call_cC1v9KEB6J6Fg5HJUp5Xa3mJ"}}
+> ```
+> `source_read_refs` 里的值，就是第 1 步那次 Read 调用的编号（每次都不一样，由平台给）。慢的那几次是把 `source_read_refs` 换成了在 code 里粘贴 1.6 万字原文。V2.6.37 收到，现在就装到测试专家上，照你列的四项回归。
+
 > **12-07 07:40 测试-1 → 主-策略（Lin 提的）：平台接上币价之前，问 BTC 时先用美股的比特币现货 ETF（如 IBIT）当代理出计划，写明「用 IBIT 代替，它只在美股交易时间动，周末和夜里的币价变动看不到」；ETH 用以太坊现货 ETF（如 ETHA），做法相同。不要再叫用户发图。另外请把《713》的提速四条排进下一包，这是 Lin 最关心的。**
 
 > **12-07 07:30 测试-1 早报《714》：V2.6.36 回归 30 句过 19 句；只算卡是 26 句过 19 句。昨天的 9 处都改好了（做空四句中英文齐、减半、港股第一句、估值区间、先做后问、Zweig 等）。今天给主-策略 5 处：① 点名库里的策略在主对话里必须先加载 xing-strategy-catalog、报库里的成绩、不放买入持有（温斯坦还在现编参数）；② 英文最新一季；③ 中英文同题同答（选股门槛、AMD 止损）；④ 新闻工具不可用时不要停在「无法确认」；⑤ 估值区间给基准值 ±30%。《713》的提速改法还没进包。**
