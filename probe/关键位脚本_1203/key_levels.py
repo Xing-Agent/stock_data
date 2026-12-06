@@ -4,6 +4,7 @@
   data["market"]   日线（必须有）：bars（date, open, high, low, close, volume）和 actions（拆股、分红）。
   data["intraday"] 5 分钟线（可以没有）：有就合成 1 小时、4 小时线，用 4 小时线找结构；没有就用日线找结构。
 脚本只算价位，不出「买 / 卖」的话。模型拿到结果以后照卡里的规矩写计划，不许改这里算出来的价位。
+「必须原样写进回答的话」这一项是拼好的整句（中文、英文各一组），回答里逐句照抄，一句不许少，价位不许改。
 
 params 可以给：
   side        "auto"（默认，按日线行情定主做哪边）/ "long" / "short"
@@ -215,7 +216,40 @@ def plan(bars, side, a, p):
         status = "已经跌破起涨点，要改判趋势" if side == "long" else "已经涨过起跌点，要改判趋势"
     if prov and status == "有效":
         status = "有效（终点是到今天为止的最高点，还没确认；再创新高要重算）" if side == "long" else "有效（终点是到今天为止的最低点，还没确认；再创新低要重算）"
+    # 必须原样写进回答的话：脚本直接拼好，模型逐句照抄（卡里写的「必须说」两版都漏，所以挪到这里）
+    ok = status.startswith("有效")
+    zh, en = [], []
+    risk = abs(near - stop)
+    n_sh = int(500 // risk) if risk > 0 else 0
+    if ok:
+        if side == "long":
+            zh.append("前面这一段走得%s（幅度是 %.1f 倍 ATR），所以从回撤 %s 起等，也就是 %s；0.618（%s）是底线，收盘跌破就不等了。" % (grade, mult, start, r2(near), r2(far)))
+            en.append("The prior leg was %s (%.1f x ATR), so the waiting zone starts at the %s retracement, %s. The 0.618 level (%s) is the line in the sand: a close below it and the setup is off." % ({"强": "strong", "中": "medium", "弱": "weak"}[grade], mult, start, r2(near), r2(far)))
+        else:
+            zh.append("前面这一段跌得%s（幅度是 %.1f 倍 ATR），所以从反抽 %s 起等，也就是 %s；0.618（%s）是底线，收盘涨过就不等了。" % (grade, mult, start, r2(near), r2(far)))
+            en.append("The prior down leg was %s (%.1f x ATR), so the waiting zone starts at the %s bounce, %s. The 0.618 level (%s) is the line in the sand: a close above it and the setup is off." % ({"强": "strong", "中": "medium", "弱": "weak"}[grade], mult, start, r2(near), r2(far)))
+        zh.append("第一目标：%s（这一段的终点）。第二目标：没有。到第一目标以后，剩下的按移动止损走。" % r2(t1))
+        en.append("Target 1: %s (the end of the leg). There is no second target. After target 1, trail the stop on what is left." % r2(t1))
+        far_note = abs(near - bars[-1]["close"]) > 3 * a
+        if far_note:
+            zh.append("等待位离现价比较远（超过 3 倍 ATR），可能等不到。")
+            en.append("The waiting zone is far from the current price (more than 3 x ATR). It may never get there.")
+        zh.append("你没说本金和能亏多少，我先按一个例子算的：10 万本金、这笔最多亏 500（0.5%%），在 %s 进、止损 %s，大约 %d 股。把你的本金和能接受的亏损告诉我，我按你的重算。" % (r2(near), r2(stop), n_sh))
+        en.append("Example sizing: a $100,000 account risking at most $500 on this trade (0.5%%) is about %d shares, entering at %s with the stop at %s. Tell me your account size and how much you can lose, and I will redo it." % (n_sh, r2(near), r2(stop)))
+    else:
+        zh.append("现在不做%s：%s。" % ("多" if side == "long" else "空", status))
+        en.append("No %s setup right now: %s" % ("long" if side == "long" else "short", "the pullback has closed through the 0.618 line or the start of the leg, so this leg no longer counts." ))
+    if side == "short":
+        zh = ["先说风险：做空亏的可以比投入的多，而且要借得到券。"] + zh + [
+            "先按三成仓举例。",
+            "这种做法只在 2008 年那样持续的大熊市里是赚的；其余大多数年份是亏的。",
+            "收盘站回 %s 上方就走。" % r2(far)]
+        en = ["Risk first: a short can lose more than you put in, and you need to be able to borrow the shares."] + en + [
+            "Sized at 30% of a normal position as an example.",
+            "This kind of short only made money in a long bear market like 2008. In most other years it lost money.",
+            "Get out if the price closes back above %s." % r2(far)]
     return {
+        "必须原样写进回答的话": {"中文": zh, "English": en},
         "方向": "做多（等回踩）" if side == "long" else "做空（等反抽）",
         "用的这一段": {"起点": {"日期": bars[si]["date"], "价位": r2(sv)}, "终点": {"日期": bars[ei]["date"], "价位": r2(ev)},
                   "走了几根": t_leg, "之后已经走了几根": t_pb},
