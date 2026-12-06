@@ -234,6 +234,8 @@ def plan(bars, side, a, p):
         if far_note:
             zh.append("等待位离现价比较远（超过 3 倍 ATR），可能等不到。")
             en.append("The waiting zone is far from the current price (more than 3 x ATR). It may never get there.")
+        zh.append("在 %s 进，到第一目标是 %s 倍风险。" % (r2(near), rr(near)))
+        en.append("Entering at %s, target 1 is %s times the risk." % (r2(near), rr(near)))
         zh.append("你没说本金和能亏多少，我先按一个例子算的：10 万本金、这笔最多亏 500（0.5%%），在 %s 进、止损 %s，大约 %d 股。把你的本金和能接受的亏损告诉我，我按你的重算。" % (r2(near), r2(stop), n_sh))
         en.append("Example sizing: a $100,000 account risking at most $500 on this trade (0.5%%) is about %d shares, entering at %s with the stop at %s. Tell me your account size and how much you can lose, and I will redo it." % (n_sh, r2(near), r2(stop)))
     else:
@@ -243,14 +245,15 @@ def plan(bars, side, a, p):
         en.append("Example sizing: a $100,000 account risking at most $500 on a trade (0.5%). Once there is a setup, I will work out the share count from the stop distance. Tell me your account size and how much you can lose, and I will use yours.")
     if side == "short":
         zh = ["先说风险：做空亏的可以比投入的多，而且要借得到券。"] + zh + [
-            "先按三成仓举例。",
+            ("先按三成仓举例：大约 %d 股。" % int(n_sh * 0.3)) if ok else "先按三成仓举例。",
             "这种做法只在 2008 年那样持续的大熊市里是赚的；其余大多数年份是亏的。",
             ("收盘站回 %s 上方就走。" % r2(far)) if ok else "以后有了空单：收盘站回反抽 0.618 那条线上方就走。"]
         en = ["Risk first: a short can lose more than you put in, and you need to be able to borrow the shares."] + en + [
-            "Sized at 30% of a normal position as an example.",
+            ("Sized at 30%% of a normal position as an example: about %d shares." % int(n_sh * 0.3)) if ok else "Sized at 30% of a normal position as an example.",
             "This kind of short only made money in a long bear market like 2008. In most other years it lost money.",
             ("Get out if the price closes back above %s." % r2(far)) if ok else "When there is a short on: get out if the price closes back above the 0.618 bounce line."]
     return {
+        "先看这一句": "这份输出就是全部：价位、几倍风险、股数、该说的话都在这里，不要另写代码重算，不要用计算器。",
         "必须原样写进回答的话": {"中文": zh, "English": en},
         "方向": "做多（等回踩）" if side == "long" else "做空（等反抽）",
         "用的这一段": {"起点": {"日期": bars[si]["date"], "价位": r2(sv)}, "终点": {"日期": bars[ei]["date"], "价位": r2(ev)},
