@@ -1,0 +1,7 @@
+{
+ "名": "技-10-原著-持仓2至5天离场",
+ "段": "一",
+ "跑失败": "ValueError: 不认识的初始止损 type=day_low_minus_tick",
+ "traceback": "Traceback (most recent call last):\n  File \"/home/claude/stock_data/probe/手册重写_1206/跑技术面_2015到2021_1206.py\", line 51, in <module>\n    rec = g[\"跑一条\"](名, \"一\")\n          ~~~~~~~~~~~^^^^^^^^^^\n  File \"orig\", line 42, in 跑一条\n  File \"/home/claude/stock_data/engine_v2/chain.py\", line 687, in run_chain\n    stop0 = _initial_stop_spec(m, j, i, entry_px, istop_spec)\n  File \"/home/claude/stock_data/engine_v2/chain.py\", line 391, in _initial_stop_spec\n    stop = _one_stop(m, j, i, entry_px, spec)\n  File \"/home/claude/stock_data/engine_v2/chain.py\", line 371, in _one_stop\n    raise ValueError(f\"不认识的初始止损 type={kind}\")\nValueError: 不认识的初始止损 type=day_low_minus_tick\n",
+ "秒": 29.7
+}
