@@ -1,0 +1,124 @@
+<title>派发顶逐笔认</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--fg:#1c1d21;--mut:#6a6d75;--line:#dedcd4;--acc:#b4530a;--yes:#1f7a4d;--no:#a3312a;--unsure:#8a6a00;--chip:#eceae3}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#17181b;--card:#202226;--fg:#ecebe6;--mut:#a0a3ab;--line:#34363c;--acc:#f0a35e;--yes:#5cc592;--no:#f08a80;--unsure:#e3c25a;--chip:#2b2d32;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#17181b;--card:#202226;--fg:#ecebe6;--mut:#a0a3ab;--line:#34363c;--acc:#f0a35e;--yes:#5cc592;--no:#f08a80;--unsure:#e3c25a;--chip:#2b2d32;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:15px/1.55 -apple-system,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding-block:18px 80px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1{font-size:22px;margin:0 0 6px;text-wrap:balance}
+.lead{color:var(--mut);margin:0 0 14px}
+.bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding:10px 0;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tab{border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:999px;padding:6px 12px;font-size:14px;cursor:pointer}
+.tab[aria-pressed="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.prog{margin-left:auto;color:var(--mut);font-size:13px;font-variant-numeric:tabular-nums}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:16px}
+.head{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline;margin-bottom:6px}
+.num{font-weight:700;font-size:17px}
+.chip{background:var(--chip);border-radius:6px;padding:2px 8px;font-size:13px}
+.chip.g{border:1px solid var(--acc);color:var(--acc);background:transparent}
+.facts{color:var(--mut);font-size:13px;margin:0 0 8px}
+.card img{width:100%;height:auto;border-radius:6px;background:#fff;display:block}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.btn{flex:1 1 90px;min-height:44px;border:1.5px solid var(--line);background:transparent;color:var(--fg);border-radius:10px;font-size:15px;cursor:pointer}
+.btn[data-v="算"][aria-pressed="true"]{background:var(--yes);border-color:var(--yes);color:#fff}
+.btn[data-v="不算"][aria-pressed="true"]{background:var(--no);border-color:var(--no);color:#fff}
+.btn[data-v="说不准"][aria-pressed="true"]{background:var(--unsure);border-color:var(--unsure);color:#fff}
+textarea{width:100%;box-sizing:border-box;margin-top:8px;min-height:60px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg);color:var(--fg);font:inherit;resize:vertical}
+.st{font-size:12px;color:var(--mut);margin-top:4px;min-height:16px}
+.note{background:var(--card);border:1px dashed var(--line);border-radius:10px;padding:10px 12px;margin-top:12px;font-size:14px}
+.out{margin-top:24px}
+.out textarea{min-height:140px;font-size:13px}
+.copy{margin-top:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:10px;padding:8px 14px;font-size:14px;cursor:pointer}
+</style>
+<div class="wrap">
+<h1>派发顶逐笔认：纳指 1971–2021 的 64 次大跌</h1>
+<p class="lead">每张图只答一件事：<b>浅色底那一段（跌之前九个月），按你的标准算不算大型派发顶？</b>点一下按钮，想说的写在下面的框里。点了、写了都会自动保存，可以分几次做。</p>
+<div class="note">图上：蓝线是纳指；红点是机器认出的每次摸高；橙色横线是机器画的颈线；标题里「初判」是机器的判断，只是底稿。颈线画得不对、或者你认顶看的东西图上没有（量、背离），也请写在框里。</div>
+<div class="bar" id="bar"></div>
+<div id="list"></div>
+<div class="out"><h2 style="font-size:17px;margin:0 0 4px">全部结果（备用）</h2>
+<p class="lead" style="margin:0">正常情况下不用管这里。万一保存不上，点「复制」把这段贴回对话里给我。</p>
+<textarea id="dump" readonly></textarea><button class="copy" id="copy">复制</button><span class="st" id="copyst"></span></div>
+</div>
+<script id="rows" type="application/json">[{"n": 1, "img": "img/01_1973-01-11.png", "hi": "1973-01-11", "lo": "1973-07-05", "dd": "-27.4", "days": "120", "flat": "198", "touch": "5", "pull": "-6.2/-6.0/-1.1/-3.0", "neck": "-8.1", "after": "收回了", "guess": "有"}, {"n": 2, "img": "img/02_1973-10-12.png", "hi": "1973-10-12", "lo": "1974-10-03", "dd": "-51.9", "days": "246", "flat": "174", "touch": "1", "pull": "—", "neck": "-11.2", "after": "没反抽到", "guess": "没有"}, {"n": 3, "img": "img/03_1974-11-11.png", "hi": "1974-11-11", "lo": "1974-12-23", "dd": "-13.3", "days": "29", "flat": "91", "touch": "1", "pull": "—", "neck": "-17.8", "after": "—", "guess": "没有"}, {"n": 4, "img": "img/04_1975-07-15.png", "hi": "1975-07-15", "lo": "1975-09-16", "dd": "-16.2", "days": "44", "flat": "37", "touch": "1", "pull": "—", "neck": "-11.6", "after": "收回了", "guess": "没有"}, {"n": 5, "img": "img/05_1978-09-13.png", "hi": "1978-09-13", "lo": "1978-11-14", "dd": "-20.4", "days": "44", "flat": "42", "touch": "2", "pull": "-5.2", "neck": "-5.2", "after": "反抽不过（到线下 3% 以内）", "guess": "说不准"}, {"n": 6, "img": "img/06_1979-10-05.png", "hi": "1979-10-05", "lo": "1979-10-23", "dd": "-12.9", "days": "12", "flat": "41", "touch": "1", "pull": "—", "neck": "-9.9", "after": "收回了", "guess": "没有"}, {"n": 7, "img": "img/07_1980-02-08.png", "hi": "1980-02-08", "lo": "1980-03-27", "dd": "-24.9", "days": "33", "flat": "28", "touch": "1", "pull": "—", "neck": "-17.0", "after": "收回了", "guess": "没有"}, {"n": 8, "img": "img/08_1981-05-29.png", "hi": "1981-05-29", "lo": "1981-09-28", "dd": "-21.7", "days": "84", "flat": "91", "touch": "2", "pull": "-3.8", "neck": "-5.3", "after": "收回了", "guess": "说不准"}, {"n": 9, "img": "img/09_1981-11-30.png", "hi": "1981-11-30", "lo": "1982-03-15", "dd": "-16.6", "days": "72", "flat": "216", "touch": "1", "pull": "—", "neck": "-13.1", "after": "收回了", "guess": "没有"}, {"n": 10, "img": "img/10_1982-05-14.png", "hi": "1982-05-14", "lo": "1982-08-13", "dd": "-15.5", "days": "63", "flat": "187", "touch": "3", "pull": "-8.9/-10.9", "neck": "-10.8", "after": "收回了", "guess": "有"}, {"n": 11, "img": "img/11_1983-06-24.png", "hi": "1983-06-24", "lo": "1984-07-25", "dd": "-31.5", "days": "274", "flat": "37", "touch": "1", "pull": "—", "neck": "-19.0", "after": "反抽不过（到线下 3% 以内）", "guess": "没有"}, {"n": 12, "img": "img/12_1985-07-17.png", "hi": "1985-07-17", "lo": "1985-10-08", "dd": "-10.0", "days": "57", "flat": "78", "touch": "1", "pull": "—", "neck": "-9.3", "after": "收回了", "guess": "没有"}, {"n": 13, "img": "img/13_1986-07-03.png", "hi": "1986-07-03", "lo": "1986-09-16", "dd": "-16.4", "days": "51", "flat": "57", "touch": "2", "pull": "-1.9", "neck": "-4.5", "after": "收回了", "guess": "说不准"}, {"n": 14, "img": "img/14_1987-08-26.png", "hi": "1987-08-26", "lo": "1987-10-28", "dd": "-35.9", "days": "44", "flat": "146", "touch": "2", "pull": "-4.2", "neck": "-4.2", "after": "反抽不过（到线下 3% 以内）", "guess": "说不准"}, {"n": 15, "img": "img/15_1987-11-02.png", "hi": "1987-11-02", "lo": "1987-12-04", "dd": "-10.8", "days": "23", "flat": "27", "touch": "1", "pull": "—", "neck": "-11.1", "after": "—", "guess": "没有"}, {"n": 16, "img": "img/16_1989-10-09.png", "hi": "1989-10-09", "lo": "1990-01-30", "dd": "-15.4", "days": "78", "flat": "56", "touch": "2", "pull": "-1.1", "neck": "-3.9", "after": "收回了", "guess": "说不准"}, {"n": 17, "img": "img/17_1990-07-16.png", "hi": "1990-07-16", "lo": "1990-10-16", "dd": "-30.7", "days": "65", "flat": "193", "touch": "4", "pull": "-5.3/-10.9/-2.9", "neck": "-12.5", "after": "收回了", "guess": "有"}, {"n": 18, "img": "img/18_1992-02-12.png", "hi": "1992-02-12", "lo": "1992-06-26", "dd": "-15.1", "days": "94", "flat": "54", "touch": "3", "pull": "-4.1/-4.5", "neck": "-6.2", "after": "反抽不过（到线下 3% 以内）", "guess": "有"}, {"n": 19, "img": "img/19_1994-03-18.png", "hi": "1994-03-18", "lo": "1994-06-24", "dd": "-13.7", "days": "67", "flat": "122", "touch": "4", "pull": "-2.8/-6.0/-2.9", "neck": "-8.2", "after": "收回了", "guess": "有"}, {"n": 20, "img": "img/20_1996-06-05.png", "hi": "1996-06-05", "lo": "1996-07-24", "dd": "-16.6", "days": "34", "flat": "46", "touch": "1", "pull": "—", "neck": "-14.1", "after": "收回了", "guess": "没有"}, {"n": 21, "img": "img/21_1997-01-22.png", "hi": "1997-01-22", "lo": "1997-04-02", "dd": "-13.5", "days": "48", "flat": "43", "touch": "1", "pull": "—", "neck": "-13.3", "after": "收回了", "guess": "没有"}, {"n": 22, "img": "img/22_1997-10-09.png", "hi": "1997-10-09", "lo": "1997-12-24", "dd": "-14.1", "days": "53", "flat": "27", "touch": "1", "pull": "—", "neck": "-12.0", "after": "收回了", "guess": "没有"}, {"n": 23, "img": "img/23_1998-04-22.png", "hi": "1998-04-22", "lo": "1998-06-15", "dd": "-10.5", "days": "37", "flat": "39", "touch": "1", "pull": "—", "neck": "-18.6", "after": "收回了", "guess": "没有"}, {"n": 24, "img": "img/24_1998-07-20.png", "hi": "1998-07-20", "lo": "1998-08-31", "dd": "-25.6", "days": "30", "flat": "69", "touch": "1", "pull": "—", "neck": "-14.8", "after": "收回了", "guess": "没有"}, {"n": 25, "img": "img/25_1998-09-23.png", "hi": "1998-09-23", "lo": "1998-10-08", "dd": "-19.4", "days": "11", "flat": "165", "touch": "1", "pull": "—", "neck": "-14.8", "after": "收回了", "guess": "没有"}, {"n": 26, "img": "img/26_1999-02-01.png", "hi": "1999-02-01", "lo": "1999-02-17", "dd": "-10.4", "days": "11", "flat": "22", "touch": "1", "pull": "—", "neck": "-28.8", "after": "—", "guess": "没有"}, {"n": 27, "img": "img/27_1999-04-26.png", "hi": "1999-04-26", "lo": "1999-05-25", "dd": "-10.2", "days": "21", "flat": "34", "touch": "2", "pull": "-6.8", "neck": "-6.8", "after": "收回了", "guess": "说不准"}, {"n": 28, "img": "img/28_1999-07-16.png", "hi": "1999-07-16", "lo": "1999-08-10", "dd": "-13.1", "days": "17", "flat": "12", "touch": "1", "pull": "—", "neck": "-16.9", "after": "—", "guess": "没有"}, {"n": 29, "img": "img/29_2000-03-10.png", "hi": "2000-03-10", "lo": "2000-04-14", "dd": "-34.2", "days": "25", "flat": "17", "touch": "1", "pull": "—", "neck": "-29.3", "after": "收回了", "guess": "没有"}, {"n": 30, "img": "img/30_2000-05-01.png", "hi": "2000-05-01", "lo": "2000-05-23", "dd": "-20.0", "days": "16", "flat": "95", "touch": "1", "pull": "—", "neck": "-16.1", "after": "收回了", "guess": "没有"}, {"n": 31, "img": "img/31_2000-07-17.png", "hi": "2000-07-17", "lo": "2000-08-02", "dd": "-14.4", "days": "12", "flat": "140", "touch": "1", "pull": "—", "neck": "-26.0", "after": "收回了", "guess": "没有"}, {"n": 32, "img": "img/32_2000-09-01.png", "hi": "2000-09-01", "lo": "2000-10-12", "dd": "-27.4", "days": "28", "flat": "175", "touch": "2", "pull": "-14.4", "neck": "-13.6", "after": "收回了", "guess": "说不准"}, {"n": 33, "img": "img/33_2000-10-20.png", "hi": "2000-10-20", "lo": "2000-11-30", "dd": "-25.4", "days": "28", "flat": "143", "touch": "1", "pull": "—", "neck": "-11.7", "after": "收回了", "guess": "没有"}, {"n": 34, "img": "img/34_2000-12-11.png", "hi": "2000-12-11", "lo": "2001-01-02", "dd": "-24.0", "days": "14", "flat": "141", "touch": "1", "pull": "—", "neck": "-13.8", "after": "收回了", "guess": "没有"}, {"n": 35, "img": "img/35_2001-01-24.png", "hi": "2001-01-24", "lo": "2001-04-04", "dd": "-42.7", "days": "49", "flat": "54", "touch": "1", "pull": "—", "neck": "-19.8", "after": "收回了", "guess": "没有"}, {"n": 36, "img": "img/36_2001-05-22.png", "hi": "2001-05-22", "lo": "2001-09-21", "dd": "-38.5", "days": "81", "flat": "116", "touch": "1", "pull": "—", "neck": "-29.2", "after": "收回了", "guess": "没有"}, {"n": 37, "img": "img/37_2002-01-04.png", "hi": "2002-01-04", "lo": "2002-02-21", "dd": "-16.7", "days": "32", "flat": "189", "touch": "2", "pull": "-6.6", "neck": "-6.8", "after": "收回了", "guess": "说不准"}, {"n": 38, "img": "img/38_2002-03-08.png", "hi": "2002-03-08", "lo": "2002-05-07", "dd": "-18.4", "days": "41", "flat": "193", "touch": "1", "pull": "—", "neck": "-11.1", "after": "收回了", "guess": "没有"}, {"n": 39, "img": "img/39_2002-05-17.png", "hi": "2002-05-17", "lo": "2002-08-05", "dd": "-30.7", "days": "54", "flat": "180", "touch": "3", "pull": "-10.6/-13.4", "neck": "-9.6", "after": "收回了", "guess": "有"}, {"n": 40, "img": "img/40_2002-08-22.png", "hi": "2002-08-22", "lo": "2002-10-09", "dd": "-21.7", "days": "33", "flat": "46", "touch": "1", "pull": "—", "neck": "-15.2", "after": "收回了", "guess": "没有"}, {"n": 41, "img": "img/41_2002-11-27.png", "hi": "2002-11-27", "lo": "2003-02-13", "dd": "-15.2", "days": "52", "flat": "128", "touch": "1", "pull": "—", "neck": "-25.1", "after": "—", "guess": "没有"}, {"n": 42, "img": "img/42_2004-01-26.png", "hi": "2004-01-26", "lo": "2004-08-12", "dd": "-18.6", "days": "138", "flat": "42", "touch": "2", "pull": "-6.5", "neck": "-6.5", "after": "收回了", "guess": "说不准"}, {"n": 43, "img": "img/43_2004-12-30.png", "hi": "2004-12-30", "lo": "2005-04-28", "dd": "-12.6", "days": "82", "flat": "232", "touch": "1", "pull": "—", "neck": "-12.6", "after": "—", "guess": "没有"}, {"n": 44, "img": "img/44_2006-04-19.png", "hi": "2006-04-19", "lo": "2006-07-21", "dd": "-14.8", "days": "65", "flat": "116", "touch": "5", "pull": "-3.6/-3.1/-2.8/-2.8", "neck": "-5.5", "after": "反抽不过（到线下 3% 以内）", "guess": "有"}, {"n": 45, "img": "img/45_2007-10-31.png", "hi": "2007-10-31", "lo": "2008-03-10", "dd": "-24.1", "days": "88", "flat": "78", "touch": "2", "pull": "-3.1", "neck": "-4.7", "after": "反抽不过（到线下 3% 以内）", "guess": "说不准"}, {"n": 46, "img": "img/46_2008-06-05.png", "hi": "2008-06-05", "lo": "2008-07-14", "dd": "-13.2", "days": "26", "flat": "199", "touch": "2", "pull": "-3.5", "neck": "-4.1", "after": "收回了", "guess": "说不准"}, {"n": 47, "img": "img/47_2008-08-14.png", "hi": "2008-08-14", "lo": "2008-10-09", "dd": "-33.0", "days": "39", "flat": "196", "touch": "4", "pull": "-10.1/-3.5/-13.2", "neck": "-11.6", "after": "收回了", "guess": "有"}, {"n": 48, "img": "img/48_2008-10-13.png", "hi": "2008-10-13", "lo": "2008-10-27", "dd": "-18.3", "days": "10", "flat": "6", "touch": "1", "pull": "—", "neck": "-10.8", "after": "收回了", "guess": "没有"}, {"n": 49, "img": "img/49_2008-11-04.png", "hi": "2008-11-04", "lo": "2008-11-20", "dd": "-26.1", "days": "12", "flat": "21", "touch": "1", "pull": "—", "neck": "-15.4", "after": "收回了", "guess": "没有"}, {"n": 50, "img": "img/50_2009-01-06.png", "hi": "2009-01-06", "lo": "2009-01-20", "dd": "-12.8", "days": "9", "flat": "63", "touch": "1", "pull": "—", "neck": "-20.4", "after": "收回了", "guess": "没有"}, {"n": 51, "img": "img/51_2009-02-06.png", "hi": "2009-02-06", "lo": "2009-03-09", "dd": "-20.3", "days": "20", "flat": "87", "touch": "3", "pull": "-5.0/-12.8", "neck": "-9.5", "after": "收回了", "guess": "有"}, {"n": 52, "img": "img/52_2010-04-23.png", "hi": "2010-04-23", "lo": "2010-07-02", "dd": "-17.3", "days": "49", "flat": "29", "touch": "1", "pull": "—", "neck": "-16.0", "after": "收回了", "guess": "没有"}, {"n": 53, "img": "img/53_2011-04-29.png", "hi": "2011-04-29", "lo": "2011-08-19", "dd": "-18.5", "days": "78", "flat": "138", "touch": "4", "pull": "-7.7/-4.4/-7.7", "neck": "-8.9", "after": "收回了", "guess": "有"}, {"n": 54, "img": "img/54_2011-09-16.png", "hi": "2011-09-16", "lo": "2011-10-03", "dd": "-10.9", "days": "11", "flat": "197", "touch": "1", "pull": "—", "neck": "-10.7", "after": "收回了", "guess": "没有"}, {"n": 55, "img": "img/55_2011-10-27.png", "hi": "2011-10-27", "lo": "2011-11-25", "dd": "-10.8", "days": "20", "flat": "203", "touch": "1", "pull": "—", "neck": "-14.7", "after": "—", "guess": "没有"}, {"n": 56, "img": "img/56_2012-03-26.png", "hi": "2012-03-26", "lo": "2012-06-01", "dd": "-12.0", "days": "47", "flat": "46", "touch": "2", "pull": "-5.2", "neck": "-5.2", "after": "反抽不过（到线下 3% 以内）", "guess": "说不准"}, {"n": 57, "img": "img/57_2012-09-14.png", "hi": "2012-09-14", "lo": "2012-11-15", "dd": "-10.9", "days": "42", "flat": "153", "touch": "2", "pull": "-12.0", "neck": "-13.7", "after": "—", "guess": "说不准"}, {"n": 58, "img": "img/58_2015-07-20.png", "hi": "2015-07-20", "lo": "2015-08-25", "dd": "-13.6", "days": "26", "flat": "124", "touch": "4", "pull": "-3.4/-1.8/-4.9", "neck": "-5.9", "after": "反抽不过（到线下 3% 以内）", "guess": "有"}, {"n": 59, "img": "img/59_2015-12-01.png", "hi": "2015-12-01", "lo": "2016-02-11", "dd": "-17.3", "days": "49", "flat": "211", "touch": "8", "pull": "-3.2/-3.4/-1.8/-4.9/-13.6/-4.3/-4.5", "neck": "-12.6", "after": "收回了", "guess": "有"}, {"n": 60, "img": "img/60_2018-08-29.png", "hi": "2018-08-29", "lo": "2018-12-24", "dd": "-23.6", "days": "80", "flat": "81", "touch": "4", "pull": "-3.8/-1.5/-2.6", "neck": "-5.9", "after": "收回了", "guess": "有"}, {"n": 61, "img": "img/61_2019-05-03.png", "hi": "2019-05-03", "lo": "2019-06-03", "dd": "-10.2", "days": "20", "flat": "201", "touch": "1", "pull": "—", "neck": "-10.7", "after": "—", "guess": "没有"}, {"n": 62, "img": "img/62_2020-02-19.png", "hi": "2020-02-19", "lo": "2020-03-23", "dd": "-30.1", "days": "23", "flat": "24", "touch": "1", "pull": "—", "neck": "-13.4", "after": "收回了", "guess": "没有"}, {"n": 63, "img": "img/63_2020-09-02.png", "hi": "2020-09-02", "lo": "2020-09-23", "dd": "-11.8", "days": "14", "flat": "7", "touch": "1", "pull": "—", "neck": "-21.3", "after": "—", "guess": "没有"}, {"n": 64, "img": "img/64_2021-02-12.png", "hi": "2021-02-12", "lo": "2021-03-08", "dd": "-10.5", "days": "15", "flat": "27", "touch": "1", "pull": "—", "neck": "-16.3", "after": "—", "guess": "没有"}]</script>
+<script>
+(function(){
+var rows=JSON.parse(document.getElementById('rows').textContent);
+var state={};var db=null;var LS='paifa64';
+try{var s=localStorage.getItem(LS);if(s)state=JSON.parse(s)||{};}catch(e){}
+var filter='待认';
+var groups=['待认','初判：有','初判：说不准','初判：没有','全部'];
+function el(t,c,txt){var e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e;}
+function key(n){return 'c'+('0'+n).slice(-2);}
+function get(n){return state[key(n)]||{};}
+function done(n){var g=get(n);return !!(g.v||(g.c&&g.c.trim()));}
+function show(r){
+ if(filter==='全部')return true;
+ if(filter==='待认')return !done(r.n)||r._touched;
+ return '初判：'+r.guess===filter;
+}
+function renderBar(){
+ var bar=document.getElementById('bar');bar.textContent='';
+ groups.forEach(function(g){var b=el('button','tab',g);b.type='button';b.setAttribute('aria-pressed',String(g===filter));
+  b.onclick=function(){filter=g;rows.forEach(function(r){r._touched=false;});renderBar();renderList();window.scrollTo(0,0);};bar.appendChild(b);});
+ var n=rows.filter(function(r){return done(r.n);}).length;
+ bar.appendChild(el('span','prog','已认 '+n+' / '+rows.length));
+}
+function dump(){
+ var lines=rows.filter(function(r){return done(r.n);}).map(function(r){var g=get(r.n);return '#'+r.n+' '+r.hi+'（初判'+r.guess+'）：'+(g.v||'未点')+(g.c&&g.c.trim()?'｜'+g.c.trim():'');});
+ document.getElementById('dump').value=lines.join('\n');
+}
+var timers={};
+function save(n,stEl){
+ var k=key(n);var g=Object.assign({},get(n),{n:n,t:new Date().toISOString()});state[k]=g;
+ try{localStorage.setItem(LS,JSON.stringify(state));}catch(e){}
+ dump();renderBarProg();
+ if(!db){stEl.textContent='已存在这台设备上（还没连上云端保存）';return;}
+ stEl.textContent='保存中…';
+ clearTimeout(timers[k]);
+ timers[k]=setTimeout(function(){
+  db.doc('reviews/'+k).set({n:g.n,v:g.v||'',c:g.c||'',t:g.t}).then(function(){stEl.textContent='已保存';},function(e){stEl.textContent='没存上（'+((e&&e.code)||'出错')+'），内容还在这台设备上，可以用页面最下面的「复制」发给我';});
+ },600);
+}
+function renderBarProg(){var p=document.querySelector('.prog');if(p){var n=rows.filter(function(r){return done(r.n);}).length;p.textContent='已认 '+n+' / '+rows.length;}}
+function renderList(){
+ var list=document.getElementById('list');list.textContent='';
+ var vis=rows.filter(show);
+ if(!vis.length){list.appendChild(el('p','lead','这一组没有了。'));return;}
+ vis.forEach(function(r){
+  var c=el('section','card');var h=el('div','head');
+  h.appendChild(el('span','num','#'+r.n));h.appendChild(el('span','chip',r.hi+' → '+r.lo));h.appendChild(el('span','chip','跌 '+r.dd+'%，'+r.days+' 天'));h.appendChild(el('span','chip g','初判：'+r.guess));
+  c.appendChild(h);
+  c.appendChild(el('p','facts','高位横了 '+r.flat+' 天 · 摸高 '+r.touch+' 次 · 每次回落 '+(r.pull||'—')+' · 颈线离高点 '+r.neck+'% · 跌破后：'+(r.after||'—')));
+  var im=el('img');im.loading='lazy';im.alt='第 '+r.n+' 次大跌的走势图';im.src=r.img;im.width=1000;im.height=550;c.appendChild(im);
+  var row=el('div','row');var st=el('div','st');var g=get(r.n);
+  ['算','不算','说不准'].forEach(function(v){var b=el('button','btn',v);b.type='button';b.dataset.v=v;b.setAttribute('aria-pressed',String(g.v===v));
+   b.onclick=function(){var cur=get(r.n);var nv=cur.v===v?'':v;state[key(r.n)]=Object.assign({},cur,{v:nv});r._touched=true;
+    row.querySelectorAll('.btn').forEach(function(x){x.setAttribute('aria-pressed',String(x.dataset.v===nv));});save(r.n,st);};
+   row.appendChild(b);});
+  c.appendChild(row);
+  var ta=el('textarea');ta.placeholder='想说的写这里（可以不写）';ta.value=g.c||'';ta.setAttribute('aria-label','第 '+r.n+' 次的备注');
+  ta.oninput=function(){state[key(r.n)]=Object.assign({},get(r.n),{c:ta.value});r._touched=true;save(r.n,st);};
+  c.appendChild(ta);c.appendChild(st);list.appendChild(c);
+ });
+}
+document.getElementById('copy').onclick=function(){var t=document.getElementById('dump');var s=document.getElementById('copyst');
+ function fb(){t.focus();t.select();s.textContent=' 已选中，请手动复制';}
+ try{navigator.clipboard.writeText(t.value).then(function(){s.textContent=' 已复制';},fb);}catch(e){fb();}};
+renderBar();renderList();dump();
+if(window.claude&&claude.use){claude.use('db').then(function(d){
+ if(!d)return;db=d;
+ d.collection('reviews').get().then(function(snap){
+  if(snap.metadata&&snap.metadata.fromCache&&snap.empty)return;
+  var changed=false;
+  snap.docs.forEach(function(doc){var x=doc.data();if(!x)return;var loc=state[doc.id];
+   if(!loc||!loc.t||(x.t&&String(x.t)>String(loc.t))){state[doc.id]={n:x.n,v:String(x.v||''),c:String(x.c||''),t:String(x.t||'')};changed=true;}});
+  // 设备上有、云端没有的，补存上去
+  Object.keys(state).forEach(function(k){var has=snap.docs.some(function(dd){return dd.id===k;});var g=state[k];
+   if(!has&&g&&(g.v||(g.c&&g.c.trim())))d.doc('reviews/'+k).set({n:g.n||parseInt(k.slice(1),10),v:g.v||'',c:g.c||'',t:g.t||new Date().toISOString()}).catch(function(){});});
+  if(changed){try{localStorage.setItem(LS,JSON.stringify(state));}catch(e){}renderBar();renderList();dump();}
+ }).catch(function(){});
+});}
+})();
+</script>
