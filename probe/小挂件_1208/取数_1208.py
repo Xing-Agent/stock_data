@@ -22,16 +22,16 @@ if 段 == "一":
     L = []
     for d in sorted(glob.glob(os.path.join(ROOT, "market_ext_1105/小时线_2005_2014_*"))):
         for f in sorted(glob.glob(d + "/20*.parquet")):
-            x = pd.read_parquet(f, columns=["symbol", "time_utc", "session", "open_adj", "high_adj", "low_adj", "close_adj"], filters=[("symbol", "in", need)])
+            x = pd.read_parquet(f, columns=["symbol", "time_utc", "session", "open_adj", "high_adj", "low_adj", "close_adj", "volume_adj"], filters=[("symbol", "in", need)])
             x = x[x.session == "regular"]
             L.append(pd.DataFrame({"symbol": x.symbol.to_numpy(), "t": pd.to_datetime(x.time_utc).dt.tz_convert("America/New_York").dt.tz_localize(None).to_numpy(),
-                                   "open": x.open_adj.to_numpy(np.float32), "high": x.high_adj.to_numpy(np.float32), "low": x.low_adj.to_numpy(np.float32), "close": x.close_adj.to_numpy(np.float32)}))
+                                   "open": x.open_adj.to_numpy(np.float32), "high": x.high_adj.to_numpy(np.float32), "low": x.low_adj.to_numpy(np.float32), "close": x.close_adj.to_numpy(np.float32), "volume": x.volume_adj.to_numpy(np.float32)}))
     H = pd.concat(L, ignore_index=True); del L
     H = H[H.t <= "2014-12-31 23:59"]
 else:
     f = os.path.join(CACHE, "小时_个股_2015_2021.parquet")
     assert os.path.exists(f), "先跑 probe/做多组合乙_1128/小时线版/取小时线_1129.py"
-    H = pd.read_parquet(f, columns=["symbol", "t", "open", "high", "low", "close"], filters=[("symbol", "in", need)])
+    H = pd.read_parquet(f, columns=["symbol", "t", "open", "high", "low", "close", "volume"], filters=[("symbol", "in", need)])
     H = H[H.t <= "2021-12-31 23:59"]
 H = H.drop_duplicates(["symbol", "t"]).sort_values(["symbol", "t"]).reset_index(drop=True)
 H = H[np.isfinite(H.close) & (H.close > 0)]
@@ -56,7 +56,7 @@ st = np.searchsorted(sid, np.arange(ns)); en = np.searchsorted(sid, np.arange(ns
 sg = sg[sg.sym.isin(hsy)].copy(); sg["s"] = pd.Categorical(sg.sym, categories=hsy).codes
 print("有小时线的信号", len(sg), round(time.time() - t0), "秒", flush=True)
 np.savez(os.path.join(CACHE, f"小挂件_{段}.npz"), idx=idx.astype("datetime64[D]").astype(np.int64), syms=np.array(hsy), hO=H.open.to_numpy(np.float32), hH=H.high.to_numpy(np.float32),
-         hL=H.low.to_numpy(np.float32), hC=H.close.to_numpy(np.float32), hD=di.astype(np.int32), hT=(H.t.dt.hour * 100 + H.t.dt.minute).to_numpy(np.int16), sid=sid, st=st, en=en,
+         hL=H.low.to_numpy(np.float32), hC=H.close.to_numpy(np.float32), hV=H.volume.to_numpy(np.float32), hD=di.astype(np.int32), hT=(H.t.dt.hour * 100 + H.t.dt.minute).to_numpy(np.int16), sid=sid, st=st, en=en,
          dO=dO, dH=dH, dL=dL, dC=dC, dATR=dATR, sg_s=sg.s.to_numpy(np.int32), sg_t=sg.t.to_numpy(np.int32), sg_q=sg.index.to_numpy(np.int64),
-         sg_adv=sg.adv60.fillna(0).to_numpy(), sg_线=sg.线.to_numpy(), sg_强=sg.强_老.to_numpy())
+         sg_adv=sg.adv60.fillna(0).to_numpy(), sg_线=sg.线.to_numpy(), sg_强=sg.强_老.to_numpy(), sg_j=sg.j.to_numpy(np.int64), sg_合占比=sg.合占比.to_numpy(), sg_合深度=sg.合深度.to_numpy(), sg_A=sg.A.to_numpy())
 print("存好", round(time.time() - t0), "秒", flush=True)
