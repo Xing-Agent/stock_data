@@ -358,7 +358,7 @@ def big_cycle(bars, name, k):
     else:
         zh += "反弹还没掉头。"
         en += " The bounce has not turned down yet."
-    base["中文"], base["English"] = zh, en
+    base["中文"], base["English"] = zh + "（数据从 %s 起）" % since, en + " (Data starts %s.)" % since
     return base
 
 
