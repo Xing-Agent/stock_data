@@ -243,6 +243,9 @@ def plan(bars, side, a, p):
         en.append("No %s setup right now: %s" % ("long" if side == "long" else "short", "the pullback has closed through the 0.618 line or the start of the leg, so this leg no longer counts." ))
         zh.append("仓位先按一个例子说：10 万本金、一笔最多亏 500（0.5%）。等有了能做的位置，我按那时的止损距离把股数算给你；把你的本金和能接受的亏损告诉我，我按你的算。")
         en.append("Example sizing: a $100,000 account risking at most $500 on a trade (0.5%). Once there is a setup, I will work out the share count from the stop distance. Tell me your account size and how much you can lose, and I will use yours.")
+    if ok:
+        zh.append("你手上要是已经有同方向的单子（比如别的科技股、纳指、比特币），这几笔会一起涨跌；合起来最多亏的钱，别超过账户的 2%（常用的经验值，我们没拿历史试过）。")
+        en.append("If you already hold other positions in the same direction (other tech stocks, the Nasdaq, bitcoin), they tend to move together. Keep the combined worst-case loss under 2% of the account (a common rule of thumb; we have not tested it on history).")
     if side == "short":
         zh = ["先说风险：做空亏的可以比投入的多，而且要借得到券。"] + zh + [
             ("先按三成仓举例：大约 %d 股。" % int(n_sh * 0.3)) if ok else "先按三成仓举例。",
