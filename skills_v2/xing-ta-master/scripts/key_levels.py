@@ -236,6 +236,10 @@ def plan(bars, side, a, p):
             en.append("The waiting zone is far from the current price (more than 3 x ATR). It may never get there.")
         zh.append("在 %s 进，到第一目标是 %s 倍风险。" % (r2(near), rr(near)))
         en.append("Entering at %s, target 1 is %s times the risk." % (r2(near), rr(near)))
+        if (rr(near) or 0) < 1.3:
+            e13 = (t1 + 1.3 * stop) / 2.3
+            zh.append("🔴 这不到 1.3 倍，在 %s 不够做。要等到 %s 或更靠近 0.618 的位置（那里才到 1.3 倍）再看扳机；等不到就不做。计划里的进场价写 %s，不写 %s。" % (r2(near), r2(e13), r2(e13), r2(near)))
+            en.append("That is below 1.3, so %s is not good enough. Wait for %s or closer to the 0.618 line (that is where it reaches 1.3) before looking for a trigger; if it never gets there, no trade. Use %s as the entry in the plan, not %s." % (r2(near), r2(e13), r2(e13), r2(near)))
         zh.append("你没说本金和能亏多少，我先按一个例子算的：10 万本金、这笔最多亏 500（0.5%%），在 %s 进、止损 %s，大约 %d 股。把你的本金和能接受的亏损告诉我，我按你的重算。" % (r2(near), r2(stop), n_sh))
         en.append("Example sizing: a $100,000 account risking at most $500 on this trade (0.5%%) is about %d shares, entering at %s with the stop at %s. Tell me your account size and how much you can lose, and I will redo it." % (n_sh, r2(near), r2(stop)))
     else:
@@ -247,14 +251,21 @@ def plan(bars, side, a, p):
         zh.append("你手上要是已经有同方向的单子（比如别的科技股、纳指、比特币），这几笔会一起涨跌；合起来最多亏的钱，别超过账户的 2%（常用的经验值，我们没拿历史试过）。")
         en.append("If you already hold other positions in the same direction (other tech stocks, the Nasdaq, bitcoin), they tend to move together. Keep the combined worst-case loss under 2% of the account (a common rule of thumb; we have not tested it on history).")
     if side == "short":
-        zh = ["先说风险：做空亏的可以比投入的多，而且要借得到券。"] + zh + [
-            ("先按三成仓举例：大约 %d 股。" % int(n_sh * 0.3)) if ok else "先按三成仓举例。",
-            ("如果空的是个股（不是指数或行业 ETF）：仓位再减半，按一成半仓，大约 %d 股。个股有财报和消息跳空，止损可能挡不住，仓位小才兜得住。" % int(n_sh * 0.15)) if ok else "如果空的是个股（不是指数或行业 ETF）：仓位再减半，按一成半仓。",
+        kind = str(p.get("kind", "")).lower()
+        z30 = ("先按三成仓举例：大约 %d 股。" % int(n_sh * 0.3)) if ok else "先按三成仓举例。"
+        z15 = ("这是个股空单，仓位按一成半仓（指数空单三成仓的一半）：大约 %d 股。个股有财报和消息跳空，止损可能挡不住，仓位小才兜得住。也可以改用它所在板块的 ETF 来空。" % int(n_sh * 0.15)) if ok else "这是个股空单，仓位按一成半仓（指数空单三成仓的一半）。"
+        z15b = ("如果空的是个股（不是指数或行业 ETF）：仓位再减半，按一成半仓，大约 %d 股。个股有财报和消息跳空，止损可能挡不住，仓位小才兜得住。" % int(n_sh * 0.15)) if ok else "如果空的是个股（不是指数或行业 ETF）：仓位再减半，按一成半仓。"
+        z75 = "到第一目标先平 75%，剩下的按移动止损走。"
+        e30 = ("Sized at 30%% of a normal position as an example: about %d shares." % int(n_sh * 0.3)) if ok else "Sized at 30% of a normal position as an example."
+        e15 = ("This is a single-stock short, so size it at 15%% of a normal position (half of what an index short gets): about %d shares. Single stocks gap on earnings and news, and a stop may not hold; small size is the only real protection. Shorting the sector ETF instead is also an option." % int(n_sh * 0.15)) if ok else "This is a single-stock short, so size it at 15% of a normal position (half of what an index short gets)."
+        e15b = ("If this is a single stock (not an index or sector ETF): halve it again, to 15%% of a normal position, about %d shares. Single stocks gap on earnings and news, and a stop may not hold; small size is the only real protection." % int(n_sh * 0.15)) if ok else "If this is a single stock (not an index or sector ETF): halve it again, to 15% of a normal position."
+        e75 = "At target 1, close 75% first; trail the stop on the rest."
+        size_zh = [z15] if kind == "stock" else [z30, z75] if kind == "etf" else [z30] if kind == "crypto" else [z30, z15b]
+        size_en = [e15] if kind == "stock" else [e30, e75] if kind == "etf" else [e30] if kind == "crypto" else [e30, e15b]
+        zh = ["先说风险：做空亏的可以比投入的多，而且要借得到券。"] + zh + size_zh + [
             "这种做法只在 2008 年那样持续的大熊市里是赚的；其余大多数年份是亏的。",
             ("收盘站回 %s 上方就走。" % r2(far)) if ok else "以后有了空单：收盘站回反抽 0.618 那条线上方就走。"]
-        en = ["Risk first: a short can lose more than you put in, and you need to be able to borrow the shares."] + en + [
-            ("Sized at 30%% of a normal position as an example: about %d shares." % int(n_sh * 0.3)) if ok else "Sized at 30% of a normal position as an example.",
-            ("If this is a single stock (not an index or sector ETF): halve it again, to 15%% of a normal position, about %d shares. Single stocks gap on earnings and news, and a stop may not hold; small size is the only real protection." % int(n_sh * 0.15)) if ok else "If this is a single stock (not an index or sector ETF): halve it again, to 15% of a normal position.",
+        en = ["Risk first: a short can lose more than you put in, and you need to be able to borrow the shares."] + en + size_en + [
             "This kind of short only made money in a long bear market like 2008. In most other years it lost money.",
             ("Get out if the price closes back above %s." % r2(far)) if ok else "When there is a short on: get out if the price closes back above the 0.618 bounce line."]
     return {
@@ -351,6 +362,21 @@ def big_cycle(bars, name, k):
     return base
 
 
+def hold_stop(sup, a, last):
+    """已经拿着多单的人问止损：用下方最近的支撑，放在它下面半个 ATR。"""
+    if not sup:
+        return {"中文": "下方一年内没有找到碰过的支撑位；保护线先放在现价下方 2 倍 ATR（%s），收盘跌破就走。" % r2(last - 2 * a),
+                "English": "No tested support below in the past year; put the protective line 2 x ATR below the price (%s) and exit on a close below it." % r2(last - 2 * a)}
+    s1 = sup[0][0]
+    line = s1 - 0.5 * a
+    out = {"最近的支撑": s1, "保护线": r2(line), "离现价": "%.1f%%" % ((line / last - 1) * 100),
+           "中文": "你拿着多单的话，保护线放在 %s：下方最近的支撑是 %s，再让半个 ATR。收盘跌破 %s 就走，离现价 %.1f%%。" % (r2(line), s1, r2(line), (1 - line / last) * 100),
+           "English": "If you are holding a long, put the protective line at %s: the nearest support below is %s, minus half an ATR. Exit on a close below %s, which is %.1f%% under the current price." % (r2(line), s1, r2(line), (1 - line / last) * 100)}
+    if len(sup) > 1:
+        out["再下面一档支撑"] = sup[1][0]
+    return out
+
+
 def main(data, params=None):
     try:
         return _main(data, params)
@@ -400,9 +426,16 @@ def _main(data, params=None):
         "上方阻力（由近到远，价位 / 碰过几次 / 最近一次）": sorted(res)[:4],
         "下方支撑（由近到远，价位 / 碰过几次 / 最近一次）": sorted(sup, reverse=True)[:4],
         "大周期体检（先看这个，原样写在回答最前面那三行的后面）": [x for x in (big_cycle(_weekly(daily), "周线", 2), big_cycle(daily, "日线", 3)) if x],
+        "回答照这个顺序写，一样不许少": [
+            "① 最前面三行结论（每行不超过 30 个字）",
+            "② 紧跟着：「大周期体检」里周线、日线那两句，原样写",
+            "③ 计划（等待区、扳机、止损、目标）",
+            "④ 仓位那一行；后面紧跟「必须原样写进回答的话」里说同方向单子的那一句",
+        ],
+        "用户拿着多单问「止损放哪」时用这一项（不许拿空单的条件当答案）": hold_stop(sorted(sup, reverse=True), a, last),
         "计划": {s: plan(bars, s, a, p) for s in sides},
         "拆股": splits[-5:], "复权后仍离谱的单日涨跌": check_jumps(daily)[-5:],
-        "参数": {k: p.get(k, d) for k, d in (("side", "auto"), ("min_start", 0.382), ("strong_atr", 7.2), ("mid_atr", 4.6), ("swing_n", 5), ("leg_atr", 3), ("box_bars", 120), ("as_of", None))},
+        "参数": {k: p.get(k, d) for k, d in (("side", "auto"), ("kind", None), ("min_start", 0.382), ("strong_atr", 7.2), ("mid_atr", 4.6), ("swing_n", 5), ("leg_atr", 3), ("box_bars", 120), ("as_of", None))},
         "数据指纹": hashlib.md5(key.encode()).hexdigest()[:12],
     }
     return out
