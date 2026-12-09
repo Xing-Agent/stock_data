@@ -275,6 +275,82 @@ def plan(bars, side, a, p):
     }
 
 
+def _weekly(daily):
+    """日线按自然周合成周线（每周最后一个交易日收盘）。"""
+    import datetime as _dt
+    out, cur, key = [], None, None
+    for b in daily:
+        d = b["date"][:10]
+        try:
+            y, w, _ = _dt.date(int(d[:4]), int(d[5:7]), int(d[8:10])).isocalendar()
+        except Exception:
+            continue
+        k = (y, w)
+        if k != key:
+            if cur:
+                out.append(cur)
+            cur, key = dict(b), k
+        else:
+            cur["high"] = max(cur["high"], b["high"]); cur["low"] = min(cur["low"], b["low"])
+            cur["close"] = b["close"]; cur["date"] = b["date"]
+    if cur:
+        out.append(cur)
+    return out
+
+
+def big_cycle(bars, name, k):
+    """大周期体检：从这份数据里的最高收盘跌了多少、之后的反弹收回了这段跌幅的几成。
+    只用已经走出来的 K 线；「掉头」= 收盘比反弹高点低 k 倍 ATR。"""
+    if len(bars) < 30:
+        return None
+    closes = [b["close"] for b in bars]
+    pi = max(range(len(closes)), key=lambda i: closes[i])
+    P, last, a = closes[pi], closes[-1], atr(bars)
+    since = bars[0]["date"][:10]
+    base = {"周期": name, "数据从": since, "大高点": {"日期": bars[pi]["date"][:10], "收盘": r2(P)}, "现价离大高点": "%.1f%%" % ((last / P - 1) * 100)}
+    if pi >= len(bars) - 1:
+        base["中文"] = "%s：现在就在这份数据（%s 起）的最高收盘附近，没有从大高点跌下来。" % (name, since)
+        base["English"] = "%s: price is at the highest close in this data (since %s); it has not come down from a major high." % ({"周线": "Weekly", "日线": "Daily"}[name], since)
+        return base
+    ti = min(range(pi, len(closes)), key=lambda i: closes[i])
+    T = closes[ti]
+    drop = 1 - T / P
+    base["之后的最低收盘"] = {"日期": bars[ti]["date"][:10], "收盘": r2(T), "跌了": "%.1f%%" % (drop * 100)}
+    if drop < 0.2:
+        base["中文"] = "%s：从 %s 的高点 %s 最多跌了 %.0f%%，不到两成，还算不上「跌了一大段」。" % (name, bars[pi]["date"][:10], r2(P), drop * 100)
+        base["English"] = "%s: from the %s high at %s the deepest close was down %.0f%%, less than 20%%, so this is not a major decline." % ({"周线": "Weekly", "日线": "Daily"}[name], bars[pi]["date"][:10], r2(P), drop * 100)
+        return base
+    lv = {f: T + (P - T) * f for f in (0.382, 0.5, 0.618)}
+    base["反弹要收回的三档"] = {str(f): r2(v) for f, v in lv.items()}
+    if ti >= len(bars) - 1:
+        base["中文"] = "%s：从 %s 的高点 %s 跌了 %.0f%%，现在就在最低收盘附近，还没有反弹。反弹要收回 0.382 得到 %s。" % (name, bars[pi]["date"][:10], r2(P), drop * 100, r2(lv[0.382]))
+        base["English"] = "%s: down %.0f%% from the %s high at %s and sitting at the lowest close; no bounce yet. A bounce needs %s to retrace 0.382." % ({"周线": "Weekly", "日线": "Daily"}[name], drop * 100, bars[pi]["date"][:10], r2(P), r2(lv[0.382]))
+        return base
+    ri = max(range(ti, len(closes)), key=lambda i: closes[i])
+    R = closes[ri]
+    got = (R - T) / (P - T)
+    turned = last <= R - k * a
+    base["反弹高点"] = {"日期": bars[ri]["date"][:10], "收盘": r2(R), "收回了几成": round(got, 2)}
+    base["已经掉头"] = bool(turned)
+    tier = "没收回 0.382" if got < 0.382 else "收回了 0.382、没到 0.5" if got < 0.5 else "收回了 0.5、没到 0.618" if got < 0.618 else "收回了 0.618 以上"
+    tier_en = "has not retraced 0.382" if got < 0.382 else "retraced 0.382 but not 0.5" if got < 0.5 else "retraced 0.5 but not 0.618" if got < 0.618 else "retraced more than 0.618"
+    zh = "%s：从 %s 的高点 %s 跌到 %s（跌了 %.0f%%），之后反弹最高收在 %s，收回了这段跌幅的 %.2f，%s（0.382 在 %s）。" % (
+        name, bars[pi]["date"][:10], r2(P), r2(T), drop * 100, r2(R), got, tier, r2(lv[0.382]))
+    en = "%s: from the %s high at %s it fell to %s (down %.0f%%); the bounce topped out at a close of %s, %.2f of the decline, so it %s (0.382 is at %s)." % (
+        {"周线": "Weekly", "日线": "Daily"}[name], bars[pi]["date"][:10], r2(P), r2(T), drop * 100, r2(R), got, tier_en, r2(lv[0.382]))
+    if turned and got < 0.382:
+        zh += "现在已经从反弹高点掉头。这是风控线：反弹没收回 0.382 就掉头，历史上多数后来创了新低。"
+        en += " It has now turned down from the bounce high. Treat this as a risk line: historically, most bounces that failed below 0.382 went on to make a new low."
+    elif turned:
+        zh += "现在已经从反弹高点掉头。"
+        en += " It has now turned down from the bounce high."
+    else:
+        zh += "反弹还没掉头。"
+        en += " The bounce has not turned down yet."
+    base["中文"], base["English"] = zh, en
+    return base
+
+
 def main(data, params=None):
     try:
         return _main(data, params)
@@ -323,6 +399,7 @@ def _main(data, params=None):
                "中线": r2((bh + bl) / 2), "现价在箱体的": "上段" if pos > 2 / 3 else "下段" if pos < 1 / 3 else "中段"},
         "上方阻力（由近到远，价位 / 碰过几次 / 最近一次）": sorted(res)[:4],
         "下方支撑（由近到远，价位 / 碰过几次 / 最近一次）": sorted(sup, reverse=True)[:4],
+        "大周期体检（先看这个，原样写在回答最前面那三行的后面）": [x for x in (big_cycle(_weekly(daily), "周线", 2), big_cycle(daily, "日线", 3)) if x],
         "计划": {s: plan(bars, s, a, p) for s in sides},
         "拆股": splits[-5:], "复权后仍离谱的单日涨跌": check_jumps(daily)[-5:],
         "参数": {k: p.get(k, d) for k, d in (("side", "auto"), ("min_start", 0.382), ("strong_atr", 7.2), ("mid_atr", 4.6), ("swing_n", 5), ("leg_atr", 3), ("box_bars", 120), ("as_of", None))},
