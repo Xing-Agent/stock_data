@@ -246,10 +246,12 @@ def plan(bars, side, a, p):
     if side == "short":
         zh = ["先说风险：做空亏的可以比投入的多，而且要借得到券。"] + zh + [
             ("先按三成仓举例：大约 %d 股。" % int(n_sh * 0.3)) if ok else "先按三成仓举例。",
+            ("如果空的是个股（不是指数或行业 ETF）：仓位再减半，按一成半仓，大约 %d 股。个股有财报和消息跳空，止损可能挡不住，仓位小才兜得住。" % int(n_sh * 0.15)) if ok else "如果空的是个股（不是指数或行业 ETF）：仓位再减半，按一成半仓。",
             "这种做法只在 2008 年那样持续的大熊市里是赚的；其余大多数年份是亏的。",
             ("收盘站回 %s 上方就走。" % r2(far)) if ok else "以后有了空单：收盘站回反抽 0.618 那条线上方就走。"]
         en = ["Risk first: a short can lose more than you put in, and you need to be able to borrow the shares."] + en + [
             ("Sized at 30%% of a normal position as an example: about %d shares." % int(n_sh * 0.3)) if ok else "Sized at 30% of a normal position as an example.",
+            ("If this is a single stock (not an index or sector ETF): halve it again, to 15%% of a normal position, about %d shares. Single stocks gap on earnings and news, and a stop may not hold; small size is the only real protection." % int(n_sh * 0.15)) if ok else "If this is a single stock (not an index or sector ETF): halve it again, to 15% of a normal position.",
             "This kind of short only made money in a long bear market like 2008. In most other years it lost money.",
             ("Get out if the price closes back above %s." % r2(far)) if ok else "When there is a short on: get out if the price closes back above the 0.618 bounce line."]
     return {
