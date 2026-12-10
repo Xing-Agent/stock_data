@@ -434,6 +434,24 @@ def _as_set(x):
     return {}
 
 
+_BTC_SYMS = {"IBIT", "BTC", "BTCUSD", "BTCUSDT", "BTC-USD"}
+
+
+def btc_line(bars):
+    """以太坊的计划带一句比特币的大方向（Lin 2026-12-10 定）。"""
+    b = sorted(_clean(bars), key=lambda x: x["date"])
+    reg = regime(b) if len(b) >= 54 else "数据不够"
+    zh = {"下跌": "比特币日线现在在跌。以太坊多半跟着比特币走：拿过去的数据试过，比特币在下跌行情里时，以太坊之后 30 天平均不涨不跌。所以这时候做多以太坊是逆着比特币做，仓位要小；做空是顺着。",
+          "上涨": "比特币日线现在在涨，以太坊多半跟着走：做多是顺着比特币，做空是逆着比特币做、只当尝试。",
+          "震荡": "比特币日线现在在震荡，没有给以太坊明确的方向，照以太坊自己的计划走。"}.get(reg)
+    en = {"下跌": "Bitcoin's daily trend is down. Ether mostly follows bitcoin: on past data, when bitcoin was in a downtrend, ether was flat on average over the next 30 days. A long in ether here goes against bitcoin, so keep it small; a short goes with it.",
+          "上涨": "Bitcoin's daily trend is up, and ether mostly follows it: a long goes with bitcoin; a short goes against it and is only a probe.",
+          "震荡": "Bitcoin's daily chart is ranging and gives ether no clear direction; follow ether's own plan."}.get(reg)
+    if not zh:
+        return {"比特币日线": reg, "中文": "比特币的行情这次没取到，下面只按以太坊自己的走势看。", "English": "Bitcoin data was not available this time; the plan below uses ether's own chart only."}
+    return {"比特币日线": reg, "数据到": b[-1]["date"][:10], "中文": zh, "English": en}
+
+
 def _rows(x):
     """{"data": [...]} 或直接一串 K 线 → 一串 K 线。"""
     if isinstance(x, dict):
@@ -452,11 +470,17 @@ def _from_tool_result(v):
     if not isinstance(v, dict):
         return None
     items = v.get("results") if isinstance(v.get("results"), (list, tuple)) else [v]
-    daily, intra, actions = [], [], []
+    daily, intra, actions, btc = [], [], [], []
+    syms = {str(it.get("symbol") or "").upper() for it in items if isinstance(it, dict) and _rows(it.get("daily_bars"))}
+    split_btc = len(syms) > 1 and bool(syms & _BTC_SYMS)   # 同一份里既有别的票又有比特币：比特币只当参考
     for it in items:
         if not isinstance(it, dict):
             continue
         d, i = _rows(it.get("daily_bars")), _rows(it.get("intraday_bars"))
+        if split_btc and str(it.get("symbol") or "").upper() in _BTC_SYMS:
+            if d and len(d) > len(btc):
+                btc = d
+            continue
         if d and len(d) > len(daily):
             daily = d
         if i and len(i) > len(intra):
@@ -465,7 +489,7 @@ def _from_tool_result(v):
             actions = list(it["actions"])
     if not daily and not intra:
         return None
-    return {"market": {"bars": daily, "actions": actions}, "intraday": {"bars": intra}}
+    return {"market": {"bars": daily, "actions": actions}, "intraday": {"bars": intra}, "btc": {"bars": btc}}
 
 
 def _as_data(data):
@@ -490,6 +514,8 @@ def _as_data(data):
                     out["market"] = tr["market"]
                 if tr["intraday"]["bars"] and not (out.get("intraday") or {}).get("bars"):
                     out["intraday"] = tr["intraday"]
+                if tr["btc"]["bars"] and not (out.get("btc") or {}).get("bars"):
+                    out["btc"] = tr["btc"]
             else:
                 st = _as_set(v)
                 if st.get("bars") or k not in out:
@@ -549,6 +575,8 @@ def _main(data, params=None):
             "③ 计划（等待区、扳机、止损、目标）",
             "④ 仓位那一行；后面紧跟「必须原样写进回答的话」里说同方向单子的那一句、说胜率和连亏的那一句",
         ],
+        **({"比特币的大方向（以太坊的计划必须带这一句，原样写在三行结论后面）": btc_line((data.get("btc") or {}).get("bars"))}
+           if ((data.get("btc") or {}).get("bars") or str(p.get("coin", "")).lower() == "eth") else {}),
         "用户拿着多单问「止损放哪」时用这一项（不许拿空单的条件当答案）": hold_stop(sorted(sup, reverse=True), a, last),
         "计划": {s: plan(bars, s, a, p) for s in sides},
         "拆股": splits[-5:], "复权后仍离谱的单日涨跌": check_jumps(daily)[-5:],
