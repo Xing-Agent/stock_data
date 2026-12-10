@@ -240,45 +240,48 @@ def plan(bars, side, a, p):
             e13 = (t1 + 1.3 * stop) / 2.3
             zh.append("🔴 这不到 1.3 倍，在 %s 不够做。要等到 %s 或更靠近 0.618 的位置（那里才到 1.3 倍）再看扳机；等不到就不做。计划里的进场价写 %s，不写 %s。" % (r2(near), r2(e13), r2(e13), r2(near)))
             en.append("That is below 1.3, so %s is not good enough. Wait for %s or closer to the 0.618 line (that is where it reaches 1.3) before looking for a trigger; if it never gets there, no trade. Use %s as the entry in the plan, not %s." % (r2(near), r2(e13), r2(e13), r2(near)))
-        if risk > 0 and near > 0:
-            xpct = risk / near * 100
-            ypct = min(100.0, 0.5 / xpct * 100)
-            zh.append("这笔如果错了，从进场到计划失效线大约亏 %.1f%%。按每笔最多亏账户的 0.5%% 算（默认值，你可以改），这笔最多买账户的 %.0f%%。" % (xpct, ypct))
-            en.append("If this trade is wrong, the loss from entry to the invalidation line is about %.1f%%. Risking at most 0.5%% of the account per trade (a default you can change), this position can be at most %.0f%% of the account." % (xpct, ypct))
-        zh.append("你没说本金和能亏多少，我先按一个例子算的：10 万本金、这笔最多亏 500（0.5%%），在 %s 进、止损 %s，大约 %d 股。把你的本金和能接受的亏损告诉我，我按你的重算。" % (r2(near), r2(stop), n_sh))
-        en.append("Example sizing: a $100,000 account risking at most $500 on this trade (0.5%%) is about %d shares, entering at %s with the stop at %s. Tell me your account size and how much you can lose, and I will redo it." % (n_sh, r2(near), r2(stop)))
+        pass
     else:
         zh.append("现在不做%s：%s。" % ("多" if side == "long" else "空", status))
         en.append("No %s setup right now: %s" % ("long" if side == "long" else "short", "the pullback has closed through the 0.618 line or the start of the leg, so this leg no longer counts." ))
-        zh.append("仓位先按一个例子说：10 万本金、一笔最多亏 500（0.5%）。等有了能做的位置，我按那时的止损距离把股数算给你；把你的本金和能接受的亏损告诉我，我按你的算。")
-        en.append("Example sizing: a $100,000 account risking at most $500 on a trade (0.5%). Once there is a setup, I will work out the share count from the stop distance. Tell me your account size and how much you can lose, and I will use yours.")
-    if ok:
-        zh.append("你手上要是已经有同方向的单子（比如别的科技股、纳指、比特币），这几笔会一起涨跌；合起来最多亏的钱，别超过账户的 2%（常用的经验值，我们没拿历史试过）。")
-        en.append("If you already hold other positions in the same direction (other tech stocks, the Nasdaq, bitcoin), they tend to move together. Keep the combined worst-case loss under 2% of the account (a common rule of thumb; we have not tested it on history).")
+    kind = infer_kind(p)
+    SAME_ZH = "你手上要是已经有同方向的单子（比如别的科技股、纳指、比特币），这几笔会一起涨跌；合起来最多亏的钱，别超过账户的 2%（常用的经验值，我们没拿历史试过）。"
+    SAME_EN = "If you already hold other positions in the same direction (other tech stocks, the Nasdaq, bitcoin), they tend to move together. Keep the combined worst-case loss under 2% of the account (a common rule of thumb; we have not tested it on history)."
+    WIN_ZH = "拿过去的数据试过（美股个股，2005–2021 年）：这种做法十笔里大约对五笔，连着亏七八笔历史上真出现过。所以连亏几笔不等于方法坏了：每笔照样只按最多亏账户 0.5% 来做，不要加码去追回来。"
+    WIN_EN = "Tested on past data (US stocks, 2005-2021): this approach wins about five trades in ten, and runs of seven or eight losses in a row did happen. A losing streak does not mean the method is broken: keep each trade sized to lose at most 0.5% of the account, and do not size up to win it back."
+    def shares(n):
+        return ("约 %d 股" % n) if n >= 1 else "不到 1 股（止损离得远，所以很小）"
+    def shares_en(n):
+        return ("about %d shares" % n) if n >= 1 else "less than 1 share (the stop is far away, so the size is tiny)"
+    if ok and risk > 0 and near > 0:
+        xpct = risk / near * 100
+        ypct = min(100.0, 0.5 / xpct * 100)
         if side == "long":
-            zh.append("拿过去的数据试过（美股个股，2005–2021 年）：这种做法十笔里大约对五笔，连着亏七八笔历史上真出现过。所以连亏几笔不等于方法坏了：每笔照样只按最多亏账户 0.5% 来做，不要加码去追回来。")
-            en.append("Tested on past data (US stocks, 2005-2021): this approach wins about five trades in ten, and runs of seven or eight losses in a row did happen. A losing streak does not mean the method is broken: keep each trade sized to lose at most 0.5% of the account, and do not size up to win it back.")
+            blk_zh = ("这笔如果错了，从进场到计划失效线大约亏 %.1f%%。按每笔最多亏账户的 0.5%% 算（默认值，你可以改），这笔最多买账户的 %.0f%%。举个例子：10 万本金、这笔最多亏 500，在 %s 进、止损 %s，%s；把你的本金告诉我，我按你的算。" % (xpct, ypct, r2(near), r2(stop), shares(n_sh))) + SAME_ZH + WIN_ZH
+            blk_en = ("If this trade is wrong, the loss from entry to the invalidation line is about %.1f%%. Risking at most 0.5%% of the account per trade (a default you can change), this position can be at most %.0f%% of the account. Example: a $100,000 account risking $500, entering at %s with the stop at %s, is %s; tell me your account size and I will redo it. " % (xpct, ypct, r2(near), r2(stop), shares_en(n_sh))) + SAME_EN + " " + WIN_EN
+        else:
+            frac, fz, fe = (0.15, "一成半", "15%") if kind == "stock" else (0.30, "三成", "30%")
+            why_zh = "个股有财报和消息跳空，止损可能挡不住，所以比指数空单再减半；也可以改用它所在板块的 ETF 来空。" if kind == "stock" else ""
+            why_en = " Single stocks gap on earnings and news and a stop may not hold, so this is half of what an index short gets; shorting the sector ETF instead is also an option." if kind == "stock" else ""
+            blk_zh = ("这笔如果错了，从进场到计划失效线大约亏 %.1f%%。做空的仓位比做多小：只按标准仓位的%s来做。举个例子：10 万本金，这笔空单%s（标准仓位是 %d 股，乘以%s）。%s" % (xpct, fz, shares(int(n_sh * frac)), n_sh, fz, why_zh)) + ("到第一目标先平 75%，剩下的按移动止损走。" if kind == "etf" else "") + SAME_ZH
+            blk_en = ("If this trade is wrong, the loss from entry to the invalidation line is about %.1f%%. A short is sized smaller than a long: only %s of a normal position. Example: on a $100,000 account this short is %s (a normal position would be %d shares, times %s).%s " % (xpct, fe, shares_en(int(n_sh * frac)), n_sh, fe, why_en)) + ("At target 1, close 75% first; trail the stop on the rest. " if kind == "etf" else "") + SAME_EN
+    else:
+        blk_zh = "仓位先按一个例子说：10 万本金、一笔最多亏 500（0.5%）。等有了能做的位置，我按那时的止损距离把股数算给你；把你的本金和能接受的亏损告诉我，我按你的算。"
+        blk_en = "Example sizing: a $100,000 account risking at most $500 on a trade (0.5%). Once there is a setup, I will work out the share count from the stop distance. Tell me your account size and how much you can lose, and I will redo it."
+        if side == "short":
+            blk_zh += "做空的仓位比做多小：" + ("个股空单按标准仓位的一成半。" if kind == "stock" else "按标准仓位的三成。")
+            blk_en += " A short is sized smaller than a long: " + ("15% of a normal position for a single stock." if kind == "stock" else "30% of a normal position.")
     if side == "short":
-        kind = str(p.get("kind", "")).lower()
-        z30 = ("先按三成仓举例：大约 %d 股。" % int(n_sh * 0.3)) if ok else "先按三成仓举例。"
-        z15 = ("这是个股空单，仓位按一成半仓（指数空单三成仓的一半）：大约 %d 股。个股有财报和消息跳空，止损可能挡不住，仓位小才兜得住。也可以改用它所在板块的 ETF 来空。" % int(n_sh * 0.15)) if ok else "这是个股空单，仓位按一成半仓（指数空单三成仓的一半）。"
-        z15b = ("如果空的是个股（不是指数或行业 ETF）：仓位再减半，按一成半仓，大约 %d 股。个股有财报和消息跳空，止损可能挡不住，仓位小才兜得住。" % int(n_sh * 0.15)) if ok else "如果空的是个股（不是指数或行业 ETF）：仓位再减半，按一成半仓。"
-        z75 = "到第一目标先平 75%，剩下的按移动止损走。"
-        e30 = ("Sized at 30%% of a normal position as an example: about %d shares." % int(n_sh * 0.3)) if ok else "Sized at 30% of a normal position as an example."
-        e15 = ("This is a single-stock short, so size it at 15%% of a normal position (half of what an index short gets): about %d shares. Single stocks gap on earnings and news, and a stop may not hold; small size is the only real protection. Shorting the sector ETF instead is also an option." % int(n_sh * 0.15)) if ok else "This is a single-stock short, so size it at 15% of a normal position (half of what an index short gets)."
-        e15b = ("If this is a single stock (not an index or sector ETF): halve it again, to 15%% of a normal position, about %d shares. Single stocks gap on earnings and news, and a stop may not hold; small size is the only real protection." % int(n_sh * 0.15)) if ok else "If this is a single stock (not an index or sector ETF): halve it again, to 15% of a normal position."
-        e75 = "At target 1, close 75% first; trail the stop on the rest."
-        size_zh = [z15] if kind == "stock" else [z30, z75] if kind == "etf" else [z30] if kind == "crypto" else [z30, z15b]
-        size_en = [e15] if kind == "stock" else [e30, e75] if kind == "etf" else [e30] if kind == "crypto" else [e30, e15b]
-        zh = ["先说风险：做空亏的可以比投入的多，而且要借得到券。"] + zh + size_zh + [
+        zh = ["先说风险：做空亏的可以比投入的多，而且要借得到券。"] + zh + [
             "这种做法只在 2008 年那样持续的大熊市里是赚的；其余大多数年份是亏的。",
             ("收盘站回 %s 上方就走。" % r2(far)) if ok else "以后有了空单：收盘站回反抽 0.618 那条线上方就走。"]
-        en = ["Risk first: a short can lose more than you put in, and you need to be able to borrow the shares."] + en + size_en + [
+        en = ["Risk first: a short can lose more than you put in, and you need to be able to borrow the shares."] + en + [
             "This kind of short only made money in a long bear market like 2008. In most other years it lost money.",
             ("Get out if the price closes back above %s." % r2(far)) if ok else "When there is a short on: get out if the price closes back above the 0.618 bounce line."]
     return {
         "先看这一句": "这份输出就是全部：价位、几倍风险、股数、该说的话都在这里，不要另写代码重算，不要用计算器。",
         "必须原样写进回答的话": {"中文": zh, "English": en},
+        "仓位这一段（整段原样写进回答：一句不许少、不许拆开、不许改数；股数只报这里的这一个）": {"中文": blk_zh, "English": blk_en},
         "方向": "做多（等回踩）" if side == "long" else "做空（等反抽）",
         "用的这一段": {"起点": {"日期": bars[si]["date"], "价位": r2(sv)}, "终点": {"日期": bars[ei]["date"], "价位": r2(ev)},
                   "走了几根": t_leg, "之后已经走了几根": t_pb},
@@ -379,6 +382,22 @@ def price_moves(daily):
     return {"最近一个交易日": chg(1), "近 5 个交易日": chg(5), "近 20 个交易日": chg(20), "近 60 个交易日": chg(60),
             "离一年内最高": "%+.1f%%" % ((c[-1] / hi - 1) * 100), "离一年内最低": "%+.1f%%" % ((c[-1] / lo - 1) * 100),
             "一年内最高": r2(hi), "一年内最低": r2(lo)}
+
+
+_ETFS = set("QQQ SPY IWM DIA VOO VTI RSP MDY SMH SOXX XLK XLF XLE XLV XLY XLP XLI XLU XLB XLC XLRE XBI IBB KRE KBE ARKK EEM EFA FXI KWEB GLD SLV USO TLT HYG "
+            "TQQQ SQQQ SOXL SOXS UPRO SPXU SPXL SPXS TNA TZA UDOW SDOW LABU LABD TECL TECS FNGU FNGD NVDL TSLL KORU YINN YANG QLD SSO PSQ SH".split())
+_COINS = set("IBIT ETHA FBTC GBTC ETHE BITO BTC ETH BTCUSD ETHUSD BTCUSDT ETHUSDT".split())
+
+
+def infer_kind(p):
+    """品种：传了 kind 就用它；没传就按代码认（常见的指数、行业、杠杆 ETF 和币的 ETF 认得，其余当个股）。"""
+    k = str(p.get("kind") or "").lower()
+    if k in ("stock", "etf", "crypto"):
+        return k
+    sym = str(p.get("symbol") or p.get("_symbol") or "").upper().strip()
+    if not sym:
+        return ""
+    return "crypto" if sym in _COINS else "etf" if sym in _ETFS else "stock"
 
 
 def hold_stop(sup, a, last):
@@ -489,7 +508,9 @@ def _from_tool_result(v):
             actions = list(it["actions"])
     if not daily and not intra:
         return None
-    return {"market": {"bars": daily, "actions": actions}, "intraday": {"bars": intra}, "btc": {"bars": btc}}
+    main_syms = [str(it.get("symbol") or "").upper() for it in items if isinstance(it, dict) and _rows(it.get("daily_bars"))
+                 and not (split_btc and str(it.get("symbol") or "").upper() in _BTC_SYMS)]
+    return {"market": {"bars": daily, "actions": actions, "symbol": main_syms[0] if main_syms else ""}, "intraday": {"bars": intra}, "btc": {"bars": btc}}
 
 
 def _as_data(data):
@@ -528,6 +549,8 @@ def _main(data, params=None):
     p = _as_params(params)
     data = _as_data(data)
     mk = data.get("market") or {}
+    if not p.get("symbol") and (mk.get("symbol") or mk.get("ticker")):
+        p = dict(p); p["_symbol"] = mk.get("symbol") or mk.get("ticker")
     if not mk.get("bars"):
         return {"error": "没有取到日线（market）", "拿到的数据集": sorted(data.keys()),
                 "怎么办": "不要自己另写代码去读数据。照卡里那三行模板原样再调一次：datasets 里日线那一份的 key 必须叫 market，interval 用 1d。"}
@@ -573,14 +596,15 @@ def _main(data, params=None):
             "① 最前面三行结论（每行不超过 30 个字）",
             "② 紧跟着：「大周期体检」里周线、日线那两句，原样写",
             "③ 计划（等待区、扳机、止损、目标）",
-            "④ 仓位那一行；后面紧跟「必须原样写进回答的话」里说同方向单子的那一句、说胜率和连亏的那一句",
+            "④ 仓位：把计划里「仓位这一段」整段原样写上（里面有亏百分之几、股数、同方向那句、做多时的胜率那句），不许只挑其中一两句",
         ],
         **({"比特币的大方向（以太坊的计划必须带这一句，原样写在三行结论后面）": btc_line((data.get("btc") or {}).get("bars"))}
            if ((data.get("btc") or {}).get("bars") or str(p.get("coin", "")).lower() == "eth") else {}),
         "用户拿着多单问「止损放哪」时用这一项（不许拿空单的条件当答案）": hold_stop(sorted(sup, reverse=True), a, last),
         "计划": {s: plan(bars, s, a, p) for s in sides},
         "拆股": splits[-5:], "复权后仍离谱的单日涨跌": check_jumps(daily)[-5:],
-        "参数": {k: p.get(k, d) for k, d in (("side", "auto"), ("kind", None), ("min_start", 0.382), ("strong_atr", 7.2), ("mid_atr", 4.6), ("swing_n", 5), ("leg_atr", 3), ("box_bars", 120), ("as_of", None))},
+        "品种（脚本认的）": infer_kind(p) or "没认出来",
+        "参数": {k: p.get(k, d) for k, d in (("side", "auto"), ("kind", None), ("symbol", None), ("min_start", 0.382), ("strong_atr", 7.2), ("mid_atr", 4.6), ("swing_n", 5), ("leg_atr", 3), ("box_bars", 120), ("as_of", None))},
         "数据指纹": hashlib.md5(key.encode()).hexdigest()[:12],
     }
     return out
