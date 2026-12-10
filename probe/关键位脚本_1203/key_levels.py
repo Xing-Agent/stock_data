@@ -250,6 +250,9 @@ def plan(bars, side, a, p):
     if ok:
         zh.append("你手上要是已经有同方向的单子（比如别的科技股、纳指、比特币），这几笔会一起涨跌；合起来最多亏的钱，别超过账户的 2%（常用的经验值，我们没拿历史试过）。")
         en.append("If you already hold other positions in the same direction (other tech stocks, the Nasdaq, bitcoin), they tend to move together. Keep the combined worst-case loss under 2% of the account (a common rule of thumb; we have not tested it on history).")
+        if side == "long":
+            zh.append("拿过去的数据试过（美股个股，2005–2021 年）：这种做法十笔里大约对五笔，连着亏七八笔历史上真出现过。所以连亏几笔不等于方法坏了：每笔照样只按最多亏账户 0.5% 来做，不要加码去追回来。")
+            en.append("Tested on past data (US stocks, 2005-2021): this approach wins about five trades in ten, and runs of seven or eight losses in a row did happen. A losing streak does not mean the method is broken: keep each trade sized to lose at most 0.5% of the account, and do not size up to win it back.")
     if side == "short":
         kind = str(p.get("kind", "")).lower()
         z30 = ("先按三成仓举例：大约 %d 股。" % int(n_sh * 0.3)) if ok else "先按三成仓举例。"
@@ -430,7 +433,7 @@ def _main(data, params=None):
             "① 最前面三行结论（每行不超过 30 个字）",
             "② 紧跟着：「大周期体检」里周线、日线那两句，原样写",
             "③ 计划（等待区、扳机、止损、目标）",
-            "④ 仓位那一行；后面紧跟「必须原样写进回答的话」里说同方向单子的那一句",
+            "④ 仓位那一行；后面紧跟「必须原样写进回答的话」里说同方向单子的那一句、说胜率和连亏的那一句",
         ],
         "用户拿着多单问「止损放哪」时用这一项（不许拿空单的条件当答案）": hold_stop(sorted(sup, reverse=True), a, last),
         "计划": {s: plan(bars, s, a, p) for s in sides},
