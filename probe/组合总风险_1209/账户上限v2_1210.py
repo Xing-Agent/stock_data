@@ -61,7 +61,7 @@ def 跑(P, 分桶="一堆", 桶上限=None, 全上限=None, 残余=0.0, 模式="
         events.setdefault(tr["f"][k], []).append((k, "终"))
     cash = 1.0; pos = {}; eq = np.full(nd, np.nan)
     开 = np.zeros(P["n"], bool); 拦 = np.zeros(P["n"], bool)
-    防守 = False; 冷到 = -1; 参照高 = 1.0; 触发净值 = None; 触发亏 = 0.0; 连赢 = 0; 止损日 = []; 触发次 = 0; 防守天 = 0
+    防守 = False; 冷到 = -1; 参照高 = 1.0; 触发净值 = None; 触发亏 = 0.0; 连赢 = 0; 止损日 = []; 触发次 = 0; 防守天 = 0; 投入 = []
     cache = {}
     def rho(i, k, t):
         key = (tr["j"][i], tr["j"][k], t)
@@ -133,8 +133,8 @@ def 跑(P, 分桶="一堆", 桶上限=None, 全上限=None, 残余=0.0, 模式="
                     连赢 = 连赢 + 1 if (半过 and tr["R"][k] > 0) else 0
         if 计息 and cash > 0: cash *= (1 + rf[t])
         mv = sum(v[0] * C[t, tr["j"][k]] for k, v in pos.items() if np.isfinite(C[t, tr["j"][k]]))
-        eq[t] = cash + mv
-    return eq[d0:], 开, 拦, dict(触发次=触发次, 防守天占比=防守天 / (nd - d0))
+        eq[t] = cash + mv; 投入.append(mv / eq[t] if eq[t] > 0 else 0)
+    return eq[d0:], 开, 拦, dict(触发次=触发次, 防守天占比=防守天 / (nd - d0), 平均投入=float(np.mean(投入)))
 
 
 def 指标(eq, P, 开):
