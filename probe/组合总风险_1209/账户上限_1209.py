@@ -72,7 +72,7 @@ def 跑(P, 上限=None, 笔数=None, 相关=None, 模式="拒", 冷却=None, 去
         E0 = eq[t - 1] if t > d0 else 1.0
         # —— 前一天收盘时手上的总风险 ——
         def 风(k, v):
-            if v[1] is None: return 风险 * E0     # 不会出现：止损都在成交当天收盘挂上
+            if v[1] is None: return 0.0           # 当天刚成交、止损还没挂的，下面按计划风险单独算一次（12-10 修：原来这里又算了一遍）
             return max(0.0, v[0] * (tr["ep"][k] - v[1]))
         cand = by_e.get(t, [])
         if cand:
@@ -87,8 +87,8 @@ def 跑(P, 上限=None, 笔数=None, 相关=None, 模式="拒", 冷却=None, 去
             sh = rk * E0 / (0.8 * a)
             plan = rk * E0                          # 计划风险（止损没挂上前按它记）
             heat_all = sum(风(i, v) for i, v in pos.items()) + sum(p for _, p in 当日)
-            热记.append((heat_all / E0, len(pos) + len(当日)))
-            if 笔数 is not None and len(pos) + len(当日) >= 笔数: 拦[k] = True; continue
+            热记.append((heat_all / E0, len(pos)))
+            if 笔数 is not None and len(pos) >= 笔数: 拦[k] = True; continue   # pos 已含当天先成交的（12-10 修：原来又加了一遍）
             if 上限 is not None:
                 if 相关 is None:
                     heat = sum(风(i, v) for i, v in pos.items()) + sum(p for _, p in 当日)
