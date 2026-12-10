@@ -240,6 +240,11 @@ def plan(bars, side, a, p):
             e13 = (t1 + 1.3 * stop) / 2.3
             zh.append("🔴 这不到 1.3 倍，在 %s 不够做。要等到 %s 或更靠近 0.618 的位置（那里才到 1.3 倍）再看扳机；等不到就不做。计划里的进场价写 %s，不写 %s。" % (r2(near), r2(e13), r2(e13), r2(near)))
             en.append("That is below 1.3, so %s is not good enough. Wait for %s or closer to the 0.618 line (that is where it reaches 1.3) before looking for a trigger; if it never gets there, no trade. Use %s as the entry in the plan, not %s." % (r2(near), r2(e13), r2(e13), r2(near)))
+        if risk > 0 and near > 0:
+            xpct = risk / near * 100
+            ypct = min(100.0, 0.5 / xpct * 100)
+            zh.append("这笔如果错了，从进场到计划失效线大约亏 %.1f%%。按每笔最多亏账户的 0.5%% 算（默认值，你可以改），这笔最多买账户的 %.0f%%。" % (xpct, ypct))
+            en.append("If this trade is wrong, the loss from entry to the invalidation line is about %.1f%%. Risking at most 0.5%% of the account per trade (a default you can change), this position can be at most %.0f%% of the account." % (xpct, ypct))
         zh.append("你没说本金和能亏多少，我先按一个例子算的：10 万本金、这笔最多亏 500（0.5%%），在 %s 进、止损 %s，大约 %d 股。把你的本金和能接受的亏损告诉我，我按你的重算。" % (r2(near), r2(stop), n_sh))
         en.append("Example sizing: a $100,000 account risking at most $500 on this trade (0.5%%) is about %d shares, entering at %s with the stop at %s. Tell me your account size and how much you can lose, and I will redo it." % (n_sh, r2(near), r2(stop)))
     else:
@@ -365,6 +370,17 @@ def big_cycle(bars, name, k):
     return base
 
 
+def price_moves(daily):
+    c = [b["close"] for b in daily]
+    def chg(n):
+        return ("%+.1f%%" % ((c[-1] / c[-1 - n] - 1) * 100)) if len(c) > n and c[-1 - n] else None
+    yr = daily[-252:]
+    hi, lo = max(b["high"] for b in yr), min(b["low"] for b in yr)
+    return {"最近一个交易日": chg(1), "近 5 个交易日": chg(5), "近 20 个交易日": chg(20), "近 60 个交易日": chg(60),
+            "离一年内最高": "%+.1f%%" % ((c[-1] / hi - 1) * 100), "离一年内最低": "%+.1f%%" % ((c[-1] / lo - 1) * 100),
+            "一年内最高": r2(hi), "一年内最低": r2(lo)}
+
+
 def hold_stop(sup, a, last):
     """已经拿着多单的人问止损：用下方最近的支撑，放在它下面半个 ATR。"""
     if not sup:
@@ -384,14 +400,65 @@ def main(data, params=None):
     try:
         return _main(data, params)
     except Exception as e:   # 不让脚本报错中断：把原因交回去，模型照卡里的规矩手算
-        return {"error": "脚本没算成", "原因": type(e).__name__ + ": " + str(e)[:200]}
+        return {"error": "脚本没算成", "原因": type(e).__name__ + ": " + str(e)[:200],
+                "怎么办": "不要自己另写代码重算。照卡里那三行模板原样再调一次；还不成就照卡里的规矩手算，并说明这次没用固定脚本。"}
+
+
+def _as_params(params):
+    """params 可能是 dict、JSON 字符串、或者一串小 dict：都收成一个 dict。"""
+    if isinstance(params, str):
+        try:
+            params = json.loads(params)
+        except Exception:
+            return {}
+    if isinstance(params, (list, tuple)):
+        out = {}
+        for x in params:
+            if isinstance(x, dict):
+                out.update(x)
+        return out
+    return params if isinstance(params, dict) else {}
+
+
+def _as_set(x):
+    """一份数据集可能是 {"bars": [...]}，也可能直接是一串 K 线，或者换了名字的键：都收成 {"bars": [...], "actions": [...]}。"""
+    if isinstance(x, (list, tuple)):
+        return {"bars": list(x)}
+    if isinstance(x, dict):
+        if x.get("bars"):
+            return x
+        for k in ("data", "rows", "candles", "items", "prices", "results"):
+            if isinstance(x.get(k), (list, tuple)) and x.get(k):
+                y = dict(x); y["bars"] = list(x[k]); return y
+        return x
+    return {}
+
+
+def _as_data(data):
+    """data 可能是 {"market": ...}，也可能是 [{"key": "market", ...}, ...]，或者直接是一串日线。"""
+    if isinstance(data, str):
+        try:
+            data = json.loads(data)
+        except Exception:
+            return {}
+    if isinstance(data, (list, tuple)):
+        if data and all(isinstance(x, dict) and ("key" in x or "name" in x) for x in data):
+            return {str(x.get("key") or x.get("name")): _as_set(x) for x in data}
+        return {"market": _as_set(data)}
+    if isinstance(data, dict):
+        if "market" not in data and data.get("bars"):
+            return {"market": _as_set(data)}
+        return {k: _as_set(v) for k, v in data.items()}
+    return {}
 
 
 def _main(data, params=None):
-    p = params or {}
-    mk = (data or {}).get("market") or {}
+    p = _as_params(params)
+    data = _as_data(data)
+    mk = data.get("market") or {}
     if not mk.get("bars"):
-        return {"error": "没有取到日线（market）", "拿到的数据集": sorted((data or {}).keys())}
+        return {"error": "没有取到日线（market）", "拿到的数据集": sorted(data.keys()),
+                "怎么办": "不要自己另写代码去读数据。照卡里那三行模板原样再调一次：datasets 里日线那一份的 key 必须叫 market，interval 用 1d。"}
     daily, splits = adjust_for_splits(mk["bars"], mk.get("actions"))
     if p.get("as_of"):
         daily = [b for b in daily if b["date"][:10] <= p["as_of"]]
@@ -423,6 +490,7 @@ def _main(data, params=None):
     out = {
         "数据到": daily[-1]["date"], "结构用的周期": frame, "结构周期最后一根": bars[-1]["date"],
         "最新收盘": r2(last), "ATR14": r2(a),
+        "涨跌（已经算好，不许再另算）": price_moves(daily),
         "日线行情": reg, "主做": {"long": "做多", "short": "做空", None: "区间打法（两边都只在箱体边上做）"}[main_side],
         "箱体": {"上沿": r2(bh), "下沿": r2(bl), "下三分之一线": r2(bl + (bh - bl) / 3), "上三分之一线": r2(bl + 2 * (bh - bl) / 3),
                "中线": r2((bh + bl) / 2), "现价在箱体的": "上段" if pos > 2 / 3 else "下段" if pos < 1 / 3 else "中段"},
