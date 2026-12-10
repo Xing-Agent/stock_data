@@ -434,6 +434,40 @@ def _as_set(x):
     return {}
 
 
+def _rows(x):
+    """{"data": [...]} 或直接一串 K 线 → 一串 K 线。"""
+    if isinstance(x, dict):
+        for k in ("data", "bars", "rows", "items"):
+            if isinstance(x.get(k), (list, tuple)):
+                return list(x[k])
+        return []
+    return list(x) if isinstance(x, (list, tuple)) else []
+
+
+def _from_tool_result(v):
+    """平台「引用前面查好的行情」（tool_result_refs）给的形状：
+    {"status": ..., "results": [{"request_id": ..., "symbol": ..., "daily_bars": {"data": [...]}},
+                                {"request_id": ..., "intraday_bars": {"data": [...]}}], "summary": {...}}
+    挑出日线和盘中线；找不到就返回 None。"""
+    if not isinstance(v, dict):
+        return None
+    items = v.get("results") if isinstance(v.get("results"), (list, tuple)) else [v]
+    daily, intra, actions = [], [], []
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        d, i = _rows(it.get("daily_bars")), _rows(it.get("intraday_bars"))
+        if d and len(d) > len(daily):
+            daily = d
+        if i and len(i) > len(intra):
+            intra = i
+        if isinstance(it.get("actions"), (list, tuple)):
+            actions = list(it["actions"])
+    if not daily and not intra:
+        return None
+    return {"market": {"bars": daily, "actions": actions}, "intraday": {"bars": intra}}
+
+
 def _as_data(data):
     """data 可能是 {"market": ...}，也可能是 [{"key": "market", ...}, ...]，或者直接是一串日线。"""
     if isinstance(data, str):
@@ -448,7 +482,19 @@ def _as_data(data):
     if isinstance(data, dict):
         if "market" not in data and data.get("bars"):
             return {"market": _as_set(data)}
-        return {k: _as_set(v) for k, v in data.items()}
+        out = {}
+        for k, v in data.items():
+            tr = _from_tool_result(v)
+            if tr:   # 引用前面查好的行情：一份结果里可能同时带日线和盘中线
+                if tr["market"]["bars"] and not (out.get("market") or {}).get("bars"):
+                    out["market"] = tr["market"]
+                if tr["intraday"]["bars"] and not (out.get("intraday") or {}).get("bars"):
+                    out["intraday"] = tr["intraday"]
+            else:
+                st = _as_set(v)
+                if st.get("bars") or k not in out:
+                    out[k] = st
+        return out
     return {}
 
 
