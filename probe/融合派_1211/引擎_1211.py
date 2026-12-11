@@ -116,3 +116,48 @@ def 随机重放(O, C, 池, Ta, Tb, Tw, Ttyp, d0, d1, fee, seed):
             iv += sh[i] * last[i]
         eq[d] = cash + iv
     return eq
+
+
+@njit(cache=True)
+def 定票重放(O, C, sym0, Ta, Tb, Tw, Ttyp, 池, d0, d1, fee, seed, 随机):
+    """给定的单子（票、进场日、走的那天、占净值多少）重放成一个账户；随机=True 时把票换成那天池子里随机一只。按进场日开盘买；Ttyp=0 那天开盘卖，=1 那天收盘卖。"""
+    np.random.seed(seed); nd, ns = C.shape; n = Ta.shape[0]
+    eq = np.full(nd, np.nan); 用 = np.zeros(nd); cash = 起始
+    sym = sym0.copy(); sh = np.zeros(n); last = np.zeros(n); 开 = np.zeros(n, np.bool_); pnl = np.zeros(n); 成 = np.zeros(n); done = np.zeros(n, np.bool_)
+    order = np.argsort(Ta, kind="mergesort"); p = 0
+    for d in range(d0, d1 + 1):
+        eqprev = eq[d - 1] if d > d0 else 起始
+        for i in range(n):
+            if 开[i] and Tb[i] == d and Ttyp[i] == 0:
+                px = O[d, sym[i]] if not np.isnan(O[d, sym[i]]) else last[i]
+                v = sh[i] * px * (1 - fee); cash += v; pnl[i] = v - 成[i]; 开[i] = False; done[i] = True
+        while p < n and Ta[order[p]] <= d:
+            i = order[p]; p += 1
+            if Ta[i] < d: continue
+            if 随机:
+                ok = False
+                for _ in range(50):
+                    j = np.random.randint(0, ns)
+                    if 池[d - 1, j] and not np.isnan(O[d, j]) and O[d, j] > 0: ok = True; break
+                if not ok: continue
+                sym[i] = j
+            j = sym[i]
+            if j < 0 or np.isnan(O[d, j]) or O[d, j] <= 0: continue
+            c_ = Tw[i] * eqprev
+            if c_ > cash: c_ = cash
+            if c_ <= 0: continue
+            sh[i] = c_ / (O[d, j] * (1 + fee)); cash -= c_; 成[i] = c_; last[i] = O[d, j]; 开[i] = True
+        iv = 0.0
+        for i in range(n):
+            if not 开[i]: continue
+            j = sym[i]
+            if not np.isnan(C[d, j]): last[i] = C[d, j]
+            if (Tb[i] == d and Ttyp[i] == 1) or d == d1:
+                v = sh[i] * last[i] * (1 - fee)
+                if Tb[i] == d and Ttyp[i] == 1:
+                    cash += v; pnl[i] = v - 成[i]; 开[i] = False; done[i] = True; continue
+            iv += sh[i] * last[i]
+        eq[d] = cash + iv; 用[d] = iv / eq[d] if eq[d] > 0 else 0.0
+    for i in range(n):
+        if 开[i]: pnl[i] = sh[i] * last[i] * (1 - fee) - 成[i]; done[i] = True
+    return eq, 用, pnl, done
