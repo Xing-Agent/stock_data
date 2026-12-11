@@ -412,6 +412,8 @@ def hold_stop(sup, a, last):
            "English": "If you are holding a long, put the protective line at %s: the nearest support below is %s, minus half an ATR. Exit on a close below %s, which is %.1f%% under the current price." % (r2(line), s1, r2(line), (1 - line / last) * 100)}
     if len(sup) > 1:
         out["再下面一档支撑"] = sup[1][0]
+        out["中文"] += "再下面一档支撑在 %s。" % sup[1][0]
+        out["English"] += " The next support below that is %s." % sup[1][0]
     return out
 
 
@@ -531,6 +533,7 @@ def _as_data(data):
         for k, v in data.items():
             tr = _from_tool_result(v)
             if tr:   # 引用前面查好的行情：一份结果里可能同时带日线和盘中线
+                out["_from_refs"] = True
                 if tr["market"]["bars"] and not (out.get("market") or {}).get("bars"):
                     out["market"] = tr["market"]
                 if tr["intraday"]["bars"] and not (out.get("intraday") or {}).get("bars"):
@@ -548,6 +551,7 @@ def _as_data(data):
 def _main(data, params=None):
     p = _as_params(params)
     data = _as_data(data)
+    from_refs = bool(data.pop("_from_refs", False)) if isinstance(data, dict) else False
     mk = data.get("market") or {}
     if not p.get("symbol") and (mk.get("symbol") or mk.get("ticker")):
         p = dict(p); p["_symbol"] = mk.get("symbol") or mk.get("ticker")
@@ -562,19 +566,33 @@ def _main(data, params=None):
     daily, splits = adjust_for_splits(mk["bars"], mk.get("actions"))
     if p.get("as_of"):
         daily = [b for b in daily if b["date"][:10] <= p["as_of"]]
-    if len(daily) < 60:
-        return {"error": "日线不够", "bars": len(daily), "need": 60}
-    frame, bars = "日线", daily
+    # 结构只看固定长度的一段：日线最近 240 根、5 分钟线最近 55 个交易日。
+    # 这样不管数据是哪条路进来的、多取了多少，同一只票同一天算出来的价位都一样。大周期体检另用全部日线。
     intr = (data.get("intraday") or {}).get("bars")
+    m5 = []
     if intr:
         m5, _ = adjust_for_splits(intr, mk.get("actions"))
         if p.get("as_of"):
             m5 = [b for b in m5 if b["date"][:10] <= p["as_of"]]
+        days = sorted({b["date"][:10] for b in m5})
+        n_days = len(days)
+        if n_days > 55:
+            m5 = [b for b in m5 if b["date"][:10] >= days[-55]]
+    else:
+        n_days = 0
+    if from_refs and (len(daily) < 240 or n_days < 55) and not p.get("allow_short_data"):
+        return {"error": "引用进来的行情不够长（日线 %d 根、5 分钟线 %d 个交易日），和标准做法算出来的价位会不一样" % (len(daily), n_days),
+                "怎么办": "照卡里那三行模板用 datasets 重跑一次：日线 market 从一年前取起，5 分钟线 intraday 从三个月前取起。同一只票同一天问几遍，价位必须一样。"}
+    if len(daily) < 60:
+        return {"error": "日线不够", "bars": len(daily), "need": 60}
+    sd = daily[-240:]
+    frame, bars = "日线", sd
+    if m5:
         h4 = merge(merge(m5, 12), 4)
         if len(h4) >= 60:
             frame, bars = "4 小时线（用 5 分钟线合的）", h4
     a = atr(bars)
-    reg = regime(daily)
+    reg = regime(sd)
     side = p.get("side", "auto")
     sides = ["long", "short"] if side == "auto" else [side]
     main_side = {"上涨": "long", "下跌": "short"}.get(reg) if side == "auto" else side
