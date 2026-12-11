@@ -1,0 +1,21 @@
+{
+ "基-4-行业-前20pct-quarterly": {
+  "跑失败": "CalledProcessError: Command '['/usr/local/bin/python3', '/home/claude/stock_data/probe/手册补档_1211/手册-1/查偷看_行业档_1211.py', '--build', '基-4-行业-前20pct-quarterly', '2017-06-28', '/home/claude/work/偷看_行业档/基-4-行业-前20pct-quarterly_2017-06-28.npz']' returned non-zero exit status 1."
+ },
+ "基-4-行业-前20pct-daily": {
+  "2017-06-28": "一模一样",
+  "2019-10-31": "一模一样"
+ },
+ "基-5-行业-前20pct-quarterly": {
+  "2017-06-28": "一模一样",
+  "2019-10-31": "一模一样"
+ },
+ "基-5-行业-前20pct-daily": {
+  "2017-06-28": "一模一样",
+  "2019-10-31": "一模一样"
+ },
+ "基-6-行业-前20pct-quarterly": {
+  "2017-06-28": "一模一样",
+  "2019-10-31": "一模一样"
+ }
+}

@@ -6,7 +6,7 @@ import copy, io, json, os, subprocess, sys, importlib.util
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 砍 = ["2017-06-28", "2019-10-31"]; END = "2021-12-31"; TMP = "/home/claude/work/偷看_行业档"
-名单 = ["基-4-行业-前20pct-quarterly", "基-4-行业-前20pct-daily", "基-5-行业-前20pct-quarterly", "基-6-行业-前20pct-quarterly"]
+名单 = ["基-4-行业-前20pct-quarterly", "基-4-行业-前20pct-daily", "基-5-行业-前20pct-quarterly", "基-5-行业-前20pct-daily", "基-6-行业-前20pct-quarterly"]
 字段 = ["universe", "rank_score", "exit_sig", "entry"]
 
 def 建(名, D, 存):
@@ -17,6 +17,10 @@ def 建(名, D, 存):
     from engine import cache, matrices
     from engine_v2 import chain
     cache._PANEL = {k: v.loc[:D] for k, v in cache._PANEL.items()}
+    pm0 = cache.panel_meta
+    def pm(*a_, **k_):
+        mm = pm0(*a_, **k_).copy(); z = pd.to_datetime(mm["zero_bar"], errors="coerce"); mm.loc[z > pd.Timestamp(D), "zero_bar"] = None; return mm
+    cache.panel_meta = pm
     hold = json.load(io.open(os.path.join(ROOT, "probe/新策略_1106/holdout_newpool_1106.json"), encoding="utf-8")); dev = hold["研发池名单"]
     raw = yaml.safe_load(io.open(os.path.join(HERE, "configs", 名 + ".yaml"), encoding="utf-8"))
     m = matrices.build(chain.ChainConfig.from_dict(copy.deepcopy(raw)).raw, dev); RC.apply_scope(m, SCOPE)
