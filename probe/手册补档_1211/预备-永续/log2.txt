@@ -1,0 +1,11 @@
+ok   一 技-4-中值+大盘上方200+止盈22.5pct+财报季度 54.0
+ok   一 技-4-中值+大盘上方200+止盈22.5pct+财报季度加三年 56.5
+ok   二 技-5-中值-对账 352.1
+跑全部.sh: line 4:  3714 Killed                  XING_ROOT=/home/claude/stock_data timeout 3600 python3 跑_1211.py --one "$P" "$n"
+跑全部.sh: line 4:  3729 Killed                  XING_ROOT=/home/claude/stock_data timeout 3600 python3 跑_1211.py --one "$P" "$n"
+跑全部.sh: line 4:  3736 Killed                  XING_ROOT=/home/claude/stock_data timeout 3600 python3 跑_1211.py --one "$P" "$n"
+ok   二 技-5-中值+模板RS70+大盘上方200+挪成本2.0R 357.6
+ok   二 技-5-中值+模板RS70+大盘上方200+挪成本3.0R 334.5
+ok   二 技-4-中值+大盘上方200+止盈22.5pct+财报季度 179.0
+ok   二 技-4-中值+大盘上方200+止盈22.5pct+财报季度加三年 172.1
+ALLDONE

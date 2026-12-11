@@ -1,0 +1,10 @@
+ok   一 技-5-中值-对账 85.8
+ok   一 技-5-中值+模板RS70 95.7
+ok   一 技-5-中值+模板RS80 99.0
+跑全部.sh: line 8:  1283 Killed                  XING_ROOT=/home/claude/stock_data timeout 3600 python3 跑_1211.py --one "$P" "$n"
+跑全部.sh: line 8:  1329 Killed                  XING_ROOT=/home/claude/stock_data timeout 3600 python3 跑_1211.py --one "$P" "$n"
+跑全部.sh: line 8:  1504 Killed                  XING_ROOT=/home/claude/stock_data timeout 3600 python3 跑_1211.py --one "$P" "$n"
+跑全部.sh: line 8:  1548 Killed                  XING_ROOT=/home/claude/stock_data timeout 3600 python3 跑_1211.py --one "$P" "$n"
+跑全部.sh: line 8:  1590 Killed                  XING_ROOT=/home/claude/stock_data timeout 3600 python3 跑_1211.py --one "$P" "$n"
+跑全部.sh: line 8:  1618 Killed                  XING_ROOT=/home/claude/stock_data timeout 3600 python3 跑_1211.py --one "$P" "$n"
+Terminated
