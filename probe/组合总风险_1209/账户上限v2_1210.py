@@ -51,7 +51,10 @@ def 备(段):
 
 
 def 跑(P, 分桶="一堆", 桶上限=None, 全上限=None, 残余=0.0, 模式="拒", 最小=0.0025, 合并门槛=None,
-      回撤触发=None, 止损触发=None, 冷却天=5, 计息=False, 笔数=None, 种子=0, 风险=0.005, 去掉=None):
+      回撤触发=None, 止损触发=None, 冷却天=5, 计息=False, 笔数=None, 种子=0, 风险=0.005, 去掉=None,
+      速率=None, 回撤半仓=None, 排序=None):
+    """12-11 加（《1126》）：速率=(天, 最多) 最近几个交易日（含今天）最多新开几笔；回撤半仓=(触发, 恢复) 净值离历史最高回撤 ≥ 触发就每笔 0.25%，收窄到 ≤ 恢复就回到 0.5%（不停单）；
+    排序=('高'|'低', 窗) 同一天几笔按前一天收盘时过去「窗」天的涨幅从高到低（或从低到高）排，没数的随机排在后面。"""
     tr = P["tr"]; C = P["C"]; R = P["R"]; days = P["days"]; nd = len(days); d0 = P["d0"]; rf = P["rf"]
     rng = np.random.default_rng(种子)
     by_e = {}; events = {}
@@ -59,7 +62,7 @@ def 跑(P, 分桶="一堆", 桶上限=None, 全上限=None, 残余=0.0, 模式="
         by_e.setdefault(tr["e"][k], []).append(k)
         if tr["h"][k] >= 0: events.setdefault(tr["h"][k], []).append((k, "半"))
         events.setdefault(tr["f"][k], []).append((k, "终"))
-    cash = 1.0; pos = {}; eq = np.full(nd, np.nan)
+    cash = 1.0; pos = {}; eq = np.full(nd, np.nan); 开日 = []; 半仓 = False
     开 = np.zeros(P["n"], bool); 拦 = np.zeros(P["n"], bool)
     防守 = False; 冷到 = -1; 参照高 = 1.0; 触发净值 = None; 触发亏 = 0.0; 连赢 = 0; 止损日 = []; 触发次 = 0; 防守天 = 0; 投入 = []
     cache = {}
@@ -90,11 +93,25 @@ def 跑(P, 分桶="一堆", 桶上限=None, 全上限=None, 残余=0.0, 模式="
             if v[1] is None: return 0.0           # 当天刚成交的，下面按计划风险算
             if v[2]: return 残余 * E0
             return max(0.0, v[0] * (tr["ep"][i] - v[1]))
+        if 回撤半仓 is not None and t > d0:
+            dd = 1 - E0 / max(np.nanmax(eq[d0:t]), 1.0)
+            if not 半仓 and dd >= 回撤半仓[0]: 半仓 = True; 触发次 += 1
+            elif 半仓 and dd <= 回撤半仓[1]: 半仓 = False
+        if 半仓: 防守天 += 1
         cand = list(by_e.get(t, [])); rng.shuffle(cand); 当日 = []
+        if 排序 is not None and len(cand) > 1:
+            w = 排序[1]
+            def 涨(k):
+                a = C[t - 1, tr["j"][k]]; b = C[t - 1 - w, tr["j"][k]] if t - 1 - w >= 0 else np.nan
+                return a / b - 1 if np.isfinite(a) and np.isfinite(b) and b > 0 else np.nan
+            v = {k: 涨(k) for k in cand}
+            ok = [k for k in cand if np.isfinite(v[k])]; no = [k for k in cand if not np.isfinite(v[k])]
+            ok.sort(key=lambda k: v[k], reverse=(排序[0] == "高")); cand = ok + no
         for k in cand:
             if 去掉 is not None and 去掉[k]: 拦[k] = True; continue
             if t <= 冷到: 拦[k] = True; continue
-            rk = 风险 / 2 if 防守 else 风险
+            if 速率 is not None and sum(1 for d in 开日 if d > t - 速率[0]) >= 速率[1]: 拦[k] = True; continue
+            rk = 风险 / 2 if (防守 or 半仓) else 风险
             a = tr["atr"][k]
             if not np.isfinite(a) or a <= 0: a = tr["ep"][k] - tr["sp"][k]
             sh = rk * E0 / (0.8 * a); plan = rk * E0
@@ -119,7 +136,7 @@ def 跑(P, 分桶="一堆", 桶上限=None, 全上限=None, 残余=0.0, 模式="
             if cost > cash:
                 if cash <= 0.01 * E0: 拦[k] = True; continue
                 sh = cash / (tr["ep"][k] * (1 + 费)); cost = cash
-            cash -= cost; pos[k] = [sh, None, False]; 开[k] = True; 当日.append((k, plan))
+            cash -= cost; pos[k] = [sh, None, False]; 开[k] = True; 当日.append((k, plan)); 开日.append(t)
         for k, _ in 当日: pos[k][1] = tr["sp"][k]
         for k, typ in events.get(t, []):
             if k not in pos: continue
