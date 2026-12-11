@@ -361,8 +361,8 @@ def big_cycle(bars, name, k):
     en = "%s: from the %s high at %s it fell to %s (down %.0f%%); the bounce topped out at a close of %s, %.2f of the decline, so it %s (0.382 is at %s)." % (
         {"周线": "Weekly", "日线": "Daily"}[name], bars[pi]["date"][:10], r2(P), r2(T), drop * 100, r2(R), got, tier_en, r2(lv[0.382]))
     if turned and got < 0.382:
-        zh += "现在已经从反弹高点掉头。这是风控线：反弹没收回 0.382 就掉头，历史上多数后来创了新低。"
-        en += " It has now turned down from the bounce high. Treat this as a risk line: historically, most bounces that failed below 0.382 went on to make a new low."
+        zh += "现在已经从反弹高点掉头，这是风控线。拿过去的数据试过（BTC、标普、纳指、半导体 ETF，另加纳指 1971 年起）：日线上跌两成以后，反弹没收回 0.382 就掉头的 50 次里，37 次后来创了新低；周线 12 次里 8 次。这不是一条干净的分界线，很多大跌是一路涨回前高、中间不掉头的，那种情况这条用不上。只当提醒，不当做空理由。"
+        en += " It has now turned down from the bounce high; treat this as a risk line. On past data (BTC, S&P 500, Nasdaq, semiconductor ETF, plus the Nasdaq back to 1971): after a 20% decline, 37 of 50 daily bounces that failed below 0.382 went on to make a new low; 8 of 12 on the weekly chart. It is not a clean dividing line, and many big declines recovered straight to the old high without turning, where this does not apply. Use it as a warning, not as a reason to short."
     elif turned:
         zh += "现在已经从反弹高点掉头。"
         en += " It has now turned down from the bounce high."
@@ -551,6 +551,11 @@ def _main(data, params=None):
     mk = data.get("market") or {}
     if not p.get("symbol") and (mk.get("symbol") or mk.get("ticker")):
         p = dict(p); p["_symbol"] = mk.get("symbol") or mk.get("ticker")
+    _sym = str(p.get("symbol") or p.get("_symbol") or "").upper()
+    if "min_start" not in p and (infer_kind(p) == "crypto" or _sym == "KORU"):
+        p = dict(p); p["min_start"] = 0.5          # 币和 KORU 从 0.5 那一档起等（卡里的规矩），不用模型记得传
+    if not p.get("coin") and _sym in ("ETHA", "ETHE", "ETH", "ETHUSD", "ETHUSDT"):
+        p = dict(p); p["coin"] = "eth"             # 以太坊：要带一句比特币的大方向
     if not mk.get("bars"):
         return {"error": "没有取到日线（market）", "拿到的数据集": sorted(data.keys()),
                 "怎么办": "不要自己另写代码去读数据。照卡里那三行模板原样再调一次：datasets 里日线那一份的 key 必须叫 market，interval 用 1d。"}
