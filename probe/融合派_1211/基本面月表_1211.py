@@ -12,7 +12,8 @@ import os, json, gzip, time, warnings
 import numpy as np, pandas as pd
 warnings.filterwarnings("ignore")
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE)); CACHE = os.environ.get("XING_CACHE", "/tmp/w"); FD = os.path.join(ROOT, "fundamentals_ext")
-流量 = ["NetIncome", "OperatingCashFlow", "EBIT", "OperatingIncomeLoss", "Revenue", "DilutedEPS"]
+流量 = ["NetIncome", "OperatingCashFlow", "EBIT", "OperatingIncomeLoss", "Revenue", "DilutedEPS", "DepreciationDepletionAndAmortization", "DepreciationAmortizationAndAccretionNet",
+        "PaymentsOfDividends", "DividendsPaid", "PaymentsOfDividendsCommonStock", "PaymentsForRepurchaseOfCommonStock", "ShareRepurchase"]
 时点 = ["StockholdersEquity", "CurrentAssets", "CurrentLiabilities", "PropertyPlantAndEquipmentNet", "LongTermDebt", "DebtCurrent", "ShortTermBorrowings",
         "CashAndCashEquivalentsAtCarryingValue", "TotalAssets"]
 D0 = np.datetime64("1970-01-01")
@@ -143,6 +144,20 @@ if __name__ == "__main__":
                        ROC=ebit / ((ca - cl if np.isfinite(ca) and np.isfinite(cl) else 0) + (ppe if np.isfinite(ppe) else 0))
                        if np.isfinite(ebit) and ((np.isfinite(ca) and np.isfinite(cl)) or np.isfinite(ppe)) and ((ca - cl if np.isfinite(ca) and np.isfinite(cl) else 0) + (ppe if np.isfinite(ppe) else 0)) > 0 else np.nan,
                        EBIT除企业价值=ebit / ev if np.isfinite(ebit) and np.isfinite(ev) and ev > 0 else np.nan)
+            # 第 F 种（奥肖内西趋势价值）要的
+            row["净利TTM"] = ni; row["净资产"] = eq_; row["营收TTM"] = ttm(F, "Revenue", D)
+            da = ttm(F, "DepreciationDepletionAndAmortization", D)
+            if not np.isfinite(da): da = ttm(F, "DepreciationAmortizationAndAccretionNet", D)
+            row["折旧摊销TTM"] = da
+            dv = np.nan
+            for k in ("PaymentsOfDividends", "DividendsPaid", "PaymentsOfDividendsCommonStock"):
+                dv = ttm(F, k, D)
+                if np.isfinite(dv): break
+            bb = np.nan
+            for k in ("PaymentsForRepurchaseOfCommonStock", "ShareRepurchase"):
+                bb = ttm(F, k, D)
+                if np.isfinite(bb): break
+            row["分红TTM"] = dv; row["回购TTM"] = bb
             for i in range(4):
                 row[f"营收同比{i}"] = gr[-1 - i][1] if len(gr) > i else np.nan; row[f"EPS同比{i}"] = ge[-1 - i][1] if len(ge) > i else np.nan
             row["最近季末"] = str(np.datetime64(int(rev[-1][0]), "D")) if rev else ""
