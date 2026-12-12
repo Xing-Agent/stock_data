@@ -52,7 +52,7 @@ def 备(段):
 
 def 跑(P, 分桶="一堆", 桶上限=None, 全上限=None, 残余=0.0, 模式="拒", 最小=0.0025, 合并门槛=None,
       回撤触发=None, 止损触发=None, 冷却天=5, 计息=False, 笔数=None, 种子=0, 风险=0.005, 去掉=None,
-      速率=None, 回撤半仓=None, 排序=None):
+      速率=None, 回撤半仓=None, 排序=None, 倍数=None):
     """12-11 加（《1126》）：速率=(天, 最多) 最近几个交易日（含今天）最多新开几笔；回撤半仓=(触发, 恢复) 净值离历史最高回撤 ≥ 触发就每笔 0.25%，收窄到 ≤ 恢复就回到 0.5%（不停单）；
     排序=('高'|'低', 窗) 同一天几笔按前一天收盘时过去「窗」天的涨幅从高到低（或从低到高）排，没数的随机排在后面。"""
     tr = P["tr"]; C = P["C"]; R = P["R"]; days = P["days"]; nd = len(days); d0 = P["d0"]; rf = P["rf"]
@@ -111,7 +111,7 @@ def 跑(P, 分桶="一堆", 桶上限=None, 全上限=None, 残余=0.0, 模式="
             if 去掉 is not None and 去掉[k]: 拦[k] = True; continue
             if t <= 冷到: 拦[k] = True; continue
             if 速率 is not None and sum(1 for d in 开日 if d > t - 速率[0]) >= 速率[1]: 拦[k] = True; continue
-            rk = 风险 / 2 if (防守 or 半仓) else 风险
+            rk = (风险 / 2 if (防守 or 半仓) else 风险) * (倍数[k] if 倍数 is not None else 1.0)   # 12-12 加：倍数 = 每笔单子的下注倍数（《1129》按机会分档）
             a = tr["atr"][k]
             if not np.isfinite(a) or a <= 0: a = tr["ep"][k] - tr["sp"][k]
             sh = rk * E0 / (0.8 * a); plan = rk * E0

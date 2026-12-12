@@ -6,23 +6,24 @@
   段二（2015–2021）：2013、2014 两年（给均线、半年涨幅备历史）+ 2015–2021。
   两份数据各自折拆股，接缝处折算基准可能不一样：2014 最后一天收盘和 2015 第一天开盘差出 30% 以上的，把 2013–2014 那段按这个比例整体折过去，
   并在报告里数一共折了几只（会吞掉这一天真实的跳空，这一只票这一天的涨跌记 0）。
+另存一列没折拆股的收盘价 close_raw（只用来做「股价 ≥ 5 美元」这种看当时真实价格的筛选）。
 用法：python3 取日线_1212.py     输出：$XING_CACHE2/日线_{一,二}.parquet
 """
 import os, glob, json
 import numpy as np, pandas as pd
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE))
 CACHE = os.environ.get("XING_CACHE2", "/tmp/w2"); os.makedirs(CACHE, exist_ok=True)
-COLS = ["symbol", "time_utc", "session", "open_adj", "high_adj", "low_adj", "close_adj", "volume_adj"]
+COLS = ["symbol", "time_utc", "session", "open_adj", "high_adj", "low_adj", "close_adj", "volume_adj", "close"]
 def 读(fs, 止):
     L = []
     for f in fs:
         x = pd.read_parquet(f, columns=COLS, filters=[("session", "=", "regular")])
         t = pd.to_datetime(x.time_utc).dt.tz_convert("America/New_York").dt.tz_localize(None)
         x = pd.DataFrame({"symbol": x.symbol.to_numpy(), "t": t.to_numpy(), "o": x.open_adj.to_numpy(), "h": x.high_adj.to_numpy(),
-                          "l": x.low_adj.to_numpy(), "c": x.close_adj.to_numpy(), "v": x.volume_adj.to_numpy()})
+                          "l": x.low_adj.to_numpy(), "c": x.close_adj.to_numpy(), "v": x.volume_adj.to_numpy(), "cr": x["close"].to_numpy()})
         x = x[(x.t <= 止) & np.isfinite(x.c) & (x.c > 0)].sort_values(["symbol", "t"])
         x["date"] = x.t.dt.normalize()
-        g = x.groupby(["symbol", "date"]).agg(open=("o", "first"), high=("h", "max"), low=("l", "min"), close=("c", "last"), volume=("v", "sum")).reset_index()
+        g = x.groupby(["symbol", "date"]).agg(open=("o", "first"), high=("h", "max"), low=("l", "min"), close=("c", "last"), volume=("v", "sum"), close_raw=("cr", "last")).reset_index()
         L.append(g); print(os.path.basename(f), len(g), flush=True)
     D = pd.concat(L, ignore_index=True)
     return D.drop_duplicates(["symbol", "date"], keep="last").sort_values(["symbol", "date"]).reset_index(drop=True)
