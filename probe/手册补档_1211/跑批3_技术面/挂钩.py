@@ -36,6 +36,6 @@ class _不启动:
         return False
 
 def 改矩阵(m, 名):
-    g = re.match(r"技-8-原著-(\d)天不启动就走", 名)
+    g = re.match(r"技-8(?:-横3周)?-原著-(\d)天不启动就走", 名)
     if g: m.exit_sig = _不启动(np.asarray(m.exit_sig), np.asarray(m.close), int(g.group(1)))
     return m
