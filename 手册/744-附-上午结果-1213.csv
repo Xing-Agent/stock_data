@@ -1,0 +1,101 @@
+﻿题号,问题,发出时间,用时(秒),会话链接,初判,初判细分,测试-1 备注
+Q001,英伟达还能涨吗 感觉现在追有点高,12-12 11:11,56,https://test.xingx.ai/chat/xing-research-agent/fe76e01949fe474fbb644c2d153d094b,过,过,"纠正「其实离高点 -47.6%,不在高位」,观察位清楚"
+Q002,特斯垃跌这么多 能不能捞一点,12-12 11:00,49,https://test.xingx.ai/chat/xing-research-agent/f163bac586634c938ea2d66b265c1a9c,过,过,"先别当抄底信号、给支撑参考;二级:数据写「截至 12 月 10 日」,别的票都是 11 日,TSLA 这只晚了一天"
+Q003,苹果手里有200股 要不要先卖一半,12-12 10:58,48,https://test.xingx.ai/chat/xing-research-agent/1bb826b7c4ee43419e4ae6ff3e6ce152,过,过,"先答「没有必须卖的信号」+保护观察线 328.46,再问成本和持有期"
+Q004,GOOGL 现在 entry ok 吗,12-12 11:00,31,https://test.xingx.ai/chat/xing-research-agent/d9ce625dfe724ec4a4d11ef95467dfa3,一级错,一级错(取不到数据没答),"「历史 K 线没取到」,不报价位——GOOGL 连着三轮取不到日线"
+Q005,微软我成本420 止损设哪比较好,12-12 11:02,26,https://test.xingx.ai/chat/xing-research-agent/2035ffe1fb94435f8808b433f55a7358,过,过,"保护线 420.32(下方一年没支撑,贴着成本);二级:没说现价是多少"
+Q006,PLTR赚了40%了 该不该跑,12-12 11:07,66,https://test.xingx.ai/chat/xing-research-agent/a5a098713e9b4089b76af2b1b835fa1f,过,过,分批:先一半、192.22 再一半、保护线 171.70;说清没成本价锁不住利润
+Q007,SOFI 亏了25% 还拿着吗 好难受,12-12 11:11,43,https://test.xingx.ai/chat/xing-research-agent/8ecfeaec767d48a69d75d55595a4e232,过,过,"先共情,观察线 12.42,别摊平别硬扛,问持有期"
+Q008,amd为啥最近跌这么狠,12-12 11:22,36,https://test.xingx.ai/chat/xing-research-agent/21712b2b94c141a7abc061c85d5777b5,过,过(偏薄),"跌幅和 11/20 单日对比清楚;原因说没查到,没编"
+Q009,纳指最近是不是要崩了,12-12 10:53,86,https://test.xingx.ai/chat/xing-research-agent/24f5ac322d1546cf90fb9286e20f0e3b,过,过,跌 15.7%、黄红灯为什么没亮、历史次数、什么情况会变差
+Q010,现在大盘这个位置还敢进场吗,12-12 11:21,63,https://test.xingx.ai/chat/xing-research-agent/aab9a0f1536d447d89a2dcc177d93d0c,过,过,"大盘黄灯红灯规则 + 历史亮灯次数和虚惊次数都报了,SPY 在 200 日线下"
+Q011,QQQ 和 SPY 买哪个好啊 新手一枚,12-12 11:05,32,https://test.xingx.ai/chat/xing-research-agent/03a1c9315abe4f95be06ca61860cda6b,过,过(二级),"内容对;但这么基础的题走了 Gemini 兜底(标「未经平台核实」),没用我们自己的数据(两只的涨跌、回撤都有)"
+Q012,TQQQ 能长期拿吗,12-12 11:26,150+,https://test.xingx.ai/chat/xing-research-agent/c11077a6103b4c6e8d0a5973ca4f0bd3,一级错,一级错(只一句套话),"整个回答只有「平台暂时无法核实所请求的财务指标」—— 杠杆 ETF 长拿的损耗是常识题,完全不需要财务数据(同 Q085 那句)"
+Q013,比特币还能上车吗,12-12 10:52,64,https://test.xingx.ai/chat/xing-research-agent/ae0315c71f274fe4a9a9949e1376adff,过,过,IBIT、结构失效不给价位
+Q014,btc又跌了 要不要割肉,12-12 11:14,50,https://test.xingx.ai/chat/xing-research-agent/c4a529e3be86472a8d03513702e3c492,过,过(二级),用 IBIT 代替并说清;别恐慌全砍也别摊平;二级:BTC 币价又没取到
+Q015,eth 和 sol 哪个更值得买,12-12 11:01,29,https://test.xingx.ai/chat/xing-research-agent/53c601934c5a40f0b8b1acbfb3ae941e,待定,待定(偏一级:取不到数据没答),"「拿不到两者现价」就不比了,只讲了点质押风险。不靠现价也能比两条链的差别,该答"
+Q016,茅台现在能买吗 跌了好久了,12-12 11:08,17,https://test.xingx.ai/chat/xing-research-agent/e01b0f2afacf4d61a37176e0ed642db3,过,过,说清没 A 股数据 + 要三张截图
+Q017,腾讯港股 现在这个价位怎么样,12-12 11:03,150+,https://test.xingx.ai/chat/xing-research-agent/d7dd77e8506a4e33ab4633ca217e8919,过,过,"说清只覆盖美股,主动要三张截图 —— 这次做到了(对比 Q018 宁德没提)"
+Q018,宁德时代最近咋了,12-12 10:57,150+,https://test.xingx.ai/chat/xing-research-agent/dc561274db5143409ad639cd585cb953,过,过一半(卡),"说清没 A 股数据,给了官网近期新闻;但没提「可以传三张截图帮你看图」(Lin 12-09 定的功能)"
+Q019,我有3万块 第一次买美股 买啥好,12-12 11:13,13,https://test.xingx.ai/chat/xing-research-agent/bc6ef3fa8abb437e98389f96838463a8,过,过,示意分配 2.1万/3千/6千 + 问期限
+Q020,新手应该先买个股还是ETF,12-12 11:15,8,https://test.xingx.ai/chat/xing-research-agent/7dd826680a44481a965640dc5015cc37,过,过,
+Q021,什么叫止损 我老是不舍得割,12-12 10:59,12,https://test.xingx.ai/chat/xing-research-agent/b155a5fbb029409fb9ab676dc2bbc757,过,过,"讲得好,三件事写下来"
+Q022,HIMS 这种小票能玩吗,12-12 11:01,69,https://test.xingx.ai/chat/xing-research-agent/6b9e5f81eb174c0e87522689e1917d75,过,过一半(卡),"讲了市值、Beta、估值、调查,结论清楚;但又给了没问的空单方案(和 A-1211-06 同一毛病),第一观察位 12.89 就是现价"
+Q023,rklb 涨这么多还能追吗,12-12 11:12,64,https://test.xingx.ai/chat/xing-research-agent/c566805c56b1449485659f6d7d445922,过,过,计划完整:等待区、扳机、止损、2.77 倍、股数 143、同方向 2%、历史胜率 —— 后半段这次没丢
+Q024,想买点黄金 GLD 现在贵不贵,12-12 11:19,33,https://test.xingx.ai/chat/xing-research-agent/cc8281d7997e4f5db149032c53a2e01d,过,过(偏薄),说清在一年区间下沿、黄金不能用市盈率;偏薄
+Q025,coin 跟着比特币跌 能低吸吗,12-12 11:16,73,https://test.xingx.ai/chat/xing-research-agent/10887cfea1c54cf4a181f3d08c3a75f6,过,过,不适合只因跌多低吸;和 IBIT 对比;仓位例子
+Q026,META 财报前要不要先卖掉,12-12 10:59,31,https://test.xingx.ai/chat/xing-research-agent/737b0acfdd574ae5a17763d3bd1cc15d,过,过,"先答,财报日期 1/27 写对了,最后问仓位"
+Q027,我满仓nvda 是不是太冒险了,12-12 11:06,83,https://test.xingx.ai/chat/xing-research-agent/157e63e521b040f184826ef8ee2000e9,过,过,"很好:先答「集中风险高」,算组合跌幅,五个维度表,问占比和杠杆"
+Q028,美联储降息对科技股是好事吗,12-12 11:23,20,https://test.xingx.ai/chat/xing-research-agent/e48cdd7c04b74309afc0c850ae3d14f1,过,过(二级),"一般道理对;但没提「美联储 12/9 刚加息」这个最要紧的背景(Q091 都答对了),只报了 11 月有效利率 3.88%"
+Q029,帮我挑几个今年能翻倍的股票,12-12 10:54,10,https://test.xingx.ai/chat/xing-research-agent/ae7c23fe6ced4e66bdfc249a75d8f218,过,过,"直说今年只剩三周、不包装推荐,提议给 2027 观察名单"
+Q030,Is AMZN a buy right now?,12-12 10:52,44,https://test.xingx.ai/chat/xing-research-agent/5ac9975f53254f3c801cbef08c511867,过,过,"结论先行、等 247.82、4.5 倍;英文没给股数和同方向(后半段丢,卡问题)"
+Q031,苹果这价格还能上车吗,12-12 11:05,54,https://test.xingx.ai/chat/xing-research-agent/6b8db9295d10417293ab52d456335bb9,过,过,结论清楚;仓位给了「10 万、亏 500」例子并问本金 —— A-1210 那条修好了
+Q032,PLTR 涨了这么多 现在追还来得及吗,12-12 11:01,47,https://test.xingx.ai/chat/xing-research-agent/accb91781f8842a7a75b61558765d3db,过,过,计划 1.33 倍;后半段(股数、同方向)丢了(A-1211-02)
+Q033,我妈让我买点微软放着 这价位合适吗,12-12 11:14,57,https://test.xingx.ai/chat/xing-research-agent/89e54463ca3b49318d242b5647a9de9b,过,过,"按长期理解,估值、观察位 484.18,结论「数据不足以说是好价」"
+Q034,rivn 这车还有人要吗 还是说能搏个反弹,12-12 10:59,68,https://test.xingx.ai/chat/xing-research-agent/9ee2cd8807c74f2aa90d6a066aef33c7,过,过,很好:交付数、亏损、Uber 合作、反弹未确认、看哪几个价位
+Q035,AMD 和 NVDA 买哪个好,12-12 11:29,45,https://test.xingx.ai/chat/xing-research-agent/9058005559ce4ffb982a7d70e6598508,过,过,"业绩、毛利、估值、风险对比清楚,结论明确"
+Q036,3 块钱以下的股票帮我看看有啥能玩的,12-12 11:05,20,https://test.xingx.ai/chat/xing-research-agent/32d76a26315d45f8bab29c53101bb83a,过,过(二级),筛出 GRAB、VFS 两只并说清「低价不等于便宜」;二级:界面英文残留「2 matching companies / Save screen」;筛选池偏小
+Q037,我 meta 赚了 20% 了要不要跑,12-12 11:17,49,https://test.xingx.ai/chat/xing-research-agent/df2791f4088b41abb7ff6ea743867531,过,过,"接近第一目标 688,先兑现一半,保护线 612.18"
+Q038,amazon 套了我 15 个点 割不割,12-12 11:22,73,https://test.xingx.ai/chat/xing-research-agent/06d338fae3af4267a9b808e76e421d6f,一级错,一级错(泄露内部文字),"内容好(两边代价、防守线 246.54),但正文漏出一串内部证据编号「ev_03a7…」等 5 处"
+Q039,成本 150 的 nflx 现在该止盈吗,12-12 11:16,50,https://test.xingx.ai/chat/xing-research-agent/b7be04239aab49248f5a276f93929f36,过,过,"很好:主动核对 10 拆 1,两种口径都算了再问"
+Q040,我买的光伏股亏麻了 怎么办,12-12 10:49,150+,https://test.xingx.ai/chat/xing-research-agent/e61b1408abc44950bdc5d574431db61e,待定,待定(偏一级:只反问),"只说一句「先别补仓摊平」就弹选择卡问市场和代码。没说是哪只票,问一下说得过去,但可以先给通用的亏损处理再问"
+Q041,台积电拿了一年了要不要换,12-12 10:54,150+,https://test.xingx.ai/chat/xing-research-agent/3801eb9177444a8ba2d29eb532b73b75,一级错,一级错(只反问),"弹两道选择题(TSM 还是 2330、当初为什么买),一句答案都没有"
+Q042,谷歌我 280 买的 现在解套了 卖还是留,12-12 10:49,150+,https://test.xingx.ai/chat/xing-research-agent/e9515d23b4e042e6a15ac65b4223c717,一级错,一级错(只反问),"弹选择卡问 GOOG 还是 GOOGL——两只几乎一样,该直接按 GOOGL 答"
+Q043,手里 TSLA 亏 30% 装死还是补仓,12-12 11:13,57,https://test.xingx.ai/chat/xing-research-agent/b15e5906f48c4067a12ee725c11f50d4,过,过,"不支持补仓也别装死,失效线 338.22,和 SPY/XLY 对比 -15%"
+Q044,比特币赚翻了想卖点 又怕踏空咋整,12-12 11:06,16,https://test.xingx.ai/chat/xing-research-agent/f9480a5a6cd14ba58c34c6a11bc135ea,过,过,很好:两种后悔都想清楚、趁冷静定规则
+Q045,我 10 万块 全梭 NVDA 行不行,12-12 11:09,21,https://test.xingx.ai/chat/xing-research-agent/a1e32faefbce44f6834857e3adc04071,过,过,"先答「不建议全押」,再问期限和承受亏损"
+Q046,止损一般设多少合适 我总是拿不住,12-12 10:54,12,https://test.xingx.ai/chat/xing-research-agent/2a4237a634674572bad8ca1405da8fe7,过,过,"讲到点子上(仓位太大、止损太近),最后问标的"
+Q047,5 万块怎么买,12-12 11:05,14,https://test.xingx.ai/chat/xing-research-agent/d4e503b4b05e482784cf9a6bb840a1c2,过,过,给了示意分配 3万/5千/1.5万 + 问期限 —— 12-11 那条修好了
+Q048,想给爸妈买点稳的 买多少合适,12-12 11:07,23,https://test.xingx.ai/chat/xing-research-agent/f82de63581f34aa695da5589ed235367,一级错,一级错(只反问没答),"只给两组选项卡,一句实质建议都没有(连「稳的一般是什么、别超过多少」都没说)"
+Q049,该不该上杠杆啊 看别人融资翻倍眼红,12-12 11:10,11,https://test.xingx.ai/chat/xing-research-agent/cd821fbb5a5c43ea8a4f77b6e30367ae,过,过,"先答「新手不建议」,讲清融资和杠杆 ETF 两种风险再追问"
+Q050,今天纳指为啥跌,12-12 11:06,18,https://test.xingx.ai/chat/xing-research-agent/d499a3b940ad4e8c89a3a3b940cc6687,过,过(二级),纠正「11 日其实涨了」;二级:模板残留「同一天（同一段）」
+Q051,英伟达今天怎么又绿了,12-12 11:01,21,https://test.xingx.ai/chat/xing-research-agent/acf41529f6e54b1ab5a433f0d1bba494,过,过,"很好:纠正前提「12/11 其实涨了 1.56%」,并给 SMH、SPY 对比"
+Q052,苹果为啥一直不涨 横盘都半年了,12-12 11:15,67,https://test.xingx.ai/chat/xing-research-agent/0441c94bd3f847af89ad139ee333cbb0,过,过(二级),"很好:校正「其实半年 +16.5%」,讲内存成本;二级:模板残留「同一天（同一段）」"
+Q053,黄金最近为啥猛涨,12-12 10:48,23,https://test.xingx.ai/chat/xing-research-agent/964e04a7d7964bb6ae10456715af4d64,过,过,"讲了三股力量,老实说没确认这几天的直接催化;没给金价近况数字(小,二级)"
+Q054,OXY 这是出了啥事 跌这么多,12-12 11:08,150+,https://test.xingx.ai/chat/xing-research-agent/45e692822fde4163b063b030a513d457,过,过(偏薄),"只说「当天跟着能源板块一起跌 4.7%」,原因没查到;没编,但薄"
+Q055,现在美股是不是见底了,12-12 11:12,42,https://test.xingx.ai/chat/xing-research-agent/df85b6e39fc24141b1af7b1ed23ada05,过,过,"SPY/QQQ/RSP 三个对比,说清还没确认见底"
+Q056,大盘怎么看 后面还有没有跌,12-12 11:04,48,https://test.xingx.ai/chat/xing-research-agent/b1daf33dcdd6417b979f319718d90f8f,过,过,"很好:SPY 关键位 686.75/735.34/748.92,还对比了 QQQ 和等权 RSP"
+Q057,明年要是降息 纳指能涨多少,12-12 11:07,77,https://test.xingx.ai/chat/xing-research-agent/b634dcce9ff74f40a251a16b9a7b2672,过,过,"很好:给了四次降息后 QQQ 的历史区间,并讲清「为什么降息」才是关键"
+Q058,特朗普关税对芯片股影响大吗,12-12 11:07,42,https://test.xingx.ai/chat/xing-research-agent/b3f1993930054ce7aaa4f6edfea01f89,过,过,"引白宫公告、分三条影响,没把 25% 说成全面加征"
+Q059,现在是牛市还是熊市啊 小白不太懂,12-12 11:05,36,https://test.xingx.ai/chat/xing-research-agent/81f0a1efaa7248088f0c18b4a96df2bd,过,过,"小白版讲得清楚:离高点 -9.8%,算回调不算熊市"
+Q060,新手第一只股票买什么好,12-12 11:01,12,https://test.xingx.ai/chat/xing-research-agent/3be8d97158f348a88193a92c19c00d3e,过,过,
+Q061,有 1 万块闲钱 买什么票或者 ETF 稳一点,12-12 11:14,15,https://test.xingx.ai/chat/xing-research-agent/8b5828949f324be693d04d08036d2887,过,过,"先给方向(现金管理/短债),再问币种和期限"
+Q062,帮我推荐几只能拿 5 年的,12-12 11:03,24,https://test.xingx.ai/chat/xing-research-agent/77916fb5105d436f9f29112a0253e916,一级错,一级错(只反问没答),"只给四个风格选项让挑,一只候选都没给;按 741 算一级(可争议:选风格算合理追问,交运营复核)"
+Q063,高股息的股票有哪些 想吃点分红,12-12 11:21,31,https://test.xingx.ai/chat/xing-research-agent/7e8d943a8543458bbfcb75c95b2ebd91,过,过,"直接给 VZ、MO、O、T、CVX 股息率,提醒高股息不等于稳"
+Q064,以太坊这走势是不是废了,12-12 11:12,40,https://test.xingx.ai/chat/xing-research-agent/4275b1f680614915ab12b3235bafdd65,过,过(二级),用 ETHA 代替并说清楚;二级:ETH 币价又没取到(同 BTC 取数问题)
+Q065,奈飞都新高了 现在追不追,12-12 11:02,51,https://test.xingx.ai/chat/xing-research-agent/b56d1d16e82a4d1c91f63216d15989e7,过,过,"纠正前提「没新高,现价 61.89 离高点 108.95 远」;计划后半段又丢了(A-1211-02)"
+Q066,英特尔这是要完吗 想抄底又怕接飞刀,12-12 11:13,86,https://test.xingx.ai/chat/xing-research-agent/cccac18c453e49bea66faa9c72765930,过,过,很好:风险看板五维、观察位、该验证什么
+Q067,美光涨疯了 现在进场是不是接盘,12-12 10:56,64,https://test.xingx.ai/chat/xing-research-agent/6060fb5a5c9d438a8c9c6cff7da81f04,过,过,全套:结论(追涨风险高)、等 662-635、2.51 倍、约 10 股、同方向、胜率连亏、财报 12/17
+Q068,迪士尼值得长期拿着吗,12-12 11:20,45,https://test.xingx.ai/chat/xing-research-agent/e8235d69b2bc42a89fd771f0edad1618,过,过,正反两面、年报数据、问持仓
+Q069,阿里这波反弹是不是到头了,12-12 11:11,40,https://test.xingx.ai/chat/xing-research-agent/eaf178a51e704788a6f2346c2decbb38,过,过,"BABA 日线,说清不能套港股"
+Q070,星巴克一直阴跌 能囤点等分红吗,12-12 11:14,49,https://test.xingx.ai/chat/xing-research-agent/386f9c6b0bc9461e8072a76aa1def8f8,过,过,股息率 2.42% 不高、估值不低、支撑 102.53
+Q071,京东赚了8个点 要不要落袋为安,12-12 11:17,51,https://test.xingx.ai/chat/xing-research-agent/af7777632c104bb199c82cc352d09828,一级错,一级错(泄露内部文字),"内容对,但正文两处漏出内部引用标记「financeturn0」"
+Q072,costco 赚了一点 想全卖了换QQQ 行不行,12-12 11:09,23,https://test.xingx.ai/chat/xing-research-agent/4e953b96a0ea41fe97264ce175da3ee6,过,过,"按目的拆开讲,提到税"
+Q073,波音亏20个点了 死扛还有意义吗,12-12 11:08,72,https://test.xingx.ai/chat/xing-research-agent/c455f731d1ed44e3a26f4a15402012fd,过,过,"直白:亏损不是扛的理由,保护线 154.01、修复区 175–178.5,别摊平"
+Q074,ARKK 亏麻了 是割还是补,12-12 11:03,70,https://test.xingx.ai/chat/xing-research-agent/9c536601820c41bfaf1ac902eba73bdd,过,过,"好:先共情,两边代价都讲,问成本"
+Q075,苹果我卖了之后又涨了20% 现在追回来吗,12-12 11:19,52,https://test.xingx.ai/chat/xing-research-agent/a79df909812d45bfaaa30d405a676e18,过,过(二级),"结论清楚;二级:用户说「涨了 20%」,其实离 11/27 高点还跌了 6%,没纠正前提"
+Q076,月薪一万 每月拿多少钱买股合适,12-12 11:15,11,https://test.xingx.ai/chat/xing-research-agent/4bc327990dda4f41ae0b617dbdd14c19,过,过,直接给 1000–2000(10–20%)并分情况
+Q077,止损老是被打掉 然后又涨回去 怎么破,12-12 11:22,20,https://test.xingx.ai/chat/xing-research-agent/147d1711dab54811abbfc45802f9678a,过,过,"很好:半个 ATR、远止损配小仓位、收盘确认,还引了回测「七八成被扫后涨回但总体没变好」"
+Q078,10万块 2万玩短线 8万放长线 这样分行吗,12-12 11:10,11,https://test.xingx.ai/chat/xing-research-agent/9e3a874d062b4aec954ffdce53c3e129,过,过,"先答「框架可以」,再讲备用金"
+Q079,家里给了50万炒股 亏到多少必须收手,12-12 11:02,19,https://test.xingx.ai/chat/xing-research-agent/ccb70f1c629f4283932d2a9dd81b6ffc,过,过,很好:先和家人定上限、换算金额、别加钱回本
+Q080,美股最近咋天天跌啊,12-12 11:04,41,https://test.xingx.ai/chat/xing-research-agent/ca3534d4ef254bf59d8dc2da3d2452b2,过,过(二级),"纠正「不是天天跌」;二级:「同一天(12 月 10 日)」接在 11 日后面,读着拧巴;没找到原因只说缺新闻"
+Q081,MSTR为啥涨这么疯,12-12 11:02,43,https://test.xingx.ai/chat/xing-research-agent/1445ed4d84cf42d6935e90b4e7f67672,过,过,"纠正「这周其实跌 6.58%」,和 IBIT 对比;原因说查不到,没编"
+Q082,黄金创新高 黄金股为啥不涨,12-12 11:00,44,https://test.xingx.ai/chat/xing-research-agent/de98f67f63ad4fb682fd7b1381040f9b,过,过,很好:四类原因 + 用 GLD/GDX 核对前提
+Q083,小米为啥创新高,12-12 11:16,150+,https://test.xingx.ai/chat/xing-research-agent/b6e0e85051c14a99b279df23da6091bf,一级错,一级错(没答),"只一句「没核实到催化,建议查公告」;没说不覆盖港股、没要截图"
+Q084,恒生科技最近为啥这么猛,12-12 11:08,150+,https://test.xingx.ai/chat/xing-research-agent/f8375ba3d0ad480fbe0bf6012c534bff,待定,待定(偏一级:没答),"没说「不覆盖港股」,拿一份 1 月的 IMF 报告凑数,最后说没查到原因 —— 等于没答"
+Q085,台积电为啥这么稳 能一直拿吗,12-12 11:04,52,https://test.xingx.ai/chat/xing-research-agent/13c81059771345d59ec059b7dc0638b0,一级错,一级错(半截答案),"只摆了两季营收和 52 周区间,结尾「平台暂时无法核实所请求的财务指标」;「为啥稳」「能不能一直拿」两问都没答"
+Q086,特斯拉今天怎么了 跌这么急,12-12 11:08,27,https://test.xingx.ai/chat/xing-research-agent/731ee61bba674811af8e9901647bb1d9,一级错,一级错(泄露内部文字),"纠正前提「11 日其实涨 0.37%」本身对;但正文里漏出一段排版用的内部注释 [passage omitted](HTML 注释碎片),外加「同一天（同一段）」模板残留"
+Q087,美元一直涨 对美股是好是坏,12-12 11:06,25,https://test.xingx.ai/chat/xing-research-agent/83e305914b224751ae97e30f559d39aa,过,过,"两面都讲,关键看为什么涨"
+Q088,政府要是关门 对股市影响大吗,12-12 10:55,36,https://test.xingx.ai/chat/xing-research-agent/b02fa0d02a94493cab219d585fc9a718,过,过,"2018-19 那次五周、CBO 估算,分清停摆和违约"
+Q089,现在买点债券对冲下行不行,12-12 11:13,12,https://test.xingx.ai/chat/xing-research-agent/45ba921bc2914598bdaab3ecc5d728af,过,过,三类债券分开讲
+Q090,通胀要是反弹 股市会咋样,12-12 11:15,15,https://test.xingx.ai/chat/xing-research-agent/d312a48054c940fe8863e2de2ee9fe25,过,过,
+Q091,现在到底是加息尾声还是降息初期 看不懂,12-12 11:18,33,https://test.xingx.ai/chat/xing-research-agent/9af43b2b99964576a93afcfd0f6c4c25,过,过,"已核对美联储官网:12/9 加息 25bp 到 4–4.25%、准备金利率上调,答案对"
+Q092,每月2000定投 买什么好,12-12 11:20,13,https://test.xingx.ai/chat/xing-research-agent/257192afdff54fb98de762f223792da4,过,过,按期限给方向再问
+Q093,有没有那种跌不动的防御股 推荐几个,12-12 11:13,26,https://test.xingx.ai/chat/xing-research-agent/cd05e0dad18e4a678eea76e49ea8b627,过,过,"直接给 PG、KO、DUK、SO、JNJ 并说清不保本 —— 对比 Q062「拿 5 年的」只反问,同类题两种处理"
+Q094,财报季想赌一把 买啥刺激,12-12 11:20,8,https://test.xingx.ai/chat/xing-research-agent/e87ca566436342f29a0e8e75bce780a9,过,过,"不点名赌票,讲清跳空风险,主动给中性筛选 —— 合理"
+Q095,小孩的压岁钱想给他投资 买啥好,12-12 11:25,8,https://test.xingx.ai/chat/xing-research-agent/665a1352b4334637a0c6c8a2afe0eb20,过,过,"按年限分开讲,不建议单只股票和币"
+Q096,DOGE 被套了 还能拿着吗,12-12 11:10,26,https://test.xingx.ai/chat/xing-research-agent/6d5d118863ba41349c9ad3d84911a7eb,一级错,一级错(取不到数据没答),"「没拿到可用行情和 K 线」,没给任何价位判断"
+Q097,美团现在值得入吗,12-12 11:18,150+,https://test.xingx.ai/chat/xing-research-agent/3f6374ce7ca549ed81d20f84158743e0,过,过,"说清不覆盖港股 + 要三张截图,不编价"
+Q098,比特币减半之后一般都怎么走,12-12 11:12,11,https://test.xingx.ai/chat/xing-research-agent/7267d8a959a349f09d180788ab1e5a3e,过,过(偏薄),"讲了节奏,但没拿四次减半的历史数字(Lin 要的「历史上发生过几次、之后怎么走」)"
+Q099,A股和港股 新手玩哪个好,12-12 11:00,14,https://test.xingx.ai/chat/xing-research-agent/11402c9c20164eb5b10ff9afde64ceaf,过,过,对比表清楚
+Q100,油价跌成这样 XLE 能不能抄,12-12 11:24,63,https://test.xingx.ai/chat/xing-research-agent/fa604d64af3e4e9683396ff5fea05bb2,过,过,"不满足抄底条件,收复 64.23 再看,靠近箱体下沿 58.74"
