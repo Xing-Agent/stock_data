@@ -6,14 +6,15 @@
 单季度数（营收、每股收益）：有三个月那期就用；没有就用累计相减（例如九个月 − 六个月，全年 − 九个月）。
 市值：上个月最后一个交易日没折算的收盘价（没折算的日线优先，没有的用小时线） × 申报封面上的流通股数（按封面日期到那天之间的拆股系数折算）。
 企业价值 = 市值 + 长期债 + 一年内到期的债 + 短期借款 − 现金。
-用法：python3 基本面月表_1211.py；输出 $XING_CACHE/基本面月表_1211.parquet
+用法：python3 基本面月表_1211.py；输出 $XING_CACHE/基本面月表_并_1212.parquet（并了退市补的财报）；并退市补=0 时输出原来的 基本面月表_1211.parquet
 """
 import os, json, gzip, time, warnings
 import numpy as np, pandas as pd
 warnings.filterwarnings("ignore")
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE)); CACHE = os.environ.get("XING_CACHE", "/tmp/w"); FD = os.path.join(ROOT, "fundamentals_ext")
 流量 = ["NetIncome", "OperatingCashFlow", "EBIT", "OperatingIncomeLoss", "Revenue", "DilutedEPS", "DepreciationDepletionAndAmortization", "DepreciationAmortizationAndAccretionNet",
-        "PaymentsOfDividends", "DividendsPaid", "PaymentsOfDividendsCommonStock", "PaymentsForRepurchaseOfCommonStock", "ShareRepurchase"]
+        "PaymentsOfDividends", "DividendsPaid", "PaymentsOfDividendsCommonStock", "PaymentsForRepurchaseOfCommonStock", "ShareRepurchase",
+        "GrossProfit", "PaymentsToAcquirePropertyPlantAndEquipment"]
 时点 = ["StockholdersEquity", "CurrentAssets", "CurrentLiabilities", "PropertyPlantAndEquipmentNet", "LongTermDebt", "DebtCurrent", "ShortTermBorrowings",
         "CashAndCashEquivalentsAtCarryingValue", "TotalAssets"]
 D0 = np.datetime64("1970-01-01")
@@ -101,16 +102,19 @@ if __name__ == "__main__":
     for g in ("一", "二"):
         syms |= set(np.load(os.path.join(ROOT, f"probe/大盘强弱换尺子_1201/数_{g}.npz"), allow_pickle=True)["syms"])
     dirs = {}
-    for d in os.listdir(FD):
-        s = d.split("__")[0]
-        if s in syms: dirs.setdefault(s, []).append(d)
+    并 = os.environ.get("并退市补", "1") == "1"      # 《1037》起默认把数据组 12-11 补的退市公司财报并进来（《924》）
+    for base in ([FD, os.path.join(ROOT, "fundamentals_ext_退市补_1211")] if 并 else [FD]):
+        for d in os.listdir(base):
+            if not os.path.exists(os.path.join(base, d, "fundamentals.json.gz")): continue
+            s = d.split("__")[0]
+            if s in syms: dirs.setdefault(s, []).append(os.path.join(base, d))
     RA = pd.read_parquet(os.path.join(CACHE, "月末原价_合_1211.parquet")); RA["m"] = RA.date.dt.to_period("M")
     RA = {s: g.set_index("m") for s, g in RA.groupby("symbol")}
     月 = pd.period_range("2009-01", "2021-12", freq="M"); rows = []
     for n, (s, ds) in enumerate(sorted(dirs.items())):
         Fs = []
         for d in ds:
-            try: Fs.append(读(os.path.join(FD, d, "fundamentals.json.gz")))
+            try: Fs.append(读(os.path.join(d, "fundamentals.json.gz")))
             except Exception: pass
         if not Fs: continue
         F = max(Fs, key=lambda f: sum(len(v[2]) for v in f.values()))
@@ -158,6 +162,16 @@ if __name__ == "__main__":
                 bb = ttm(F, k, D)
                 if np.isfinite(bb): break
             row["分红TTM"] = dv; row["回购TTM"] = bb
+            # 《1037》G2、G5 要的：毛利、资本开支（四季）；单季营业利润和营收的同比（营业利润率比去年同季高没高）
+            row["毛利TTM"] = ttm(F, "GrossProfit", D); row["资本开支TTM"] = ttm(F, "PaymentsToAcquirePropertyPlantAndEquipment", D); row["总资产"] = ta
+            oi = 单季(F, "OperatingIncomeLoss", D)
+            if not oi: oi = 单季(F, "EBIT", D)
+            rq = dict(rev); m0 = np.nan
+            if oi and rev:
+                e0, o0 = oi[-1]; pr = [(e2, x2) for (e2, x2) in oi if abs((e0 - e2) - 365) <= 15]
+                r0 = rq.get(e0); rp = [x2 for (e2, x2) in rev if pr and abs(e2 - pr[0][0]) <= 5]
+                if pr and r0 and rp and r0 > 0 and rp[0] > 0: m0 = o0 / r0 - pr[0][1] / rp[0]
+            row["营业利润率比去年同季高了"] = m0
             for i in range(4):
                 row[f"营收同比{i}"] = gr[-1 - i][1] if len(gr) > i else np.nan; row[f"EPS同比{i}"] = ge[-1 - i][1] if len(ge) > i else np.nan
             row["最近季末"] = str(np.datetime64(int(rev[-1][0]), "D")) if rev else ""
@@ -166,4 +180,4 @@ if __name__ == "__main__":
                 row[f"EPS同比差{i}"] = ge[-1 - i][2] if len(ge) > i else np.nan
             rows.append(row)
         if n % 200 == 0: print(n, s, round(time.time() - t0), "秒", flush=True)
-    X = pd.DataFrame(rows); X.to_parquet(os.path.join(CACHE, "基本面月表_1211.parquet")); print("存好", len(X), X.票.nunique(), round(time.time() - t0))
+    X = pd.DataFrame(rows); X.to_parquet(os.path.join(CACHE, "基本面月表_并_1212.parquet" if 并 else "基本面月表_1211.parquet")); print("存好", len(X), X.票.nunique(), round(time.time() - t0))
