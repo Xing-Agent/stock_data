@@ -278,8 +278,8 @@ def plan(bars, side, a, p):
             frac, fz, fe = (0.15, "一成半", "15%") if kind == "stock" else (0.30, "三成", "30%")
             why_zh = "个股有财报和消息跳空，止损可能挡不住，所以比指数空单再减半；也可以改用它所在板块的 ETF 来空。" if kind == "stock" else ""
             why_en = " Single stocks gap on earnings and news and a stop may not hold, so this is half of what an index short gets; shorting the sector ETF instead is also an option." if kind == "stock" else ""
-            blk_zh = ("这笔如果错了，从进场到计划失效线大约亏 %.1f%%。做空的仓位比做多小：只按标准仓位的%s来做。举个例子：10 万本金，这笔空单%s（标准仓位是 %d 股，乘以%s）。%s" % (xpct, fz, shares(int(n_sh * frac)), n_sh, fz, why_zh)) + ("到第一目标先平 75%，剩下的按移动止损走。" if kind == "etf" else "") + SAME_ZH
-            blk_en = ("If this trade is wrong, the loss from entry to the invalidation line is about %.1f%%. A short is sized smaller than a long: only %s of a normal position. Example: on a $100,000 account this short is %s (a normal position would be %d shares, times %s).%s " % (xpct, fe, shares_en(int(n_sh * frac)), n_sh, fe, why_en)) + ("At target 1, close 75% first; trail the stop on the rest. " if kind == "etf" else "") + SAME_EN
+            blk_zh = ("这笔如果错了，从进场到计划失效线大约亏 %.1f%%。做空的仓位比做多小：只按标准仓位的%s来做。举个例子：10 万本金，这笔空单%s。%s" % (xpct, fz, shares(int(n_sh * frac)), why_zh)) + ("到第一目标先平 75%，剩下的按移动止损走。" if kind == "etf" else "") + SAME_ZH
+            blk_en = ("If this trade is wrong, the loss from entry to the invalidation line is about %.1f%%. A short is sized smaller than a long: only %s of a normal position. Example: on a $100,000 account this short is %s.%s " % (xpct, fe, shares_en(int(n_sh * frac)), why_en)) + ("At target 1, close 75% first; trail the stop on the rest. " if kind == "etf" else "") + SAME_EN
     else:
         blk_zh = "仓位先按一个例子说：10 万本金、一笔最多亏 500（0.5%）。等有了能做的位置，我按那时的止损距离把股数算给你；把你的本金和能接受的亏损告诉我，我按你的算。"
         blk_en = "Example sizing: a $100,000 account risking at most $500 on a trade (0.5%). Once there is a setup, I will work out the share count from the stop distance. Tell me your account size and how much you can lose, and I will redo it."
@@ -308,7 +308,7 @@ def plan(bars, side, a, p):
             blk_en += " Your account is $%s: there is no short setup right now, so no share count yet; once there is one, I will size it from that stop." % _usd(cap)
         else:
             blk_zh = ("你说的本金是 %s。现在没有合适的进场位，也就没有止损，所以算不出该买多少股：我们是按「这笔最多亏本金的 0.5%%（%s）÷ 进场价到止损的距离」来算股数的。"
-                      "光看现金，按现价 %s 最多够买 %d 股，但不建议一次买满——买满以后跌一成就是亏掉本金的一成。等有了能做的位置，我按那时的止损把股数算给你。" % (
+                      "光看现金，按现价 %s 最多够买 %d 股，但不建议一次买满——买满以后跌一成就是亏掉本金的一成。要等的位置就是上面计划里写的等待区；到了、扳机也出来了，我按那时的止损把股数算给你。" % (
                           _money(cap), _money(cap * 0.005), r2(last), int(cap // last) if last > 0 else 0))
             blk_en = ("Your account is $%s. There is no valid entry right now, so there is no stop, and without a stop the share count cannot be worked out: we size by \"the most this trade may lose, 0.5%% of the account ($%s), divided by the distance from entry to stop\". "
                       "By cash alone, at the current price of %s you could afford at most %d shares, but buying the full amount is not advised: fully invested, a 10%% drop is a 10%% loss of the account. Once there is a setup, I will work out the share count from that stop." % (
@@ -456,7 +456,37 @@ def hold_stop(sup, a, last):
         out["再下面一档支撑"] = sup[1][0]
         out["中文"] += "再下面一档支撑在 %s。" % sup[1][0]
         out["English"] += " The next support below that is %s." % sup[1][0]
+    else:
+        out["中文"] += "再下面一年内没有第二档碰过的支撑了，跌破保护线就不要再等。"
+        out["English"] += " There is no second tested support below it in the past year, so do not wait once the protective line breaks."
     return out
+
+
+def take_profit(sup, a, last, p):
+    """拿着多单、已经赚了，问要不要止盈（Lin：赚了两三成以上先兑现一部分，默认先平一半）。"""
+    try:
+        g = float(p.get("gain_pct"))
+    except (TypeError, ValueError):
+        return {}
+    if sup:
+        line, why_zh, why_en = sup[0][0] - 0.5 * a, "下方最近的支撑 %s 再让半个 ATR" % sup[0][0], "the nearest support below, %s, minus half an ATR" % sup[0][0]
+    else:
+        line, why_zh, why_en = last - 2 * a, "现价下方 2 倍 ATR", "2 x ATR below the price"
+    cost = last / (1 + g / 100.0) if g > -99 else None
+    if g >= 20:
+        zh = ("你已经赚了约 %.0f%%，可以先兑现一部分。现在先平一半。平完以后，剩下的止损挪到你的成本价（照你说的涨幅推算大约在 %s，以你的实际买入价为准）。"
+              "剩下的这一半：收盘跌破 %s 就全走（%s，离现价 %.1f%%）。🔴 只有这三步，不要再另给一个更高的「到了再平一半」的价位。" % (g, r2(cost), r2(line), why_zh, (1 - line / last) * 100))
+        en = ("You are up about %.0f%%, so it is fine to bank part of it. Sell half now. After that, move the stop on the rest to your cost (roughly %s from the gain you gave; use your real entry price). "
+              "For the remaining half: exit entirely on a close below %s (%s, %.1f%% under the current price)." % (g, r2(cost), r2(line), why_en, (1 - line / last) * 100))
+    elif g > 0:
+        zh = ("你现在赚了约 %.0f%%，还没到两三成，不用急着平。先把保护线放好：收盘跌破 %s 就走（%s，离现价 %.1f%%）。"
+              "赚到两三成以上再先平一半、剩下的止损挪到成本价。" % (g, r2(line), why_zh, (1 - line / last) * 100))
+        en = ("You are up about %.0f%%, short of the 20-30%% where banking half makes sense, so there is no rush. Set the protective line first: exit on a close below %s (%s, %.1f%% under the current price). "
+              "Once the gain passes 20-30%%, sell half and move the stop on the rest to cost." % (g, r2(line), why_en, (1 - line / last) * 100))
+    else:
+        return {}
+    return {"用户拿着多单问「要不要止盈 / 赚了怎么办」时用这一项（整段原样写，放在回答最前面）": {"中文": zh.replace("🔴 只有这三步，不要再另给一个更高的「到了再平一半」的价位。", ""), "English": en},
+            "写止盈这题的规矩": "只写上面这一段里的三步，不要再另给一个更高的「到 ×× 再平一半」的价位（测出来前后矛盾：开头说先减一半，后面又说涨 25% 再平一半）。"}
 
 
 def _adv_note(daily, p):
@@ -688,6 +718,7 @@ def _main(data, params=None):
         **({"比特币的大方向（以太坊的计划必须带这一句，原样写在三行结论后面）": btc_line((data.get("btc") or {}).get("bars"))}
            if ((data.get("btc") or {}).get("bars") or str(p.get("coin", "")).lower() == "eth") else {}),
         "用户拿着多单问「止损放哪」时用这一项（不许拿空单的条件当答案）": hold_stop(sorted(sup, reverse=True), a, last),
+        **take_profit(sorted(sup, reverse=True), a, last, p),
         "计划": {s: plan(bars, s, a, p) for s in sides},
         "拆股": splits[-5:], "复权后仍离谱的单日涨跌": check_jumps(daily)[-5:],
         "品种（脚本认的）": infer_kind(p) or "没认出来",
