@@ -161,6 +161,14 @@ def r2(x):
     return None if x is None else round(x, 2)
 
 
+def _usd(x):
+    return "{:,.0f}".format(x)
+
+
+def _money(x):
+    return ("%d 万" % (x / 1e4)) if x >= 1e4 and x % 1e4 == 0 else "{:,.0f}".format(x)
+
+
 def plan(bars, side, a, p):
     n, k = int(p.get("swing_n", 5)), float(p.get("leg_atr", 3))
     min_start = float(p.get("min_start", 0.382))
@@ -230,6 +238,13 @@ def plan(bars, side, a, p):
             en.append("The prior down leg was %s (%.1f x ATR), so the waiting zone starts at the %s bounce, %s. The 0.618 level (%s) is the line in the sand: a close above it and the setup is off." % ({"强": "strong", "中": "medium", "弱": "weak"}[grade], mult, start, r2(near), r2(far)))
         zh.append("第一目标：%s（这一段的终点）。第二目标：没有。到第一目标以后，剩下的按移动止损走。" % r2(t1))
         en.append("Target 1: %s (the end of the leg). There is no second target. After target 1, trail the stop on what is left." % r2(t1))
+        if abs(bars[-1]["close"] - t1) < 0.5 * a:
+            if side == "long":
+                zh.append("现价就在第一目标附近：这份计划是等价格先回踩到等待区再买，现在这个位置不进；不回踩就没有这笔。")
+                en.append("The price is sitting near target 1 right now. This plan waits for a pullback into the waiting zone first; there is no entry at the current price, and no pullback means no trade.")
+            else:
+                zh.append("现价就在第一目标附近：这份计划是等价格先反抽到等待区再空，现在这个位置不空；不反抽就没有这笔。")
+                en.append("The price is sitting near target 1 right now. This plan waits for a bounce into the waiting zone first; there is no short at the current price, and no bounce means no trade.")
         far_note = abs(near - bars[-1]["close"]) > 3 * a
         if far_note:
             zh.append("等待位离现价比较远（超过 3 倍 ATR），可能等不到。")
@@ -271,6 +286,33 @@ def plan(bars, side, a, p):
         if side == "short":
             blk_zh += "做空的仓位比做多小：" + ("个股空单按标准仓位的一成半。" if kind == "stock" else "按标准仓位的三成。")
             blk_en += " A short is sized smaller than a long: " + ("15% of a normal position for a single stock." if kind == "stock" else "30% of a normal position.")
+    try:
+        cap = float(p.get("capital") or 0)
+    except (TypeError, ValueError):
+        cap = 0
+    if cap > 0:
+        last = bars[-1]["close"]
+        if ok and risk > 0 and near > 0:
+            if side == "long":
+                n_c = int(min(cap * 0.005 / risk, cap / near))
+                blk_zh += "按你说的本金 %s 算：这笔最多亏 %s（0.5%%），在 %s 进、止损 %s，%s，大约用掉本金的 %.0f%%。🔴 不是拿本金除以股价买满。" % (
+                    _money(cap), _money(cap * 0.005), r2(near), r2(stop), shares(n_c), min(100.0, n_c * near / cap * 100))
+                blk_en += " On your account of $%s: the most this trade should lose is $%s (0.5%%); entering at %s with the stop at %s, that is %s, roughly %.0f%% of the account. Not the whole account divided by the share price." % (
+                    _usd(cap), _usd(cap * 0.005), r2(near), r2(stop), shares_en(n_c), min(100.0, n_c * near / cap * 100))
+            else:
+                n_c = int(cap * 0.005 / risk * frac)
+                blk_zh += "按你说的本金 %s 算：这笔空单%s。" % (_money(cap), shares(n_c))
+                blk_en += " On your account of $%s: this short is %s." % (_usd(cap), shares_en(n_c))
+        elif side == "short":
+            blk_zh += "你说的本金是 %s：现在没有能空的位置，先不算股数；等有了，我按那时的止损距离算给你。" % _money(cap)
+            blk_en += " Your account is $%s: there is no short setup right now, so no share count yet; once there is one, I will size it from that stop." % _usd(cap)
+        else:
+            blk_zh = ("你说的本金是 %s。现在没有合适的进场位，也就没有止损，所以算不出该买多少股：我们是按「这笔最多亏本金的 0.5%%（%s）÷ 进场价到止损的距离」来算股数的。"
+                      "光看现金，按现价 %s 最多够买 %d 股，但不建议一次买满——买满以后跌一成就是亏掉本金的一成。等有了能做的位置，我按那时的止损把股数算给你。" % (
+                          _money(cap), _money(cap * 0.005), r2(last), int(cap // last) if last > 0 else 0))
+            blk_en = ("Your account is $%s. There is no valid entry right now, so there is no stop, and without a stop the share count cannot be worked out: we size by \"the most this trade may lose, 0.5%% of the account ($%s), divided by the distance from entry to stop\". "
+                      "By cash alone, at the current price of %s you could afford at most %d shares, but buying the full amount is not advised: fully invested, a 10%% drop is a 10%% loss of the account. Once there is a setup, I will work out the share count from that stop." % (
+                          _usd(cap), _usd(cap * 0.005), r2(last), int(cap // last) if last > 0 else 0))
     if side == "short":
         zh = ["先说风险：做空亏的可以比投入的多，而且要借得到券。"] + zh + [
             "这种做法只在 2008 年那样持续的大熊市里是赚的；其余大多数年份是亏的。",
@@ -415,6 +457,22 @@ def hold_stop(sup, a, last):
         out["中文"] += "再下面一档支撑在 %s。" % sup[1][0]
         out["English"] += " The next support below that is %s." % sup[1][0]
     return out
+
+
+def _adv_note(daily, p):
+    """成交额小的票提醒用限价单（Lin 12-11 定：只提醒，不拦单子）。"""
+    if infer_kind(p) != "stock":
+        return {}
+    v = [b["close"] * (b.get("volume") or 0) for b in daily[-20:]]
+    v = [x for x in v if x > 0]
+    if len(v) < 10:
+        return {}
+    adv = sum(v) / len(v)
+    if adv >= 5e7:
+        return {}
+    return {"成交额提醒（有计划时原样写在仓位那段后面）": {
+        "中文": "这只票成交不算活跃（最近 20 天平均每天成交约 %.0f 万美元）。下单用限价单，别用市价单，免得成交价偏出去一截。" % (adv / 1e4),
+        "English": "This stock is not heavily traded (about $%.1f million a day over the last 20 days). Use limit orders, not market orders, so the fill does not slip." % (adv / 1e6)}}
 
 
 def main(data, params=None):
@@ -580,9 +638,12 @@ def _main(data, params=None):
             m5 = [b for b in m5 if b["date"][:10] >= days[-55]]
     else:
         n_days = 0
-    if from_refs and (len(daily) < 240 or n_days < 55) and not p.get("allow_short_data"):
-        return {"error": "引用进来的行情不够长（日线 %d 根、5 分钟线 %d 个交易日），和标准做法算出来的价位会不一样" % (len(daily), n_days),
-                "怎么办": "照卡里那三行模板用 datasets 重跑一次：日线 market 从一年前取起，5 分钟线 intraday 从三个月前取起。同一只票同一天问几遍，价位必须一样。"}
+    short_data = len(daily) < 240 or n_days < 55
+    if short_data and not p.get("allow_short_data"):
+        return {"error": "行情没取全（日线 %d 根，要 240 根；5 分钟线 %d 个交易日，要 55 个）。数据不全算出来的价位会和平时不一样，所以这次先不算。" % (len(daily), n_days),
+                "怎么办": "照卡里那三行模板用 datasets 重取、重跑一次：日线 market 从一年前取起，5 分钟线 intraday 从三个月前取起。"
+                       "🔴 重取一次还是不够（比如上市不到一年的票、平台这次就是取不到），才在 params_json 里加 \"allow_short_data\": true 再跑；"
+                       "那样跑出来的回答，第一句必须写脚本给的「数据提醒」。🔴 不许因为报这个错就不回答用户、让用户自己去传图。"}
     if len(daily) < 60:
         return {"error": "日线不够", "bars": len(daily), "need": 60}
     sd = daily[-240:]
@@ -609,6 +670,9 @@ def _main(data, params=None):
         "数据到": daily[-1]["date"], "结构用的周期": frame, "结构周期最后一根": bars[-1]["date"],
         "最新收盘": r2(last), "ATR14": r2(a),
         "涨跌（已经算好，不许再另算）": price_moves(daily),
+        **({"数据提醒（回答第一句原样写）": {"中文": "这次行情没取全（日线 %d 根、5 分钟线 %d 个交易日），下面的价位是按手上这段算的，可能和平时算的不一样，先当参考。" % (len(daily), n_days),
+                                   "English": "The price history came back incomplete this time (%d daily bars, %d days of 5-minute bars). The levels below are computed from what was available and may differ from a normal run; treat them as a rough guide." % (len(daily), n_days)}} if short_data else {}),
+        **_adv_note(daily, p),
         "日线行情": reg, "主做": {"long": "做多", "short": "做空", None: "区间打法（两边都只在箱体边上做）"}[main_side],
         "箱体": {"上沿": r2(bh), "下沿": r2(bl), "下三分之一线": r2(bl + (bh - bl) / 3), "上三分之一线": r2(bl + 2 * (bh - bl) / 3),
                "中线": r2((bh + bl) / 2), "现价在箱体的": "上段" if pos > 2 / 3 else "下段" if pos < 1 / 3 else "中段"},
