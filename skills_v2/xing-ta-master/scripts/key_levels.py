@@ -281,8 +281,8 @@ def plan(bars, side, a, p):
             blk_zh = ("这笔如果错了，从进场到计划失效线大约亏 %.1f%%。做空的仓位比做多小：只按标准仓位的%s来做。举个例子：10 万本金，这笔空单%s。%s" % (xpct, fz, shares(int(n_sh * frac)), why_zh)) + ("到第一目标先平 75%，剩下的按移动止损走。" if kind == "etf" else "") + SAME_ZH
             blk_en = ("If this trade is wrong, the loss from entry to the invalidation line is about %.1f%%. A short is sized smaller than a long: only %s of a normal position. Example: on a $100,000 account this short is %s.%s " % (xpct, fe, shares_en(int(n_sh * frac)), why_en)) + ("At target 1, close 75% first; trail the stop on the rest. " if kind == "etf" else "") + SAME_EN
     else:
-        blk_zh = "仓位先按一个例子说：10 万本金、一笔最多亏 500（0.5%）。等有了能做的位置，我按那时的止损距离把股数算给你；把你的本金和能接受的亏损告诉我，我按你的算。"
-        blk_en = "Example sizing: a $100,000 account risking at most $500 on a trade (0.5%). Once there is a setup, I will work out the share count from the stop distance. Tell me your account size and how much you can lose, and I will redo it."
+        blk_zh = "现在没有能做的位置，所以先不谈买多少。等到了上面说的等待区、出了进场信号，把你的本金告诉我，我按那时的止损距离把股数算给你（规矩是一笔最多亏本金的 0.5%）。"
+        blk_en = "There is no setup right now, so position size comes later. Once price reaches the waiting zone above and the entry signal shows, tell me your account size and I will work out the share count from the stop distance (the rule: risk at most 0.5% of the account on one trade)."
         if side == "short":
             blk_zh += "做空的仓位比做多小：" + ("个股空单按标准仓位的一成半。" if kind == "stock" else "按标准仓位的三成。")
             blk_en += " A short is sized smaller than a long: " + ("15% of a normal position for a single stock." if kind == "stock" else "30% of a normal position.")
@@ -708,12 +708,12 @@ def _main(data, params=None):
                "中线": r2((bh + bl) / 2), "现价在箱体的": "上段" if pos > 2 / 3 else "下段" if pos < 1 / 3 else "中段"},
         "上方阻力（由近到远，价位 / 碰过几次 / 最近一次）": sorted(res)[:4],
         "下方支撑（由近到远，价位 / 碰过几次 / 最近一次）": sorted(sup, reverse=True)[:4],
-        "大周期体检（先看这个，原样写在回答最前面那三行的后面）": [x for x in (big_cycle(_weekly(daily), "周线", 2), big_cycle(daily, "日线", 3)) if x],
+        "大周期体检（先看这个定方向；周线、日线那两句原样写在回答最后一段）": [x for x in (big_cycle(_weekly(daily), "周线", 2), big_cycle(daily, "日线", 3)) if x],
         "回答照这个顺序写，一样不许少": [
-            "① 最前面三行结论（每行不超过 30 个字）",
-            "② 紧跟着：「大周期体检」里周线、日线那两句，原样写",
-            "③ 计划（等待区、扳机、止损、目标）",
-            "④ 仓位：把计划里「仓位这一段」整段原样写上（里面有亏百分之几、股数、同方向那句、做多时的胜率那句），不许只挑其中一两句",
+            "① 最前面三行结论（每行不超过 30 个字）。其中一行用大白话说大方向，不带数字，例如「大方向：周线还在跌，反弹没站稳」；「大周期体检」里写了「这是风控线」的，这一行必须点出来",
+            "② 计划（等待区、扳机、止损、目标）",
+            "③ 仓位：把计划里「仓位这一段」整段原样写上，不许只挑其中一两句。没有能做的位置时这一段只有一句「先不谈买多少」，照写，不许自己再补一个 10 万本金的例子",
+            "④ 最后一段，小标题「大周期细节（想细看再看）」：「大周期体检」里周线、日线那两句，原样写",
         ],
         **({"比特币的大方向（以太坊的计划必须带这一句，原样写在三行结论后面）": btc_line((data.get("btc") or {}).get("bars"))}
            if ((data.get("btc") or {}).get("bars") or str(p.get("coin", "")).lower() == "eth") else {}),
