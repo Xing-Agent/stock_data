@@ -60,6 +60,9 @@ def 当天(j, d, 粒):
     return a[:, 0], a[:, 1], a[:, 2], a[:, 3], st, src
 
 
+等收 = None   # 补跑 1 用：[日 × 票] 的布尔表，True = 这一天碰到止损要等收盘确认（大周期涨），False = 碰到就走；只在 止="分行情" 时用
+
+
 def 一笔(q, 粒="1h", 进="挂单", 止="盘中", k止=0.5, 跳止=0, 目="限价"):
     """走一笔。返回 dict（腿、R、% 等），没成交返回 None（附原因）。"""
     r = ev.iloc[q]; j = int(r.j); t = int(r.t); lim = -1.0
@@ -116,7 +119,7 @@ def 一笔(q, 粒="1h", 进="挂单", 止="盘中", k止=0.5, 跳止=0, 目="限
                     legs.append((d, -9.0, min(o[b], 底))); 出因 = "兜底单"; done = True; break
                 if c[b] < stp:
                     legs.append((d, -9.0, c[b])); 出因 = "1小时收盘破"; done = True; break
-            if 止 in ("盘中", "破ATR") and l[b] <= lvl:
+            if (止 in ("盘中", "破ATR") or (止 == "分行情" and not 等收[d, j])) and l[b] <= lvl:
                 px = min(o[b], lvl); legs.append((d, -9.0, px)); 出因 = "止损"; done = True
                 if c[-1] >= stp: 扫一针 = 1
                 break
@@ -130,7 +133,7 @@ def 一笔(q, 粒="1h", 进="挂单", 止="盘中", k止=0.5, 跳止=0, 目="限
         if done: break
         if 待挪: stp = max(stp, E)
         if 止 == "两层" and done: break
-        if 止 == "收盘确认" and C[d, j] < stp:
+        if (止 == "收盘确认" or (止 == "分行情" and 等收[d, j])) and C[d, j] < stp:
             if d + 1 < nd and np.isfinite(O[d + 1, j]): 明开走 = True
             else: legs.append((d, -9.0, C[d, j])); 出因 = "收盘确认"; break
     else:
