@@ -144,6 +144,11 @@ def stop_chandelier(ctx):
     a = ctx["atr"]; seg = ctx["since"]; hh = max(b["high"] for b in seg); e = ctx["entry"]
     tiers = {"2.5 倍": r2(hh - 2.5 * a), "3 倍（默认）": r2(hh - 3 * a), "3.5 倍": r2(hh - 3.5 * a)}; st = hh - 3 * a
     num, szh, sen = _size_note(ctx, st)
+    broke = ctx["held"] and ctx["last"] < st
+    if broke:
+        return {"算出来的": {"进场以来最高": r2(hh), "ATR": r2(a), "止损价": tiers, "现价": r2(ctx["last"]), "已经跌破": True},
+                "中文": "吊灯止损：进场以来最高价 %s，减 3 倍 ATR（%s）得 %s。现价 %s 已经在这条线下面，照这个办法早就该走了，现在不该还拿着。" % (_usd(hh), _usd(3 * a), _usd(st), _usd(ctx["last"])),
+                "English": "Chandelier stop: highest high %s minus 3 ATR = %s. Price %s is already below it; by this rule you should be out." % (_usd(hh), _usd(st), _usd(ctx["last"]))}
     return {"算出来的": dict({"进场以来最高": r2(hh), "ATR": r2(a), "止损价": tiers, "在成本上方": st > e}, **num),
             "中文": "吊灯止损：%s最高价 %s，减 3 倍 ATR（%s）得 %s。这条线只上移不下移：以后每创一次新高，就用新的最高价重算一次；收盘跌破就走。%s%s" % (
                 "进场以来" if ctx["held"] else "今天的", _usd(hh), _usd(3 * a), _usd(st), "现在这条线已经在你成本上方，等于锁住了利润。" if st > e and ctx["held"] else "", szh),
@@ -168,6 +173,7 @@ def stop_sar(ctx):
             elif b[i]["low"] < ep:
                 ep = b[i]["low"]; af = min(af + af0, afm)
     nxt = sar + af * (ep - sar)
+    nxt = min(nxt, b[-1]["low"], b[-2]["low"]) if up else max(nxt, b[-1]["high"], b[-2]["high"])   # 标准做法：不许越过最近两天的低点 / 高点
     last = ctx["last"]
     if up:
         num, szh, sen = _size_note(ctx, nxt)
@@ -180,8 +186,19 @@ def stop_sar(ctx):
     return {"算出来的": dict({"明天的 SAR": r2(nxt), "状态": "看涨" if up else "看跌"}, **num), "中文": zh, "English": en}
 
 
+def _passed(ctx, level):
+    """已经拿着时：进场以来最高有没有到过这个价。"""
+    return ctx["held"] and max(b["high"] for b in ctx["since"]) >= level
+
+
 def stop_breakeven(ctx):
     e, st = ctx["entry"], ctx["stop"]; R = e - st; t = e + 1.5 * R
+    if _passed(ctx, t):
+        hh = max(b["high"] for b in ctx["since"])
+        return {"算出来的": {"进场价": r2(e), "止损": r2(st), "一倍风险": r2(R), "平一半的价": r2(t), "进场以来最高": r2(hh), "已经到过": True, "现在的止损该在": r2(e)},
+                "中文": "挪到成本（我们的默认做法）：你进场 %s、当时的止损 %s，一倍风险 %s，平一半的价位是 %s。进场以来最高到过 %s，这个价位已经到过了。照这个办法，那时就该平掉一半，剩下的止损现在应该在成本价 %s；还没做的话现在补上。" % (
+                    _usd(e), _usd(st), _usd(R), _usd(t), _usd(hh), _usd(e)),
+                "English": "Move to breakeven: the 1.5R level %s was already reached (high since entry %s). Half should be off and the stop on the rest should now sit at %s." % (_usd(t), _usd(hh), _usd(e))}
     return {"算出来的": {"进场价": r2(e), "止损": r2(st), "一倍风险": r2(R), "涨到这个价平一半并把止损挪到成本": r2(t), "挪完以后的止损": r2(e)},
             "中文": "挪到成本（我们的默认做法）：进场 %s、止损 %s，一倍风险 %s。涨到 %s（1.5 倍风险）先平一半，同时把剩下那一半的止损从 %s 挪到成本价 %s。挪完以后这笔最坏也不亏。" % (
                 _usd(e), _usd(st), _usd(R), _usd(t), _usd(st), _usd(e)),
@@ -192,6 +209,12 @@ def stop_breakeven(ctx):
 def tp_rr(ctx):
     e, st = ctx["entry"], ctx["stop"]; R = e - st
     lv = {"1.5 倍（默认：平一半）": r2(e + 1.5 * R), "2 倍": r2(e + 2 * R), "3 倍": r2(e + 3 * R)}
+    if _passed(ctx, e + 2 * R):
+        hh = max(b["high"] for b in ctx["since"]); got3 = hh >= e + 3 * R
+        return {"算出来的": {"进场价": r2(e), "止损": r2(st), "一倍风险": r2(R), "目标价": lv, "进场以来最高": r2(hh), "2 倍已经到过": True, "3 倍已经到过": got3},
+                "中文": "按固定盈亏比：你进场 %s、当时的止损 %s，一倍风险 %s，2 倍目标 %s、3 倍目标 %s。进场以来最高到过 %s，%s。照这个办法到了就该全平；现在还拿着，就等于已经换成别的办法在拿了，可以改用「跟着均线走」或「吊灯止损」来管剩下的。" % (
+                    _usd(e), _usd(st), _usd(R), _usd(e + 2 * R), _usd(e + 3 * R), _usd(hh), "两个目标都到过了" if got3 else "2 倍目标已经到过了，3 倍还没到"),
+                "English": "Fixed reward-to-risk: targets %s (2R) and %s (3R); the high since entry is %s, so %s." % (_usd(e + 2 * R), _usd(e + 3 * R), _usd(hh), "both were reached" if got3 else "2R was reached")}
     return {"算出来的": {"进场价": r2(e), "止损": r2(st), "一倍风险": r2(R), "目标价": lv, "2 倍离现价": "%s%%" % r2(2 * R / e * 100)},
             "中文": "按固定盈亏比：进场 %s、止损 %s，一倍风险是 %s。涨到 %s（2 倍风险）或 %s（3 倍风险）全平。我们默认的做法是 %s（1.5 倍）先平一半、剩下的止损挪到成本。" % (
                 _usd(e), _usd(st), _usd(R), _usd(e + 2 * R), _usd(e + 3 * R), _usd(e + 1.5 * R)),
@@ -238,10 +261,14 @@ def _resist(ctx):
 def tp_resistance(ctx):
     res = _resist(ctx); e, st, last = ctx["entry"], ctx["stop"], ctx["last"]; R = e - st
     if not res:
-        return {"算出来的": {}, "中文": "到压力位先平：现价上方一年内没有碰过的前高，这只票在一年新高附近，没有现成的压力位可用。可以改用「形态量出来的目标」或者「跟着均线走」。",
+        return {"算出来的": {}, "中文": "到压力位先平：现价上方一年内没有前高，这只票在一年新高附近，没有现成的压力位可用。可以改用「形态量出来的目标」或者「跟着均线走」。",
                 "English": "Take profit at resistance: no prior high above price within a year; use a measured target or a trailing average instead."}
     rows = [{"价": r2(v), "碰过几次": c, "最近一次": d, "离现价": "%s%%" % r2((v - last) / last * 100), "是几倍风险": r2((v - e) / R) if R > 0 else None} for v, c, d in res[:3]]
     v0 = res[0][0]
+    if ctx["held"] and v0 <= e:
+        return {"算出来的": {"上方的压力位": rows, "成本": r2(e)},
+                "中文": "到压力位先平：现价上方最近的压力在 %s（一年内碰过 %s 次），但它在你的成本 %s 下面，涨到那里你也还是亏的。所以这样工具现在帮不上「止盈」，这个位置只能当成反弹可能受阻的地方。" % (_usd(v0), res[0][1], _usd(e)),
+                "English": "Take profit at resistance: the nearest resistance %s is below your cost %s, so reaching it would still be a loss." % (_usd(v0), _usd(e))}
     return {"算出来的": {"上方的压力位": rows},
             "中文": "到压力位先平：上方最近的压力在 %s（一年内碰过 %s 次，最近一次 %s），离现价 %s%%，相当于 %s 倍风险。第一目标放在这里，到了先平一半。%s" % (
                 _usd(v0), res[0][1], res[0][2], r2((v0 - last) / last * 100), rows[0]["是几倍风险"],
@@ -250,7 +277,7 @@ def tp_resistance(ctx):
 
 
 def _box(ctx, n):
-    b = ctx["bars"][-n:]
+    b = ctx["bars"][-n - 1:-1]          # 今天以前的 n 天（不含今天），和「突破当天买」一个口径
     return max(x["high"] for x in b), min(x["low"] for x in b)
 
 
@@ -260,8 +287,10 @@ def tp_measured(ctx):
         top, bot = _box(ctx, n); out["看 %d 天" % n] = {"箱顶": r2(top), "箱底": r2(bot), "箱高": r2(top - bot), "量出来的目标": r2(top + (top - bot))}
     top, bot = _box(ctx, 40)
     return {"算出来的": out,
-            "中文": "形态量出来的目标：最近 40 天的箱体是 %s 到 %s，高 %s。从箱顶往上量一倍，目标是 %s。这个目标要等真的收盘突破 %s 以后才作数；还在箱子里时只是预估。（看 20 天的箱体，目标是 %s；看 60 天是 %s。）" % (
-                _usd(bot), _usd(top), _usd(top - bot), _usd(2 * top - bot), _usd(top), _usd(out["看 20 天"]["量出来的目标"]), _usd(out["看 60 天"]["量出来的目标"])),
+            "中文": "形态量出来的目标：今天以前 40 天的箱体是 %s 到 %s，高 %s。从箱顶往上量一倍，目标是 %s。%s（看 20 天的箱体，目标是 %s；看 60 天是 %s。）" % (
+                _usd(bot), _usd(top), _usd(top - bot), _usd(2 * top - bot),
+                "今天收盘 %s 已经站上箱顶，这个目标现在作数。" % _usd(ctx["last"]) if ctx["last"] > top else "这个目标要等真的收盘突破 %s 以后才作数；现在还在箱子里，只是预估。" % _usd(top),
+                _usd(out["看 20 天"]["量出来的目标"]), _usd(out["看 60 天"]["量出来的目标"])),
             "English": "Measured move: the 40-day box is %s to %s (height %s); projected target %s, valid only after a close above %s." % (_usd(bot), _usd(top), _usd(top - bot), _usd(2 * top - bot), _usd(top))}
 
 
@@ -316,9 +345,10 @@ def entry_breakout_day(ctx):
     b = ctx["bars"]; top = max(x["high"] for x in b[-41:-1]); v50 = sum(x["volume"] for x in b[-51:-1]) / 50.0; t = b[-1]
     broke = t["close"] > top; volx = t["volume"] / v50 if v50 else None; lim = top * 1.05; a = ctx["atr"]; st = top - a
     num, szh, sen = _size_note(dict(ctx, entry=top), st)
-    return {"算出来的": dict({"箱顶（前 40 天最高）": r2(top), "最高追到（突破价上方 5%）": r2(lim), "今天收盘突破了": broke, "今天的量是 50 日均量的几倍": r2(volx), "量要到（1.5 倍）": r2(1.5 * v50), "止损（箱顶下一个 ATR）": r2(st)}, **num),
+    return {"算出来的": dict({"箱顶（前 40 天最高）": r2(top), "最高追到（突破价上方 5%）": r2(lim), "今天收盘站上了箱顶": broke, "量够不够（1.5 倍以上）": bool(broke and (volx or 0) >= 1.5), "今天算不算放量突破": bool(broke and (volx or 0) >= 1.5), "今天的量是 50 日均量的几倍": r2(volx), "量要到（1.5 倍）": r2(1.5 * v50), "止损（箱顶下一个 ATR）": r2(st)}, **num),
             "中文": "突破当天买：箱顶在 %s（前 40 天最高）。哪天放量（量到 50 日均量的 1.5 倍以上，也就是 %s 股以上）收盘站上去，当天买；但价格超过 %s（突破价上方 5%%）就不追了。止损放箱顶下面一个 ATR，%s。今天%s。%s" % (
-                _usd(top), "{:,.0f}".format(1.5 * v50), _usd(lim), _usd(st), "收盘已经突破，量是平时的 %s 倍" % r2(volx) if broke else "还没突破", szh),
+                _usd(top), "{:,.0f}".format(1.5 * v50), _usd(lim), _usd(st),
+                ("收盘已经放量突破，量是平时的 %s 倍，条件满足" % r2(volx) if (volx or 0) >= 1.5 else "收盘站上去了，但量只有平时的 %s 倍、不到 1.5 倍，按规矩不算，不买" % r2(volx)) if broke else "还没突破", szh),
             "English": "Buy the breakout day: box top %s. Buy on a close above it with volume at least 1.5x average, but do not chase above %s. Stop %s. %s" % (_usd(top), _usd(lim), _usd(st), sen)}
 
 
@@ -350,6 +380,12 @@ def add_pyramid(ctx):
     e, st = ctx["entry"], ctx["stop"]; R = e - st; lv = [e, e + 1.5 * R, e + 3 * R]; w = [0.5, 0.3, 0.2]; sh = _alloc(ctx, w, st)
     rows = [{"第几笔": i + 1, "价": r2(lv[i]), "占计划总量": "%d 成" % int(w[i] * 10), "股数": sh[i] if sh else None} for i in range(3)]
     avg = sum(lv[i] * w[i] for i in range(3))
+    if _passed(ctx, lv[1]):
+        hh = max(b["high"] for b in ctx["since"]); n_passed = 2 if hh >= lv[2] else 1
+        return {"算出来的": {"三笔": rows, "进场以来最高": r2(hh), "已经过去的加仓位": n_passed},
+                "中文": "金字塔加仓（5 成、3 成、2 成）：照你 %s 的进场价，第二笔该在 %s、第三笔该在 %s 加。进场以来最高到过 %s，%s。过去的价位不要追着补：现价 %s 离它们已经远了，现在补等于把成本抬高。要加，等它横出一个新平台、再突破时再说。" % (
+                    _usd(lv[0]), _usd(lv[1]), _usd(lv[2]), _usd(hh), "两个加仓位都已经过去了" if n_passed == 2 else "第二笔的位置已经过去了", _usd(ctx["last"])),
+                "English": "Pyramid adds were due at %s and %s; the high since entry is %s, so %s. Do not chase them now." % (_usd(lv[1]), _usd(lv[2]), _usd(hh), "both have passed" if n_passed == 2 else "the first has passed")}
     return {"算出来的": {"三笔": rows, "三笔买满后的平均成本": r2(avg), "买满后止损至少挪到": r2(lv[1])},
             "中文": "金字塔加仓（5 成、3 成、2 成）：第一笔 %s 进%s；涨到 %s（赚 1.5 倍风险、第一笔止损已经挪到成本）加第二笔%s；再涨到 %s 加第三笔%s。三笔买满后平均成本是 %s，止损至少挪到第二笔的价 %s，这样回调下来整笔不亏。亏着的时候不加。" % (
                 _usd(lv[0]), "，%s 股" % sh[0] if sh else "", _usd(lv[1]), "，%s 股" % sh[1] if sh else "", _usd(lv[2]), "，%s 股" % sh[2] if sh else "", _usd(avg), _usd(lv[1])),
@@ -368,6 +404,12 @@ def add_oneil(ctx):
 def add_turtle(ctx):
     e, a = ctx["entry"], ctx["atr"]; cap = ctx["capital"]; unit = int(cap * 0.01 / a) if cap else None
     rows = [{"第几份": i + 1, "价": r2(e + 0.5 * a * i), "加完后所有份的止损": r2(e + 0.5 * a * i - 2 * a), "股数": unit} for i in range(4)]
+    if unit and unit * e * 4 > cap:
+        can = int(cap // (unit * e)) if unit * e > 0 else 0
+        return {"算出来的": {"ATR": r2(a), "四份": rows, "每份的大小": "%s 股，约占本金 %s%%" % (unit, r2(unit * e / cap * 100)), "现金够买几份": can},
+                "中文": "海龟的加法：每份 = 账户的 1%% ÷ ATR = %s 股，一份就要占本金的 %s%%。四份加满要 %s%% 的本金，你的现金%s。这只票波动太小，照搬海龟的四份加法不合适；海龟原本是用在带杠杆的期货上的。价位照旧给你：第一份 %s，之后每涨 %s 加一份，在 %s、%s、%s。" % (
+                    unit, r2(unit * e / cap * 100), r2(unit * e * 4 / cap * 100), "只够 %s 份" % can if can else "连一份都不够", _usd(e), _usd(0.5 * a), _usd(rows[1]["价"]), _usd(rows[2]["价"]), _usd(rows[3]["价"])),
+                "English": "Turtle adds: one unit is %s shares (%s%% of the account); four units would need %s%% of the account, more than your cash. The method was built for leveraged futures." % (unit, r2(unit * e / cap * 100), r2(unit * e * 4 / cap * 100))}
     return {"算出来的": {"ATR": r2(a), "四份": rows, "每份的大小": "账户的 1% ÷ ATR" + ("= %s 股" % unit if unit else "")},
             "中文": "海龟的加法：每份 = 账户的 1%% ÷ ATR%s。第一份 %s 进；每涨半个 ATR（%s）加一份，依次在 %s、%s、%s，最多四份。每加一份，所有份的止损一起上移到最新那份下方 2 个 ATR（四份买满时止损在 %s）。提醒：四份全打到止损大约亏账户的 5%%，比我们默认的一笔 0.5%% 大得多，震荡行情里加完就回吐。" % (
                 "，你的账户是每份 %s 股" % unit if unit else "", _usd(e), _usd(0.5 * a), _usd(rows[1]["价"]), _usd(rows[2]["价"]), _usd(rows[3]["价"]), _usd(rows[3]["加完后所有份的止损"])),
@@ -387,7 +429,7 @@ def add_box3(ctx):
     rows = [{"第几笔": 1, "在哪": "箱底附近", "价": r2(e1), "占比": "4 成", "股数": sh[0] if sh else None, "止损": r2(s1)},
             {"第几笔": 2, "在哪": "中轴（连着 2 天收在上方、缩量）", "价": r2(e2), "占比": "4 成", "股数": sh[1] if sh else None, "加完回调一个 ATR 还不亏": hard2},
             {"第几笔": 3, "在哪": "放量突破后回踩箱顶不破", "价": r2(e3), "占比": "2 成", "股数": sh[2] if sh else None, "加完回调一个 ATR 还不亏": hard3}]
-    zh = "按箱体分三笔加（4 : 4 : 2）：最近 %d 天的箱体是 %s 到 %s，中轴 %s，现价 %s 在%s。" % (n, _usd(bot), _usd(top), _usd(mid), _usd(last), where)
+    zh = "按箱体分三笔加（4 : 4 : 2）：今天以前 %d 天的箱体是 %s 到 %s，中轴 %s，现价 %s 在%s。" % (n, _usd(bot), _usd(top), _usd(mid), _usd(last), where)
     if not ok:
         zh += "这个箱体只有 %s 个 ATR 高，太窄（要 2.5 个以上），不适合用这套加法。" % r2(h / a)
     else:
@@ -417,6 +459,11 @@ def size_vol(ctx):
         return {"算出来的": {"ATR": r2(a)}, "中文": "按波动定份数：每份 = 账户的 1%% ÷ 这只票的 ATR（现在约 %s）。把本金告诉我，我算出一份是多少股。" % _usd(a),
                 "English": "Volatility sizing: one unit = 1%% of the account / ATR (about %s). Tell me your account size." % _usd(a)}
     n = int(cap * 0.01 / a); afford = int(cap // e)
+    if n > afford:
+        return {"算出来的": {"ATR": r2(a), "按公式一份的股数": n, "按公式一份占本金": "%s%%" % r2(n * e / cap * 100), "现金最多够买": afford},
+                "中文": "按波动定份数：这只票一天正常波动约 %s，很小。照公式每份 = 本金 %s 的 1%% ÷ ATR = %s 股，要占本金的 %s%%，一份就超过你的全部本金了。所以这只票用这样工具不合适：最多只能买 %s 股（把现金用完），而且不建议一只票买满。波动这么小的票，改用「每笔亏固定比例」来算更合适。" % (
+                    _usd(a), _usd(cap), n, r2(n * e / cap * 100), afford),
+                "English": "Volatility sizing: ATR is only %s, so one unit (%s shares) would exceed the whole account. Cash covers at most %s shares; use fixed-fraction risk sizing for a stock this quiet." % (_usd(a), n, afford)}
     return {"算出来的": {"ATR": r2(a), "一份的股数": n, "一份占本金": "%s%%" % r2(n * e / cap * 100), "现金最多够买": afford},
             "中文": "按波动定份数：这只票一天正常波动约 %s。每份 = 本金 %s 的 1%% ÷ ATR = %s 股，约占本金 %s%%。意思是这只票正常波动一天，你的账户大约动 1%%。波动大的票自然买得少。" % (
                 _usd(a), _usd(cap), n, r2(n * e / cap * 100)),
@@ -450,7 +497,7 @@ def size_half_kelly(ctx):
 def sel_52w(ctx):
     b = ctx["bars"][-252:]; hh = max(x["high"] for x in b); last = ctx["last"]; off = (hh - last) / hh * 100
     return {"算出来的": {"一年最高": r2(hh), "现价": r2(last), "离一年新高": "%s%%" % r2(off), "算不算（离新高不到 5%）": off <= 5},
-            "中文": "创一年新高：一年最高 %s，现价 %s，离新高 %s%%。%s" % (_usd(hh), _usd(last), r2(off), "在 5%% 以内，符合这一条。" if off <= 5 else "超过 5%%，不符合这一条。"),
+            "中文": "创一年新高：一年最高 %s，现价 %s，离新高 %s%%。%s" % (_usd(hh), _usd(last), r2(off), "在 5% 以内，符合这一条。" if off <= 5 else "超过 5%，不符合这一条。"),
             "English": "52-week high: high %s, price %s, %s%% below. %s" % (_usd(hh), _usd(last), r2(off), "Within 5%: qualifies." if off <= 5 else "More than 5% below: does not qualify.")}
 
 
@@ -558,9 +605,12 @@ def _main(data, params=None):
         return {"error": "「%s」现在只算做多" % zh, "怎么办": "做空的工具单独有一类（做空）；要不就照技术面那张卡的默认计划回答。"}
     entry = float(p["entry"]) if p.get("entry") else last
     stop = float(p["stop"]) if p.get("stop") else _default_stop(bars, a, side)
+    stop_note = None
     if side == "long" and stop >= entry:
+        stop_note = "%s的止损 %s 在进场价 %s 上方，没法用，这里改按「进场价下方一个 ATR」也就是 %s 来算。" % ("你给" if p.get("stop") else "默认算法（前 10 天最低 − 半个 ATR）得出", r2(stop), r2(entry), r2(entry - a))
         stop = entry - a
     if side == "short" and stop <= entry:
+        stop_note = "%s的止损 %s 在进场价 %s 下方，没法用，这里改按「进场价上方一个 ATR」也就是 %s 来算。" % ("你给" if p.get("stop") else "默认算法得出", r2(stop), r2(entry), r2(entry + a))
         stop = entry + a
     m5 = []
     if (d.get("intraday") or {}).get("bars"):
@@ -578,9 +628,12 @@ def _main(data, params=None):
            "daily_all": daily, "m5": m5, "h1": K.merge(m5, 12) if m5 else [], "index": idx, "K": K}
     out = fn(ctx)
     res = {"工具": zh, "哪一类": cat, "数据到": bars[-1]["date"][:10], "现价": r2(last), "ATR（14 天）": r2(a),
-           "用的进场价": r2(entry), "用的止损": r2(stop) if not p.get("stop") else "%s（用户给的）" % r2(stop),
+           "用的进场价": r2(entry), "用的止损": r2(stop) if (not p.get("stop") or stop_note) else "%s（用户给的）" % r2(stop),
            "我们试的结果（回答里必须带这一句）": status}
     res.update(out)
+    if stop_note:
+        res["止损换过（回答里要说这一句）"] = stop_note
+    res["ATR 怎么算的"] = "最近 14 天真实波幅的简单平均；看盘软件常用另一种平滑算法，会差几个百分点。"
     res["写这题的规矩"] = ["价位、股数照「算出来的」和「中文」那段写，不许自己另算",
                       "必须带上「我们试的结果」那一句，测下来没看出好处的照实说，不许说成推荐",
                       "进场价没给的，说明是按最后一根收盘价当进场价算的",
