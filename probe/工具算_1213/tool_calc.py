@@ -502,6 +502,23 @@ TOOLS = {
 }
 
 
+def _load_ext():
+    """同目录下的 tools_*.py（各 chat 分头写的）：每个文件给一个 TOOLS_EXT，格式和 TOOLS 一样。"""
+    import glob, importlib.util
+    here = os.path.dirname(os.path.abspath(__file__))
+    for path in sorted(glob.glob(os.path.join(here, "tools_*.py"))):
+        try:
+            sp = importlib.util.spec_from_file_location(os.path.basename(path)[:-3], path); m = importlib.util.module_from_spec(sp); sp.loader.exec_module(m)
+            for k, v in getattr(m, "TOOLS_EXT", {}).items():
+                if k not in TOOLS:
+                    TOOLS[k] = v
+        except Exception:
+            continue
+
+
+_load_ext()
+
+
 def _find(name):
     s = str(name or "").strip()
     if s in TOOLS:
@@ -534,17 +551,31 @@ def _main(data, params=None):
         daily = [b for b in daily if b["date"][:10] <= str(p["as_of"])[:10]]
     if len(daily) < 60:
         return {"error": "日线不够（%d 根，至少要 60 根）" % len(daily), "怎么办": "从一年前取起重取一次。"}
-    bars = daily[-260:]; a = _atr(bars); last = bars[-1]["close"]; side = p.get("side", "long")
-    if side == "short":
-        return {"error": "这批工具现在只算做多", "怎么办": "做空照技术面那张卡的默认计划（key_levels.py）回答，并说明工具箱做空这部分还不能按票算。"}
+    bars = daily[-260:]; a = _atr(bars); last = bars[-1]["close"]
+    fn, zh, _, cat, status = TOOLS[key]
+    side = p.get("side") or ("short" if cat == "做空" else "long")
+    if side == "short" and cat != "做空":
+        return {"error": "「%s」现在只算做多" % zh, "怎么办": "做空的工具单独有一类（做空）；要不就照技术面那张卡的默认计划回答。"}
     entry = float(p["entry"]) if p.get("entry") else last
     stop = float(p["stop"]) if p.get("stop") else _default_stop(bars, a, side)
-    if stop >= entry:
+    if side == "long" and stop >= entry:
         stop = entry - a
+    if side == "short" and stop <= entry:
+        stop = entry + a
+    m5 = []
+    if (d.get("intraday") or {}).get("bars"):
+        m5, _ = K.adjust_for_splits(d["intraday"]["bars"], mk.get("actions"))
+        if p.get("as_of"):
+            m5 = [b for b in m5 if b["date"][:10] <= str(p["as_of"])[:10]]
+    idx = []
+    if (d.get("index") or {}).get("bars"):
+        idx = sorted(K._clean(d["index"]["bars"]), key=lambda x: x["date"])
+        if p.get("as_of"):
+            idx = [b for b in idx if b["date"][:10] <= str(p["as_of"])[:10]]
     ctx = {"p": p, "bars": bars, "closes": [b["close"] for b in bars], "atr": a, "last": last, "entry": entry, "stop": stop, "side": side,
            "capital": float(p["capital"]) if p.get("capital") else None, "risk_pct": float(p.get("risk_pct", 0.5)),
-           "since": _since(bars, p.get("entry_date")), "held": bool(p.get("entry_date"))}
-    fn, zh, _, cat, status = TOOLS[key]
+           "since": _since(bars, p.get("entry_date")), "held": bool(p.get("entry_date")),
+           "daily_all": daily, "m5": m5, "h1": K.merge(m5, 12) if m5 else [], "index": idx, "K": K}
     out = fn(ctx)
     res = {"工具": zh, "哪一类": cat, "数据到": bars[-1]["date"][:10], "现价": r2(last), "ATR（14 天）": r2(a),
            "用的进场价": r2(entry), "用的止损": r2(stop) if not p.get("stop") else "%s（用户给的）" % r2(stop),
