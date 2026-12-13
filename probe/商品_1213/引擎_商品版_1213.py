@@ -52,6 +52,16 @@ def load_etf(t):
     return d
 
 
+def load_cont(v):
+    """新浪拼好的连续合约（对照用）。换月那天的跳空没扣掉，会混进盈亏，结论只能当参考。"""
+    x = pd.read_csv(f'{ROOT}国内期货_新浪/{v}/{v}0_新浪连续.csv', parse_dates=['date']).set_index('date').sort_index()
+    x = x[(x.close > 0) & (x.high >= x.low)]
+    d = x[['open', 'high', 'low', 'close']].copy()
+    d['px'] = d.close
+    d['contract'] = f'{v}0'
+    return d
+
+
 def _code_month(v, code):
     s = code[len(v):]
     if len(s) == 4:

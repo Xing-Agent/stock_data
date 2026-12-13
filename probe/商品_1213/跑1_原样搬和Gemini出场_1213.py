@@ -13,7 +13,9 @@ OUT = 'probe/商品_1213/out/'
 QUICK = '--quick' in sys.argv
 NR = 30 if QUICK else 200
 SEG_ETF = [('2006–2014', '2006-01-01', '2014-12-31'), ('2015–2021', '2015-01-01', '2021-12-31')]
-SEG_FUT = [('2006–2014', '2006-01-01', '2014-12-31'), ('2015–2024', '2015-01-01', '2024-12-31')]
+# 新浪逐合约只有 2019-03 以后到期的，逐合约拼主力只能从 2018 年中起；2006 起的两段改用新浪连续当对照
+SEG_FUT = [('2019–2021', '2019-01-01', '2021-12-31'), ('2022–2026-11', '2022-01-01', '2026-11-30')]
+SEG_CONT = [('2006–2014', '2006-01-01', '2014-12-31'), ('2015–2024', '2015-01-01', '2024-12-31')]
 
 
 def cut(t, a, b):
@@ -44,7 +46,7 @@ def main():
                 rows.append(row(tk, seg, 1, mode, 0.5, tt, rk))
     # ---- 国内期货 ----
     for v in sorted(os.listdir(f'{E.ROOT}国内期货_新浪')) if os.path.isdir(f'{E.ROOT}国内期货_新浪') else []:
-        m, rolls = E.build_main(v)
+        m, rolls = E.build_main(v, start='2018-06-01')
         if m is None or len(m) < 300:
             continue
         pd.DataFrame(rolls).to_csv(f'{OUT}换月记录_{v}.csv', index=False, encoding='utf-8-sig')
@@ -64,17 +66,34 @@ def main():
                         rk = E.random_rank(d[(d.index >= a) & (d.index <= b)], tt, side, mode, k, lambda px: cost_frac(px), NR) \
                             if len(tt) >= 5 and k in (0.5, 1.0) else None
                         rows.append(row(v, seg, side, mode, k, tt, rk))
+    # ---- 国内期货：新浪连续（对照，2006 起）----
+    for v in sorted(os.listdir(f'{E.ROOT}国内期货_新浪')) if os.path.isdir(f'{E.ROOT}国内期货_新浪') else []:
+        try:
+            d = E.prep(E.load_cont(v))
+        except Exception:
+            continue
+        tick = E.TICK.get(v, (1, 10))[0]
+        cf = lambda px, tick=tick: (2 * tick + 1e-4 * abs(px))
+        for side in (1, -1):
+            for mode in 'AB':
+                for k in (0.5, 1.0):
+                    t = E.trades(d, side, mode, k, cost=cf)
+                    t['品种'] = v; t['出场'] = mode; t['类'] = '连续对照'; t['止损ATR'] = k
+                    allt.append(t)
+                    for seg, a, b in SEG_CONT:
+                        tt = cut(t, a, b)
+                        rows.append(row(v + '连续', seg, side, mode, k, tt, None))
     R = pd.DataFrame(rows)
     R.to_csv(f'{OUT}跑1_逐品种.csv', index=False, encoding='utf-8-sig')
     T = pd.concat(allt) if allt else pd.DataFrame()
     T.to_csv(f'{OUT}跑1_逐笔.csv', index=False, encoding='utf-8-sig')
     # 合起来：每类 × 出场 × 方向 × 段
-    for cls, segs in [('ETF', SEG_ETF), ('期货', SEG_FUT)]:
+    for cls, segs in [('ETF', SEG_ETF), ('期货', SEG_FUT), ('连续对照', SEG_CONT)]:
         for mode in 'AB':
             for side in (1, -1):
                 for k in ([0.5] if cls == 'ETF' else [0.5, 1.0]):
                     x = T[(T.get('类') == cls) & (T.出场 == mode) & (T.side == side)] if len(T) else T
-                    if cls == '期货' and len(x):
+                    if cls != 'ETF' and len(x):
                         x = x[x.止损ATR == k]
                     for seg, a, b in segs:
                         xx = cut(x, a, b)
