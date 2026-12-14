@@ -26,7 +26,7 @@ PARAMS = [
     {"calc": "定投", "amount": 500, "period": "3y"}, {"calc": "dca", "start": "2016-01-04"}, {"calc": "定投", "amount": 1000, "start": "2021-01-15"},
     {"calc": "对比", "period": "2y", "symbol": "甲", "symbol2": "乙"}, {"calc": "一笔", "entry": 100, "exit": 112, "shares": 50, "stop": 95, "target": 120},
     {"calc": "一笔", "entry": 100, "stop": 104, "target": 90, "side": "short", "shares": 10, "fee_pct": 0.05}, {"calc": "一笔", "entry": 100, "stop": 110}, {"calc": "一笔"},
-    {"calc": "list"}, {"calc": "瞎写"}, {"calc": "涨跌", "period": "abc年"},
+    {"calc": "list"}, {"calc": "瞎写"}, {"calc": "涨跌", "period": "abc年"}, {"calc": "涨跌", "period": "5y", "hold": 5}, {"calc": "拿N天", "buy_date": "2018-03-10", "n": 5, "buy_at": "mid"},
 ]
 
 def bad(r):
@@ -62,7 +62,8 @@ if __name__ == "__main__":
     cases = [("WMT", W, None, {"calc": "涨跌", "period": "5y", "symbol": "WMT"}), ("WMT", W, None, {"calc": "定投", "amount": 1000, "period": "5y", "symbol": "WMT"}),
              ("TSLA", T_, None, {"calc": "涨跌", "period": "3y", "symbol": "TSLA"}), ("TSLA", T_, None, {"calc": "拿N天", "buy_date": "2020-03-18", "n": 30, "symbol": "TSLA"}),
              ("TSLA", T_, W, {"calc": "对比", "period": "5y", "symbol": "TSLA", "symbol2": "WMT"}), ("MCD", M, None, {"calc": "涨跌", "start": "2020-02-19", "end": "2021-12-31", "symbol": "MCD"}),
-             ("MCD", M, None, {"calc": "定投", "amount": 500, "start": "2018-01-01", "symbol": "MCD"}), ("MCD", M, None, {"calc": "一笔", "entry": 210, "shares": 100, "stop": 200, "target": 240, "symbol": "MCD"})]
+             ("MCD", M, None, {"calc": "定投", "amount": 500, "start": "2018-01-01", "symbol": "MCD"}), ("MCD", M, None, {"calc": "一笔", "entry": 210, "shares": 100, "stop": 200, "target": 240, "symbol": "MCD"}),
+             ("WMT", W, None, {"calc": "涨跌", "period": "ytd", "symbol": "WMT"}), ("MCD", M, None, {"calc": "涨跌", "period": "5y", "hold": 5})]
     for nm, m, o, prm in cases:
         data = {"market": m}
         if o: data["compare"] = o
@@ -89,4 +90,6 @@ if __name__ == "__main__":
         [(a["effective_date"], a["split_coefficient"]) for a in sp], tb[k + 29]["date"], tb[k]["close"], ratio, tb[k]["close"] / ratio, tb[k + 29]["close"], (tb[k + 29]["close"] / (tb[k]["close"])  - 1) * 100, r["收益"]))
     r = C.main({"market": M}, {"calc": "一笔", "entry": 210, "shares": 100, "stop": 200, "target": 240})["算出来的"]
     P("- MCD 一笔：进场 210、止损 200、目标 240 → 盈亏比 (240−210)÷(210−200) = 3.0，脚本 %s；最后收盘 %s，100 股盈亏 (%.2f − 210) × 100 = %.2f，脚本 %s。" % (r["盈亏比"], r["出场价"], M["bars"][-1]["close"], (M["bars"][-1]["close"] - 210) * 100, r["总盈亏"]))
+    r = C.main({"market": W}, {"calc": "涨跌", "period": "ytd"})["算出来的"]
+    P("- WMT 今年以来（《644》第 2 条改过）：起点 = 去年最后一个交易日 %s 收盘 %s，终点 %s 收盘 %s，脚本价格涨跌 %s（行情网站 WMT 2021 全年约 +0.4%%）。" % (r["起点"]["日期"], r["起点"]["收盘"], r["终点"]["日期"], r["终点"]["收盘"], r["价格涨跌"]))
     open(os.path.join(HERE, "自测_calc_returns_1214.md"), "w", encoding="utf-8").write("# calc_returns.py 自测打印（跑批-4 · 2026-12-14）\n\n" + "\n".join(out) + "\n")

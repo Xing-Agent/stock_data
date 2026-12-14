@@ -26,6 +26,7 @@ params：
 口径（写死，每次都在输出里交代）：
   · 价格先按拆股复权；有分红数据就再按分红复权（分红再投进去），两种涨跌都给；没有分红数据就只算价格涨跌，并照实说。
   · 「过去 N 年」= 最后一根日线往前数整 N 年的那一天，那天不是交易日就取之后第一个交易日；起点、终点都用收盘价。
+  · 「今年以来」的起点 = 去年最后一个交易日的收盘（和行情网站、券商一样）。
   · 年化 =（1 + 总涨跌）^（365.25 ÷ 起止相隔的日历天数）− 1。
   · 最深回撤 = 这段时间里收盘价从前高往下跌得最深的一次，写明前高日期、最低日期、有没有涨回前高。
   · 拿 N 天：买入那天算第 1 天，第 N 个交易日收盘卖；买入价默认用买入那天收盘（可改开盘）。
@@ -84,7 +85,7 @@ def _period(p, last):
     if s in ("", "max", "all", "全部", "全部数据", "上市以来"):
         return None, "全部数据"
     if s in ("ytd", "今年", "今年以来"):
-        return _dt.date(last.year - 1, 12, 31) + _dt.timedelta(days=1), "今年以来"
+        return "YTD", "今年以来"
     if s in ("半年", "过去半年"):
         return _minus(last, months=6), "过去半年"
     for zh, n in _ZH_N.items():
@@ -184,9 +185,15 @@ def _window(daily, p, last_day):
     else:
         sday, how = _period(p.get("period"), last_day)
     eday = _d(str(p["end"])) if p.get("end") else last_day
-    i0 = 0 if sday is None else _first_on_or_after(daily, sday)
-    i1 = _last_on_or_before(daily, eday)
     notes = []
+    i1 = _last_on_or_before(daily, eday)
+    if sday == "YTD":                         # 今年以来：起点 = 去年最后一个交易日的收盘（行情网站、券商都这么算）
+        jan1 = _dt.date(last_day.year, 1, 1)
+        i0 = _last_on_or_before(daily, jan1 - _dt.timedelta(days=1))
+        if i0 is None:
+            i0 = 0; notes.append("数据里没有去年最后一个交易日，起点只能用今年第一个交易日 %s 的收盘。" % daily[0]["date"][:10])
+        return i0, i1, jan1, how, notes
+    i0 = 0 if sday is None else _first_on_or_after(daily, sday)
     if sday is not None and _d(daily[0]["date"]) > sday:
         notes.append("数据只从 %s 开始，比要的起点 %s 晚，起点只能用 %s。" % (daily[0]["date"][:10], sday.isoformat(), daily[0]["date"][:10]))
         i0 = 0
@@ -300,16 +307,16 @@ def calc_dca(daily, tr, p, ndiv, sym, extra_notes):
         if ym not in seen:
             seen.add(ym); buys.append(i)
     # 起点那个月如果起点不是这个月第一个交易日，也照样在起点那天买（第一期）
-    sh = 0.0; flows = []; rows = []
+    sh = 0.0; sh_real = 0.0; flows = []; rows = []
     for i in buys:
-        q = amt / px[i]; sh += q; flows.append((_d(daily[i]["date"]), -amt))
-        rows.append({"日期": daily[i]["date"][:10], "价": r2(daily[i]["close"]), "买了几股": r4(q)})
+        q = amt / px[i]; sh += q; sh_real += amt / daily[i]["close"]; flows.append((_d(daily[i]["date"]), -amt))
+        rows.append({"日期": daily[i]["date"][:10], "价": r2(daily[i]["close"]), "买了几股": r4(amt / daily[i]["close"])})
     val = sh * px[i1]; inv = amt * len(buys); gain = val - inv
     flows.append((_d(daily[i1]["date"]), val)); irr = _xirr(flows)
     # 同样的总额在第一期一次买进
     lump = inv / px[buys[0]] * px[i1]
     num = {"每月投": amt, "期数": len(buys), "第一期": daily[buys[0]]["date"][:10], "最后一期": daily[buys[-1]]["date"][:10], "算到": daily[i1]["date"][:10], "总投入": r2(inv),
-           "现在值": r2(val), "赚了": r2(gain), "收益率": pct(gain / inv), "年化（内部收益率）": pct(irr), "手里一共几股": r4(sh),
+           "现在值": r2(val), "赚了": r2(gain), "收益率": pct(gain / inv), "年化（内部收益率）": pct(irr), "按当天价格实际买到的股数": r4(sh_real), "加上分红再买的，相当于几股（按最后收盘算）": r4(val / daily[i1]["close"]),
            "对照：同样的总额在第一期一次买进，现在值": r2(lump), "前三期": rows[:3], "最后三期": rows[-3:]}
     zh = "%s从 %s 起每月定投 %s（每个月第一个交易日按收盘价买，可以买零股），到 %s 一共投了 %d 期、%s，现在值 %s，%s %s（%s），折成年化 %s。" % (
         sym, daily[buys[0]]["date"][:10], usd(amt), daily[i1]["date"][:10], len(buys), usd(inv), usd(val), "赚了" if gain >= 0 else "亏了", usd(abs(gain)), pct(gain / inv), pct(irr) if irr is not None else "算不出")
@@ -383,12 +390,14 @@ def calc_trade(p, last_close, sym):
             num.update({"止损": r2(st), "每股风险": r2(risk), "这笔赚了几倍风险": r2(sgn * (x - e) / risk)})
             zh += "止损在 %s，每股风险 %s，这笔%s相当于 %s 倍风险。" % (usd(st), usd(risk), "赚的" if sgn * (x - e) >= 0 else "亏的", r2(abs(sgn * (x - e) / risk)))
             if sh:
-                num["碰到止损会亏"] = r2(sh * risk); zh += "%s 股碰到止损会亏 %s。" % (format(sh, "g"), usd(sh * risk))
+                lossf = sh * risk + sh * (e + st) * fee; num["碰到止损会亏"] = r2(lossf)
+                zh += "%s 股碰到止损会亏 %s%s。" % (format(sh, "g"), usd(lossf), "（没算手续费）" if fee == 0 else "（含两次手续费）")
             if p.get("target") not in (None, ""):
                 tg = float(p["target"]); rew = sgn * (tg - e)
                 num.update({"目标": r2(tg), "每股能赚": r2(rew), "盈亏比": r2(rew / risk) if rew > 0 else None})
                 zh += ("目标 %s，每股能赚 %s，盈亏比 %s 比 1。" % (usd(tg), usd(rew), r2(rew / risk))) if rew > 0 else "你给的目标 %s 在进场价%s，算不了盈亏比。" % (usd(tg), "下方" if sgn > 0 else "上方")
-    zh += "算法：收益率 = %s；盈亏比 =（目标 − 进场）÷（进场 − 止损）%s。" % ("（进场 ÷ 出场 − 1 的反向，也就是 −（出场 ÷ 进场 − 1））" if sgn < 0 else "出场 ÷ 进场 − 1", "，做空方向反过来" if sgn < 0 else "")
+    zh += "算法：收益率 = %s；盈亏比 = %s。" % ("（卖出开仓价 − 买回价）÷ 卖出开仓价" if sgn < 0 else "（卖出价 − 买入价）÷ 买入价",
+        "（进场 − 目标）÷（止损 − 进场）" if sgn < 0 else "（目标 − 进场）÷（进场 − 止损）")
     en = "%s trade: entry %s, exit %s, return %s." % ("Short" if sgn < 0 else "Long", usd(e), usd(x), pct(r))
     return {"算出来的": num, "中文": zh, "English": en}
 
@@ -414,8 +423,23 @@ def _find(x):
     return None
 
 
+KNOWN = {"calc", "period", "start", "end", "symbol", "symbol2", "buy_date", "n", "buy_at", "amount", "entry", "exit", "shares", "stop", "target", "fee_pct", "side", "as_of"}
+TAG = "以上由固定脚本计算，同样的问题每次结果相同。"
+EXAMPLES = {"涨跌": {"calc": "涨跌", "period": "5y", "symbol": "AAPL"}, "拿N天": {"calc": "拿N天", "buy_date": "2020-03-23", "n": 5},
+            "定投": {"calc": "定投", "amount": 1000, "period": "5y"}, "对比": {"calc": "对比", "period": "3y", "symbol": "AAPL", "symbol2": "QQQ"},
+            "一笔": {"calc": "一笔", "entry": 100, "exit": 112, "shares": 50, "stop": 95, "target": 120}}
+
+
 def _main(data, params=None):
     p = K._as_params(params)
+    bad = sorted(k for k in p if k not in KNOWN)
+    if bad:
+        return {"error": "不认识的参数名：%s" % "、".join(bad), "认得的参数名": sorted(KNOWN), "正确的例子": EXAMPLES,
+                "怎么办": "把参数名改成上面认得的再调一次；不要自己换一个近似的名字，也不要去掉它凑合着算。"}
+    if p.get("buy_at") not in (None, "", "open", "close"):
+        return {"error": "buy_at 只认 open 或 close", "怎么办": "传 \"close\"（默认，买入那天收盘价）或 \"open\"（开盘价）。"}
+    if p.get("side") not in (None, "", "long", "short"):
+        return {"error": "side 只认 long 或 short", "怎么办": "做多传 \"long\"（默认），做空传 \"short\"。"}
     c = str(p.get("calc", "")).lower()
     if c in ("list", "清单", ""):
         return {"能算的": {k: v[0] for k, v in CALCS.items()}, "怎么用": "params 里传 calc（涨跌 / 拿N天 / 定投 / 对比 / 一笔），再按要算的传 period 或 start、buy_date 和 n、amount、symbol2、entry 这些。"}
@@ -429,7 +453,7 @@ def _main(data, params=None):
         last = None
         if mk.get("bars"):
             daily, _, _, _ = _load(mk, p.get("as_of")); last = daily[-1]["close"] if daily else None
-        return calc_trade(p, last, sym)
+        return _tag(calc_trade(p, last, sym))
     if not mk.get("bars"):
         return {"error": "没有取到日线（market）", "怎么办": "照卡里的模板取日线，key 叫 market，interval 用 1d，起点取到要算的那段之前，并带上公司行动（include_actions）。"}
     daily, tr, ndiv, nsplit = _load(mk, p.get("as_of"))
@@ -455,6 +479,12 @@ def _main(data, params=None):
         return {"error": "看不懂时间段「%s」" % p.get("period"), "怎么办": "period 传 5y、1y、6m、ytd、max 这类，或者直接传 start、end 日期。"}
     if "error" not in out:
         out["算出来的"]["数据到"] = daily[-1]["date"][:10]
+    return _tag(out)
+
+
+def _tag(out):
+    if isinstance(out, dict) and "中文" in out:
+        out["中文"] = out["中文"] + TAG; out["English"] = out.get("English", "") + " Calculated by a fixed script: the same question always gives the same result."
     return out
 
 
