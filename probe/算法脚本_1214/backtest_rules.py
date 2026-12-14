@@ -555,9 +555,18 @@ def signals(bars, rule, **args):
     k = _find(rule)
     if k is None:
         raise KeyError("不认识的规则：%s" % rule)
-    fn, _, _, dflt, _ = RULES[k]
+    fn, zh, _, dflt, _ = RULES[k]
+    bad = [a for a in args if a not in dflt]
+    if bad:
+        raise ValueError("规则「%s」不认识参数 %s。它认的参数是：%s。正确的写法例如：%s" % (
+            zh, "、".join(bad), "、".join(dflt) if dflt else "（这条不收参数）", _example(k)))
     p = dict(dflt, **{a: b for a, b in args.items() if b is not None})
     return fn(bars, **p)
+
+
+def _example(k):
+    import json
+    return json.dumps({"rule": k, "rule_args": RULES[k][3]}, ensure_ascii=False)
 
 
 def strategy_exit(rule):
@@ -566,6 +575,11 @@ def strategy_exit(rule):
         ex, note, src = STRATEGY_EXIT[k]
         return {"exit_rule": dict(ex), "原著怎么卖": note, "参数出处": "engine/configs/" + src}
     return None
+
+
+#: main 顶层认的参数名（规则自己的参数也可以直接放在顶层）。别的名字一律报错。
+TOP_KEYS = {"rule", "rule_args", "as_of", "list_rules", "symbol", "ticker", "tool"}
+FIXED_LINE = "以上由固定脚本计算，同样的问题每次结果相同。"
 
 
 def _main(data, params):
@@ -582,7 +596,7 @@ def _main(data, params):
     bars = [seen[k] for k in sorted(seen)]
     if p.get("list_rules"):
         return {"算出来的": {"规则": {k: v[1] for k, v in RULES.items()}, "没写的": NOT_DONE},
-                "中文": "能用的进场规则 %d 条：%s。" % (len(RULES), "、".join(v[1] for v in RULES.values())), "English": "%d entry rules available." % len(RULES)}
+                "中文": "能用的进场规则 %d 条：%s。%s" % (len(RULES), "、".join(v[1] for v in RULES.values()), FIXED_LINE), "English": "%d entry rules available." % len(RULES)}
     k = _find(p.get("rule"))
     if k is None:
         return {"error": "不认识的进场规则：%s" % p.get("rule"), "怎么办": "传 rule = 规则代号或中文名（list_rules=true 可以列出全部）；用户的说法怎么对，见《backtest_rules 对照表》。"}
@@ -592,7 +606,17 @@ def _main(data, params):
     if isinstance(args, str):
         import json
         try: args = json.loads(args)
-        except Exception: args = {}
+        except Exception:
+            return {"error": "rule_args 不是合法的 JSON：%s" % args, "怎么办": "照这个样子写：%s" % _example(k)}
+    dflt = RULES[k][3]
+    top = {a: b for a, b in p.items() if a in dflt}                 # 规则的参数直接放在顶层也认
+    args = dict(top, **args)
+    unknown = [a for a in p if a not in TOP_KEYS and a not in dflt and not str(a).startswith("_")]
+    unknown += [a for a in args if a not in dflt and a not in unknown]
+    if unknown:
+        return {"error": "不认识的参数名：%s（不会悄悄用默认值，免得同一个问题算出不同结果）" % "、".join(map(str, unknown)),
+                "怎么办": "顶层认的是：%s；规则「%s」自己的参数是：%s。正确的写法例如：%s" % (
+                    "、".join(sorted(TOP_KEYS)), RULES[k][1], "、".join(dflt) if dflt else "（这条不收参数）", _example(k))}
     sig = signals(bars, k, **args)
     idx = [i for i, s in enumerate(sig) if s]
     fn, zh, _, dflt, how = RULES[k]; pp = dict(dflt, **args)
@@ -616,7 +640,8 @@ def _main(data, params):
     if ex: zh_txt += " " + ex["原著怎么卖"]
     if 0 < len(idx) < 20: zh_txt += " 信号只有 %d 次，拿来回测的话次数太少，只能当参考。" % len(idx)
     if not idx: zh_txt += " 这段时间一次都没有，换长一点的数据或放宽一点参数试试。"
-    return {"算出来的": num, "中文": zh_txt, "English": "Entry rule %s (%s to %s): %d signals." % (k, num["从"], num["到"], len(idx))}
+    zh_txt += " " + FIXED_LINE
+    return {"算出来的": num, "中文": zh_txt, "English": "Entry rule %s (%s to %s): %d signals. Computed by a fixed script; the same question always gives the same result." % (zh, num["从"], num["到"], len(idx))}
 
 
 def main(data, params=None):

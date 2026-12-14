@@ -66,11 +66,8 @@ for sym, d in data.items():
         r = R.main(d, {"rule": k, "as_of": "2021-12-31"})
         print("【%s】%s" % (R.RULES[k][1], r.get("中文") or r))
 
-print("\n四、策略库那几条接 backtest_core 回测（2012-01-01 起，出场照原著能照做的部分）")
+print("\n四、策略库那几条接 backtest_core 回测（2012-01-01 起，不传出场 = 底座第二版自动接原著卖法 exit_signals）")
 for sym, d in data.items():
-    for k in ("turtle_20", "weinstein_stage2", "oneil_cup", "darvas_box", "connors_rsi2", "down_streak"):
-        se = R.strategy_exit(k); ex = (se or {}).get("exit_rule") or {}
-        if not ex: ex = {"hold_days": 10}
-        r = C.main(d, {"rule": k, "exit": ex, "start": "2012-01-01"})
-        print("\n【%s · %s · 出场 %s】%s" % (sym, R.RULES[k][1], ex, r.get("中文") or r))
-        if se and se["exit_rule"] != ex: print("  （原著出场底座做不了，这里拿 10 天代替）")
+    for k in ("turtle_20", "faber_10m", "weinstein_stage2", "oneil_cup", "darvas_box", "connors_rsi2"):
+        r = C.main(d, {"rule": k, "start": "2012-01-01"})
+        print("\n【%s · %s】%s" % (sym, R.RULES[k][1], r.get("中文") or r))
