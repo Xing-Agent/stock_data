@@ -604,7 +604,18 @@ def _main(data, params=None):
     if side == "short" and cat != "做空":
         return {"error": "「%s」现在只算做多" % zh, "怎么办": "做空的工具单独有一类（做空）；要不就照技术面那张卡的默认计划回答。"}
     entry = float(p["entry"]) if p.get("entry") else last
-    stop = float(p["stop"]) if p.get("stop") else _default_stop(bars, a, side)
+    if p.get("stop"):
+        stop = float(p["stop"])
+    elif p.get("entry_date"):
+        # 已经拿着、又没给止损：止损按进场那天看得到的数算（进场日以前 10 天的最低 − 半个当时的 ATR），
+        # 不拿今天往前 10 天的低点算——不然同一笔持仓，各样工具算出来的「一倍风险」对不上（跑批-2《645》第 2 条）
+        be = [b for b in daily if b["date"][:10] < str(p["entry_date"])[:10]][-260:]
+        if len(be) >= 20:
+            stop = _default_stop(be, _atr(be), side)
+        else:
+            stop = _default_stop(bars, a, side)
+    else:
+        stop = _default_stop(bars, a, side)
     stop_note = None
     if side == "long" and stop >= entry:
         stop_note = "%s的止损 %s 在进场价 %s 上方，没法用，这里改按「进场价下方一个 ATR」也就是 %s 来算。" % ("你给" if p.get("stop") else "默认算法（前 10 天最低 − 半个 ATR）得出", r2(stop), r2(entry), r2(entry - a))
