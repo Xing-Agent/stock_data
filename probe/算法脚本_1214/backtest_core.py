@@ -295,7 +295,7 @@ def run(bars, entry_signal, exit_rule=None, allow_overlap=False, max_positions=5
 # ---------------------------------------------------------------- 给卡用的入口
 EXIT_KEYS = ("hold_days", "max_days", "stop_pct", "stop_atr", "target_pct", "target_atr", "exit_below_ma")
 OTHER_KEYS = ("signals", "entry_dates", "signal_dates", "rule", "rule_args", "exit", "start", "end", "years", "as_of",
-              "allow_overlap", "max_positions", "original_exit", "tool")
+              "allow_overlap", "max_positions", "original_exit", "tool", "symbol")   # symbol 只是让模型顺手带上不报错，算的时候不用
 例子 = '{"rule": "连跌 N 天", "rule_args": {"n": 3}, "hold_days": 5}'
 #: 原著卖法（backtest_rules.exit_signals 按天算好的那几条）用中文怎么说
 原著卖法名 = {"turtle_20": "收盘跌破 10 日最低价", "turtle_55": "收盘跌破 20 日最低价", "faber_10m": "月末收盘跌破 10 个月均线",

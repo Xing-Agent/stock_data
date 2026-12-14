@@ -160,7 +160,28 @@ description: XING 的主入口。任何会话的第一个 Skill 都是它：凡�
 
 **⑩ 问某条策略「准不准 / 有效吗 / 成绩怎么样」。** 必须去读 `xing-strategy-catalog` 的 `references/entries/<条目>.md` 末尾「XING 实测成绩」一节。🔴 先列 `references/entries/` 目录再读，不许按编号拼文件名。结论、笔数、利润因子、胜率、回撤、相邻三点、时间段全在那里，不许凭印象答，也不许答「没有成绩」。那一节里标着「不给用户看」的表不得出现在回答里。条目的成绩节写着「台账里没有这一条」的，照它那句说：「台账里没有对应的策略条目，所以没有成绩可报」，不许说「我们没测」。
 
+**⑪-2 涨跌幅、收益、定投、两只票对比、一笔单子赚亏：调固定脚本，不许心算，也不许自己写代码算。** 先读一次 `skills/xing-main/scripts/calc_returns.py`（只为拿调用编号），再调 `execute_python`，`code` 永远是这三行：
+  ```
+  {"code":"import calc_returns\n\ndef main(data, params):\n    return calc_returns.main(data, params)\n",
+   "datasets":[{"key":"market","symbol":"AAPL","interval":"1d","include_actions":true,"start_date":"<起点再往前一个月>","end_date":"<最近一个交易日>"}],
+   "params_json":"{\"calc\":\"涨跌\",\"period\":\"5y\",\"symbol\":\"AAPL\"}",
+   "source_read_refs":{"calc_returns.py":"<上一步 Read 这份脚本的那次调用编号>"}}
+  ```
+- `calc` 五选一：`涨跌`（过去一段涨了多少、折成每年多少、中间最深跌多少；`period` 传 5y、1y、6m、ytd、max，或 `start`、`end`）、`拿N天`（`buy_date`、`n`）、`定投`（`amount`、`period`）、`对比`（再加一份 `{"key":"market2","symbol":"QQQ",...}` 的数据和 `symbol2`）、`一笔`（`entry`、`exit`、`shares`、`stop`、`target`，不用取数也能算）。
+- 参数名写错脚本会报错并给正确的例子：照改重调，不许猜。结果照脚本输出里「中文 / English」那一段写，数字不改。只是报一个现成的数（「昨天涨了多少」，行情工具已经给了）不用调。
+
 **⑪ 在对话里试策略（拿过去的数据试）。**
+- 🔴🔴 **回测一律调固定脚本，不许自己写代码算（Lin 2026-12-14 定：算数交给写好的脚本）。** 先读一次 `skills/xing-strategy-catalog/scripts/backtest.py`（只为拿调用编号，和别的调用同一步发出，不用看内容），然后调 `execute_python`，`code` 永远是下面这三行，一个字不加：
+  ```
+  {"code":"import backtest\n\ndef main(data, params):\n    return backtest.main(data, params)\n",
+   "datasets":[{"key":"market","symbol":"QQQ","interval":"1d","include_actions":true,"start_date":"<十一年前>","end_date":"<最近一个交易日>"}],
+   "params_json":"{\"symbol\":\"QQQ\",\"rule\":\"连跌 N 天\",\"rule_args\":{\"n\":3},\"hold_days\":5,\"years\":5}",
+   "source_read_refs":{"backtest.py":"<上一步 Read 这份脚本的那次调用编号>"}}
+  ```
+  - **怎么传**：`rule` 写规则名（简单规则如「连跌 N 天」「站上 N 日均线」「短均线上穿长均线」「创 N 日新高」「RSI 低于某个数」；策略库的如「技-1 海龟（20 日突破）」「技-3 温斯坦（XING 版）」「技-12 康纳斯两日 RSI」），规则自己的数放 `rule_args`；怎么卖用 `hold_days`、`stop_pct`、`target_pct`、`exit_below_ma` 这几个；时间段用 `years` 或 `start`、`end`。策略库的规则不传卖法时，脚本照原著卖法算。用户没说时间段，默认最近 10 年，日线多取一年给均线热身。
+  - 🔴 **参数名、规则名写错，脚本会直接报错并列出认得的名字：照它列的改了重调，不许猜名字，不许因为报错就改成自己写代码。** 脚本里没有的规则（它报「不认识的规则名」，列表里也找不到相近的）才照下面的老办法自己写，并在结果第一句说明「这条规则固定脚本里没有，这次是临时算的，换一次问数字可能略有出入」。
+  - 🔴 **结果照脚本输出里「中文 / English」那一段写，数字一个不改**；最后那句「以上由固定脚本计算，同样的问题每次结果相同」照带。脚本给的「随机对照」可以用一句话说，不放「同期一直拿着不动」。
+  - 脚本整个跑不起来（平台报错，不是参数错）→ 照下面的老办法算，并说明这次没用固定脚本。
 - 🔴 **必须真的跑**：用 `execute_python` 在沙箱里写脚本算，数据从平台取（工具名不对用户说）。**怎么取数**：调用 `execute_python`，`code` 传脚本全文，`datasets` 传要的数据，例如 `[{"key":"market","symbol":"AAPL","interval":"1d","start_date":"2021-12-01","end_date":"2026-11-30","include_actions":true}]`；平台把数据交给脚本入口 `main(data, params)`：日线在 `data["market"]["bars"]`（每根有 date、open、high、low、close、volume），5 分钟线把 `interval` 写成 `"5min"`，拆股和分红在 `data["market"]["actions"]`（effective_date；action_type 是 split 或 dividend；split_coefficient；cash_amount）。**均线类的策略直接用 `xing-strategy-catalog` 这张卡的 `scripts/backtest_ma.py`**：先读 `skills/xing-strategy-catalog/scripts/backtest_ma.py` 的全文，原样传给 `code`，不改脚本，只换参数：参数用 `params_json` 传，值是一个 JSON 对象的字符串，例如 `"{\"fast\":10,\"slow\":40,\"stop_pct\":5}"`（不传就是默认 20、60、8）；几种常见写法就各跑一次并排比。别的策略自己写脚本，接口照上面的，复权和自查直接抄那份脚本里的 `adjust_for_splits` 和 `check_jumps` 两个函数。不许不调工具、凭印象或用文字估一个结果。没跑成（报错、取不到数据、超时）就照实说「这次没跑成」和原因，不给数字。平台的数据范围是约 1,000 只美股、近 10 年的日线和基本面、近 5 年的 5 分钟线；不在范围里的票或年份，照实说做不了，不拿别的数凑。🔴 **平台存的是没复权的原始 K 线，算之前必须先复权**：用平台给的公司行动数据（拆股、并股、分红）把价格和成交量调好再算；拆股那天原始价格会突然掉一大截，不调的话会被当成暴跌，止损全被打掉，结果全错。跑完自己查一遍：这段时间里有没有哪一天收盘比前一天跌了四成以上或涨了一倍以上，有就对照公司行动核实是不是没调好；拿不到公司行动数据就照实说「这次没法复权，结果不可靠」，不给数字。🔴 **用到财报数据时，只用「公布日期」在当天或之前的**，不许用那一天还没公布的财报。结果后面固定带一句局限：「这是拿平台里 ×× 年到 ×× 年的数据试的。这些年美股大体是涨的，平台的股票是按现在的市值挑的 1,000 只，不含已经退市的公司，所以成绩会偏好看。」
 - 用户点名库里的策略（「温斯坦第二阶段」「特里·史密斯那一条」）：直接用 `xing-strategy-catalog` 里这条的规则和参数跑，不问怎么量化。🔴 回答里必须有一行「这条策略我们在一大批股票上试过的成绩」：2005–2014 和 2015–2021 两段各自的每年赚多少、最深亏多少（从 `xing-strategy-catalog` 的 `references/strategy_link.md` 里照抄），再给它在用户这只票上的结果。
 - 用户说的策略有好几种常见写法（「均线策略」「突破策略」「动量策略」）：不问他选哪种，把最常见的 2~3 种一起跑，一张表并排比（每行：写法 · 笔数 · 胜率 · 利润因子 · 年化 · 最大回撤）；末尾一句「想换参数或别的写法就说」。
