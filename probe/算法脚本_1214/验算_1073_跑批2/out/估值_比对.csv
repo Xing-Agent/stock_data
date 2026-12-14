@@ -1,0 +1,78 @@
+﻿公司,项,他,我,对
+KO,市盈率,26.32,26.3156,True
+KO,市销率,6.65,6.6478,True
+KO,市净率,11.17,11.1732,True
+KO,EV/EBITDA,22.75,22.7502,True
+KO,自由现金流收益率%,4.38,4.381,True
+KO,股息率%,2.84,2.8374,True
+KO,PEG,4.39,4.3859,True
+KO,倍数法 EBITDA 低 每股,27.22,27.2233,True
+KO,倍数法 EBITDA 中 每股,35.22,35.2198,True
+KO,倍数法 EBITDA 高 每股,45.4,45.3972,True
+KO,倍数法 净利润 中 每股,45.03,45.0276,True
+KO,DCF 基准每股,42.91,42.9129,True
+KO,DCF 区间低,31.57,31.573,True
+KO,DCF 区间高,59.48,59.4787,True
+KO,DCF 现价隐含增长%,11.07,11.0715,True
+NVDA,市盈率,42.5,42.5014,True
+NVDA,市销率,27.7,27.7019,True
+NVDA,市净率,28.02,28.0163,True
+NVDA,EV/EBITDA,64.78,64.779,True
+NVDA,自由现金流收益率%,1.08,1.0796,True
+NVDA,股息率%,0.05,0.0544,True
+NVDA,PEG,1.7,1.7001,True
+NVDA,倍数法 EBITDA 低 每股,56.66,56.6612,True
+NVDA,倍数法 EBITDA 中 每股,68.97,68.975,True
+NVDA,倍数法 EBITDA 高 每股,84.65,84.6469,True
+NVDA,倍数法 净利润 中 每股,76.94,76.9389,True
+NVDA,DCF 基准每股,175.16,175.1584,True
+NVDA,DCF 区间低,134.64,134.6441,True
+NVDA,DCF 区间高,234.34,234.3361,True
+NVDA,DCF 现价隐含增长%,35.38,35.3849,True
+XOM,市盈率,11.35,11.3525,True
+XOM,市销率,0.92,0.9158,True
+XOM,市净率,1.55,1.5517,True
+XOM,EV/EBITDA,5.78,5.7837,True
+XOM,自由现金流收益率%,13.78,13.7828,True
+XOM,股息率%,5.75,5.7526,True
+XOM,PEG,3.78,3.7842,True
+XOM,倍数法 EBITDA 低 每股,134.18,134.1808,True
+XOM,倍数法 EBITDA 中 每股,167.82,167.8241,True
+XOM,倍数法 EBITDA 高 每股,210.64,210.6428,True
+XOM,倍数法 净利润 中 每股,107.79,107.7895,True
+XOM,DCF 基准每股,127.25,127.2547,True
+XOM,DCF 区间低,96.49,96.4938,True
+XOM,DCF 区间高,172.17,172.17,True
+XOM,DCF 现价隐含增长%,-8.49,-8.4894,True
+CELH,市盈率,,,True
+CELH,市销率,17.82,17.8161,True
+CELH,市净率,25.54,25.5445,True
+CELH,EV/EBITDA,557.92,557.925,True
+CELH,自由现金流收益率%,-0.41,-0.4111,True
+CELH,股息率%,0.0,0.0,True
+CELH,PEG,,,True
+CELH,倍数法 EBITDA 低 每股,0.6,0.6,True
+CELH,倍数法 EBITDA 中 每股,0.87,0.8667,True
+CELH,倍数法 EBITDA 高 每股,1.4,1.4,True
+CELH,倍数法 净利润（亏损）,倍数法算不了,应该说算不了,True
+CELH,DCF（自由现金流为负）,现金流折现算不了,应该说算不了,True
+HON,市盈率,26.36,26.3603,True
+HON,市销率,4.22,4.2197,True
+HON,市净率,7.82,7.8153,True
+HON,EV/EBITDA,19.27,19.2705,True
+HON,自由现金流收益率%,3.57,3.5708,True
+HON,股息率%,1.81,1.8081,True
+HON,PEG,3.77,3.7658,True
+HON,倍数法 EBITDA 低 每股,122.07,122.0675,True
+HON,倍数法 EBITDA 中 每股,153.68,153.6767,True
+HON,倍数法 EBITDA 高 每股,193.91,193.9066,True
+HON,倍数法 净利润 中 每股,159.25,159.2529,True
+HON,DCF 基准每股,138.38,138.3758,True
+HON,DCF 区间低,103.83,103.8284,True
+HON,DCF 区间高,188.85,188.8503,True
+HON,DCF 现价隐含增长%,13.87,13.8737,True
+HON,分拆 低 每股,102.53,102.5273,True
+HON,分拆 中 每股,124.51,124.5101,True
+HON,分拆 高 每股,150.52,150.5158,True
+假数,分拆：用净利润算的那块带走 20 亿债（股东价值本来就是扣过债的），总部只该剩 30 亿债；对的结果每股 = (100+50−30)/10 = 12,12.0,12.0,True
+KO,连跑 3 遍逐字相同,True,True,True
