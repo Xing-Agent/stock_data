@@ -370,7 +370,7 @@ def _zh(res, src, sym_note):
     if res.get("另有卖出信号"):
         xw = (xw + "、" if xw else "") + res["另有卖出信号"] + "（收盘看到，第二天开盘卖）" + ("，谁先到用谁" if xw else "")
     head = "回测（%s 到 %s，%s进场：%s；出场：%s%s）：" % (res["起"], res["止"], res.get("期间说明", ""), src, xw,
-                                                   "——你没说怎么卖，这里默认拿 20 个交易日" if res["出场是默认"] else "")
+                                                   ("——原著卖法这里算不了，改按默认拿 20 个交易日" if res.get("原著卖法算不了") else "——你没说怎么卖，这里默认拿 20 个交易日") if res["出场是默认"] else "")
     if not n:
         return head + "这段时间里一笔都没成交（信号 %d 个）。" % res["信号天数"] + 口径 % ("一次只拿一笔，上一笔没卖不再买" if res["一次只拿一笔"] else "允许同时拿几笔") + (sym_note or "")
     s = head + "一共 %d 笔，赚钱的 %d 笔（胜率 %.0f%%），每笔平均 %s，最好一笔 %s，最差一笔 %s，平均拿 %.1f 天。" % (
@@ -442,7 +442,10 @@ def _main(data, params=None):
     ex = dict(p["exit"]) if isinstance(p.get("exit"), dict) else {}
     ex.update({k: p[k] for k in EXIT_KEYS if k in p})
     原著 = None
-    if not ex and xr is not None and str(p.get("original_exit", "true")).lower() not in ("0", "false", "no", "否"):
+    原著算不了 = False
+    if not ex and xr is not None and not xr and xs is None:
+        原著算不了 = True                 # 策略库里的，但原著卖法这里一样都算不了 → 默认拿 20 天，开头直接说清
+    elif not ex and xr is not None and str(p.get("original_exit", "true")).lower() not in ("0", "false", "no", "否"):
         ex = dict(xr); 原著 = True        # 没说怎么卖、规则是策略库里的 → 照原著卖
         if "exit_below_ma" in ex and xn and "均线" in xn and str(ex["exit_below_ma"]) in xn:
             xs = xn = None                 # 原著卖法就是「跌破那条均线」，出场参数里已经有了，不重复
@@ -467,6 +470,7 @@ def _main(data, params=None):
     if res.get("error"):
         return {"error": res["error"], "怎么办": "检查 start、end 是不是在数据范围里。"}
     res["期间说明"] = 期间
+    res["原著卖法算不了"] = 原著算不了
     if 原著:
         res["卖法"] = "照原著"
         src += "（卖法照原著）"
