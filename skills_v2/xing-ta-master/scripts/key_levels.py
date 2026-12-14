@@ -322,7 +322,24 @@ def plan(bars, side, a, p):
         en = ["Risk first (all four points): a short has no cap on losses; you must be able to borrow the shares, and borrowing costs money; good news can cause a squeeze; earnings or news can gap the price past your stop."] + en + [
             "This kind of short only made money in a long bear market like 2008. In most other years it lost money.",
             ("Get out if the price closes back above %s." % r2(far)) if ok else "When there is a short on: get out if the price closes back above the 0.618 bounce line."]
+    six = {}
+    if ok and risk > 0 and near > 0:
+        long_ = side == "long"
+        e_use = (t1 + 1.3 * stop) / 2.3 if (rr(near) or 0) < 1.3 else near
+        r_use = abs(e_use - stop)
+        n_use = int(min((500 if long_ else 250) / r_use, 1e5 / e_use)) if r_use > 0 else 0
+        six = {"照这六行排（已经排好，直接写成大白话；数字不许改）": {
+            "结论": ("现价 %s，已经在等待区里，等进场信号" % r2(bars[-1]["close"])) if min(e_use, far) <= bars[-1]["close"] <= max(e_use, far)
+                    else "现价 %s，现在不%s，等%s到 %s 一带" % (r2(bars[-1]["close"]), "追" if long_ else "追空", "回踩" if long_ else "反抽", r2(e_use)),
+            "等待区": "%s 到 %s" % (r2(e_use), r2(far)),
+            "进场": "到了等待区、1 小时线出%s信号再%s" % ("止跌" if long_ else "受阻", "买" if long_ else "空"),
+            "止损": "%s（暂定；信号出来后按信号那根的%s再定）" % (r2(stop), "最低点" if long_ else "最高点"),
+            "股数（10 万本金的例子）": "约 %d 股" % n_use if n_use >= 1 else "不到 1 股",
+            "第一目标": "%s，到了先平一部分，剩下的按移动止损走" % r2(t1),
+            "什么算错": "收盘%s %s，这份计划作废" % ("跌破" if long_ else "站回", r2(far)),
+        }}
     return {
+        **six,
         "先看这一句": "这份输出就是全部：价位、几倍风险、股数、该说的话都在这里，不要另写代码重算，不要用计算器。",
         "必须原样写进回答的话": {"中文": zh, "English": en},
         "仓位这一段（整段原样写进回答：一句不许少、不许拆开、不许改数；股数只报这里的这一个）": {"中文": blk_zh, "English": blk_en},

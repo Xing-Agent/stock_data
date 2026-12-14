@@ -4,7 +4,7 @@
 ⚠ 平铺版：由 probe/算法脚本_1214/平铺打包.py 生成，不要手改；要改就改原文件，再重跑打包脚本。
 自己一个文件就能跑，不用 exec / compile，不去别处找文件。入口：main(data, params)，和原文件一样。
 做法：各份原文件的代码原样平铺在下面，只是每份自己定义的顶层名字加了前缀（key_levels → kl_、calc_returns → cr_），免得互相盖掉。
-原文件指纹（sha256 前 12 位）：skills_v2/xing-ta-master/scripts/key_levels.py 69c66a91421b；probe/算法脚本_1214/calc_returns.py 7d91b14650fa
+原文件指纹（sha256 前 12 位）：skills_v2/xing-ta-master/scripts/key_levels.py 876bf453a897；probe/算法脚本_1214/calc_returns.py 7d91b14650fa
 """
 
 
@@ -341,7 +341,24 @@ def kl_plan(bars, side, a, p):
         en = ["Risk first (all four points): a short has no cap on losses; you must be able to borrow the shares, and borrowing costs money; good news can cause a squeeze; earnings or news can gap the price past your stop."] + en + [
             "This kind of short only made money in a long bear market like 2008. In most other years it lost money.",
             ("Get out if the price closes back above %s." % kl_r2(far)) if ok else "When there is a short on: get out if the price closes back above the 0.618 bounce line."]
+    six = {}
+    if ok and risk > 0 and near > 0:
+        long_ = side == "long"
+        e_use = (t1 + 1.3 * stop) / 2.3 if (rr(near) or 0) < 1.3 else near
+        r_use = abs(e_use - stop)
+        n_use = int(min((500 if long_ else 250) / r_use, 1e5 / e_use)) if r_use > 0 else 0
+        six = {"照这六行排（已经排好，直接写成大白话；数字不许改）": {
+            "结论": ("现价 %s，已经在等待区里，等进场信号" % kl_r2(bars[-1]["close"])) if min(e_use, far) <= bars[-1]["close"] <= max(e_use, far)
+                    else "现价 %s，现在不%s，等%s到 %s 一带" % (kl_r2(bars[-1]["close"]), "追" if long_ else "追空", "回踩" if long_ else "反抽", kl_r2(e_use)),
+            "等待区": "%s 到 %s" % (kl_r2(e_use), kl_r2(far)),
+            "进场": "到了等待区、1 小时线出%s信号再%s" % ("止跌" if long_ else "受阻", "买" if long_ else "空"),
+            "止损": "%s（暂定；信号出来后按信号那根的%s再定）" % (kl_r2(stop), "最低点" if long_ else "最高点"),
+            "股数（10 万本金的例子）": "约 %d 股" % n_use if n_use >= 1 else "不到 1 股",
+            "第一目标": "%s，到了先平一部分，剩下的按移动止损走" % kl_r2(t1),
+            "什么算错": "收盘%s %s，这份计划作废" % ("跌破" if long_ else "站回", kl_r2(far)),
+        }}
     return {
+        **six,
         "先看这一句": "这份输出就是全部：价位、几倍风险、股数、该说的话都在这里，不要另写代码重算，不要用计算器。",
         "必须原样写进回答的话": {"中文": zh, "English": en},
         "仓位这一段（整段原样写进回答：一句不许少、不许拆开、不许改数；股数只报这里的这一个）": {"中文": blk_zh, "English": blk_en},

@@ -195,6 +195,11 @@ def stop_breakeven(ctx):
     e, st = ctx["entry"], ctx["stop"]; R = e - st; t = e + 1.5 * R
     if _passed(ctx, t):
         hh = max(b["high"] for b in ctx["since"])
+        if ctx.get("last") is not None and ctx["last"] < e:      # 到过平一半的价位，但现在已经跌回成本下面（跑批-2《647》）
+            return {"算出来的": {"进场价": r2(e), "止损": r2(st), "一倍风险": r2(R), "平一半的价": r2(t), "进场以来最高": r2(hh), "已经到过": True, "现价": r2(ctx["last"]), "现价在成本下面": True},
+                    "中文": "挪到成本（我们的默认做法）：你进场 %s、当时的止损 %s，一倍风险 %s，平一半的价位是 %s。进场以来最高到过 %s，这个价位已经到过了。照这个办法，那时就该平掉一半、止损挪到成本，跌回成本 %s 时剩下的就该保本出场了。现在价格 %s 已经在成本下面：没照做的话，现在按原来的止损 %s 管，不要往下挪。" % (
+                        _usd(e), _usd(st), _usd(R), _usd(t), _usd(hh), _usd(e), _usd(ctx["last"]), _usd(st)),
+                    "English": "Move to breakeven: the 1.5R level %s was already reached (high since entry %s). Under this method half came off there and the rest was stopped out at cost %s. The price is now %s, below cost: if that was not done, manage it with the original stop at %s and do not move it lower." % (_usd(t), _usd(hh), _usd(e), _usd(ctx["last"]), _usd(st))}
         return {"算出来的": {"进场价": r2(e), "止损": r2(st), "一倍风险": r2(R), "平一半的价": r2(t), "进场以来最高": r2(hh), "已经到过": True, "现在的止损该在": r2(e)},
                 "中文": "挪到成本（我们的默认做法）：你进场 %s、当时的止损 %s，一倍风险 %s，平一半的价位是 %s。进场以来最高到过 %s，这个价位已经到过了。照这个办法，那时就该平掉一半，剩下的止损现在应该在成本价 %s；还没做的话现在补上。" % (
                     _usd(e), _usd(st), _usd(R), _usd(t), _usd(hh), _usd(e)),

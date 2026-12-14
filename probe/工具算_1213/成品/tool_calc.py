@@ -4,7 +4,7 @@
 ⚠ 平铺版：由 probe/算法脚本_1214/平铺打包.py 生成，不要手改；要改就改原文件，再重跑打包脚本。
 自己一个文件就能跑，不用 exec / compile，不去别处找文件。入口：main(data, params)，和原文件一样。
 做法：各份原文件的代码原样平铺在下面，只是每份自己定义的顶层名字加了前缀（key_levels → kl_、tool_calc → tc_、tools_account → t1_、tools_entry_add → t2_、tools_intraday → t3_、tools_market → t4_、tools_patterns → t5_、tools_short → t6_），免得互相盖掉。
-原文件指纹（sha256 前 12 位）：skills_v2/xing-ta-master/scripts/key_levels.py 69c66a91421b；probe/工具算_1213/tool_calc.py da821c940f7f；probe/工具算_1213/tools_account.py a89f0623898f；probe/工具算_1213/tools_entry_add.py 875b12a030b4；probe/工具算_1213/tools_intraday.py 8c2533e5ab4b；probe/工具算_1213/tools_market.py d30858d89b0b；probe/工具算_1213/tools_patterns.py e87d4d9ce8a9；probe/工具算_1213/tools_short.py 5a3d29d9ac0b
+原文件指纹（sha256 前 12 位）：skills_v2/xing-ta-master/scripts/key_levels.py 876bf453a897；probe/工具算_1213/tool_calc.py 670c2fb1e5c7；probe/工具算_1213/tools_account.py a89f0623898f；probe/工具算_1213/tools_entry_add.py 875b12a030b4；probe/工具算_1213/tools_intraday.py 8c2533e5ab4b；probe/工具算_1213/tools_market.py d30858d89b0b；probe/工具算_1213/tools_patterns.py e87d4d9ce8a9；probe/工具算_1213/tools_short.py 5a3d29d9ac0b
 """
 
 
@@ -341,7 +341,24 @@ def kl_plan(bars, side, a, p):
         en = ["Risk first (all four points): a short has no cap on losses; you must be able to borrow the shares, and borrowing costs money; good news can cause a squeeze; earnings or news can gap the price past your stop."] + en + [
             "This kind of short only made money in a long bear market like 2008. In most other years it lost money.",
             ("Get out if the price closes back above %s." % kl_r2(far)) if ok else "When there is a short on: get out if the price closes back above the 0.618 bounce line."]
+    six = {}
+    if ok and risk > 0 and near > 0:
+        long_ = side == "long"
+        e_use = (t1 + 1.3 * stop) / 2.3 if (rr(near) or 0) < 1.3 else near
+        r_use = abs(e_use - stop)
+        n_use = int(min((500 if long_ else 250) / r_use, 1e5 / e_use)) if r_use > 0 else 0
+        six = {"照这六行排（已经排好，直接写成大白话；数字不许改）": {
+            "结论": ("现价 %s，已经在等待区里，等进场信号" % kl_r2(bars[-1]["close"])) if min(e_use, far) <= bars[-1]["close"] <= max(e_use, far)
+                    else "现价 %s，现在不%s，等%s到 %s 一带" % (kl_r2(bars[-1]["close"]), "追" if long_ else "追空", "回踩" if long_ else "反抽", kl_r2(e_use)),
+            "等待区": "%s 到 %s" % (kl_r2(e_use), kl_r2(far)),
+            "进场": "到了等待区、1 小时线出%s信号再%s" % ("止跌" if long_ else "受阻", "买" if long_ else "空"),
+            "止损": "%s（暂定；信号出来后按信号那根的%s再定）" % (kl_r2(stop), "最低点" if long_ else "最高点"),
+            "股数（10 万本金的例子）": "约 %d 股" % n_use if n_use >= 1 else "不到 1 股",
+            "第一目标": "%s，到了先平一部分，剩下的按移动止损走" % kl_r2(t1),
+            "什么算错": "收盘%s %s，这份计划作废" % ("跌破" if long_ else "站回", kl_r2(far)),
+        }}
     return {
+        **six,
         "先看这一句": "这份输出就是全部：价位、几倍风险、股数、该说的话都在这里，不要另写代码重算，不要用计算器。",
         "必须原样写进回答的话": {"中文": zh, "English": en},
         "仓位这一段（整段原样写进回答：一句不许少、不许拆开、不许改数；股数只报这里的这一个）": {"中文": blk_zh, "English": blk_en},
@@ -1062,6 +1079,11 @@ def tc_stop_breakeven(ctx):
     e, st = ctx["entry"], ctx["stop"]; R = e - st; t = e + 1.5 * R
     if tc__passed(ctx, t):
         hh = max(b["high"] for b in ctx["since"])
+        if ctx.get("last") is not None and ctx["last"] < e:      # 到过平一半的价位，但现在已经跌回成本下面（跑批-2《647》）
+            return {"算出来的": {"进场价": tc_r2(e), "止损": tc_r2(st), "一倍风险": tc_r2(R), "平一半的价": tc_r2(t), "进场以来最高": tc_r2(hh), "已经到过": True, "现价": tc_r2(ctx["last"]), "现价在成本下面": True},
+                    "中文": "挪到成本（我们的默认做法）：你进场 %s、当时的止损 %s，一倍风险 %s，平一半的价位是 %s。进场以来最高到过 %s，这个价位已经到过了。照这个办法，那时就该平掉一半、止损挪到成本，跌回成本 %s 时剩下的就该保本出场了。现在价格 %s 已经在成本下面：没照做的话，现在按原来的止损 %s 管，不要往下挪。" % (
+                        tc__usd(e), tc__usd(st), tc__usd(R), tc__usd(t), tc__usd(hh), tc__usd(e), tc__usd(ctx["last"]), tc__usd(st)),
+                    "English": "Move to breakeven: the 1.5R level %s was already reached (high since entry %s). Under this method half came off there and the rest was stopped out at cost %s. The price is now %s, below cost: if that was not done, manage it with the original stop at %s and do not move it lower." % (tc__usd(t), tc__usd(hh), tc__usd(e), tc__usd(ctx["last"]), tc__usd(st))}
         return {"算出来的": {"进场价": tc_r2(e), "止损": tc_r2(st), "一倍风险": tc_r2(R), "平一半的价": tc_r2(t), "进场以来最高": tc_r2(hh), "已经到过": True, "现在的止损该在": tc_r2(e)},
                 "中文": "挪到成本（我们的默认做法）：你进场 %s、当时的止损 %s，一倍风险 %s，平一半的价位是 %s。进场以来最高到过 %s，这个价位已经到过了。照这个办法，那时就该平掉一半，剩下的止损现在应该在成本价 %s；还没做的话现在补上。" % (
                     tc__usd(e), tc__usd(st), tc__usd(R), tc__usd(t), tc__usd(hh), tc__usd(e)),
