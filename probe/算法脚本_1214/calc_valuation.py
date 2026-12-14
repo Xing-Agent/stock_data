@@ -181,6 +181,26 @@ class Fin:
         return {"revenue": self.revenue, "net_income": self.net_income, "eps": self.eps, "ebitda": self.ebitda, "ebit": self.ebit, "fcf": self.fcf, "book_value": self.book}.get(m)
 
 
+def _nd_say(nd, how=None):
+    """净债务的大白话：正的说「减净债务」，负的说「公司有净现金，加回来」。"""
+    if nd is None:
+        return ""
+    if nd < 0:
+        return "公司有净现金 %s，加回来%s" % (_money(-nd), "（%s）" % how if how else "")
+    if nd == 0:
+        return "净债务按 0 算%s" % ("（%s）" % how if how else "")
+    return "再减净债务 %s%s" % (_money(nd), "（%s）" % how if how else "")
+
+
+def _too_far(price, mid):
+    """现价离中档超过 3 倍（高或低）：这个数用来乘倍数不合适。"""
+    if not price or not mid or mid <= 0:
+        return ""
+    if price / mid > 3 or mid / price > 3:
+        return "现价和这个中档差了 %s 倍，说明用的这个数对这家公司太%s，拿它乘同行倍数不适合，换营收（市销率）试试。" % (r2(max(price / mid, mid / price)), "小" if price > mid else "大")
+    return ""
+
+
 def _intro(f):
     s = ""
     if f.date:
@@ -210,7 +230,7 @@ def v_ratios(f):
         zh.append("股东权益是负的（%s），市净率没有意义，不算" % _money(f.book))
     put("市净率", pb, "市净率 %s 倍（市值 ÷ 股东权益 %s）" % (r2(pb), _money(f.book)) if pb else "")
     eve = ev / f.ebitda if (ev and f.ebitda and f.ebitda > 0) else None
-    put("企业价值倍数（企业价值 ÷ EBITDA）", eve, "企业价值 ÷ EBITDA %s 倍（企业价值 %s = 市值 + 净债务 %s）" % (r2(eve), _money(ev), _money(nd)) if eve else "")
+    put("企业价值倍数（企业价值 ÷ EBITDA）", eve, "企业价值 ÷ EBITDA %s 倍（企业价值 %s = 市值%s）" % (r2(eve), _money(ev), (" + 净债务 %s" % _money(nd)) if nd >= 0 else (" − 净现金 %s" % _money(-nd))) if eve else "")
     evs = ev / f.revenue if (ev and f.revenue and f.revenue > 0) else None
     put("企业价值 ÷ 营收", evs, "企业价值 ÷ 营收 %s 倍" % r2(evs) if evs else "")
     fy = f.fcf / mc * 100 if (mc and f.fcf is not None) else None
@@ -287,15 +307,15 @@ def v_multiples(f):
     per = [s for _, s in eq]
     text = "倍数法%s：%s %s × %s（%s）三档 %s / %s / %s 倍" % (_intro(f), SHORT[metric], _money(val) if metric != "eps" else _ps(val), MULT_NAME[metric], how, r2(lo), r2(mi), r2(hi))
     if ev_kind:
-        text += "，算出来是企业价值，再减净债务 %s（%s）才是股东的" % (_money(nd), ndw)
+        text += "，算出来是企业价值，%s，才是股东的" % _nd_say(nd, ndw)
     if per[1] is not None:
         text += "。每股大约 %s（中档），区间 %s 到 %s" % (_ps(per[1]), _ps(per[0]), _ps(per[2]))
         if f.price:
             d = (f.price / per[1] - 1) * 100; out["现价比中档"] = "%s%%" % r2(d)
-            text += "；现价 %s，比中档%s %s%%" % (_ps(f.price), "高" if d > 0 else "低", r2(abs(d)))
+            text += "；现价 %s，比中档%s %s%%。%s" % (_ps(f.price), "高" if d > 0 else "低", r2(abs(d)), _too_far(f.price, per[1]))
     else:
         text += "。股东价值大约 %s（中档），区间 %s 到 %s" % (_money(eq[1][0]), _money(eq[0][0]), _money(eq[2][0]))
-    text += "。这是「按这组同行倍数」算出来的区间，倍数换了区间就跟着变，不是目标价。"
+    text = text.rstrip("。") + "。这是「按这组同行倍数」算出来的区间，倍数换了区间就跟着变，不是目标价。"
     if miss:
         text += "缺 %s。" % "、".join(miss)
     out["缺的数"] = miss
@@ -352,16 +372,16 @@ def v_sotp(f):
     per = [e / f.shares if f.shares else None for e in eq]
     out = {"每一块": rows, "总部成本": cc_txt, "留在总部的净债务": r2(pnd), "净债务怎么算的": pnd_w, "打的折扣": "%s%%" % r2(disc),
            "加总后的股东价值（低 / 中 / 高）": [r2(e) for e in eq], "每股（低 / 中 / 高）": [r2(x) for x in per]}
-    text = "分拆估值%s：每一块各自按同行倍数算再加总。%s。%s；再减留在总部的净债务 %s（%s）%s。合起来股东价值 %s（中档），区间 %s 到 %s" % (
-        _intro(f), "；".join(texts), cc_txt, _money(pnd), pnd_w, "，再打 %s%% 的折扣" % r2(disc) if disc else "", _money(eq[1]), _money(eq[0]), _money(eq[2]))
+    text = "分拆估值%s：每一块各自按同行倍数算再加总。%s。%s；留在总部的那部分：%s%s。合起来股东价值 %s（中档），区间 %s 到 %s" % (
+        _intro(f), "；".join(texts), cc_txt, _nd_say(pnd, pnd_w), "，再打 %s%% 的折扣" % r2(disc) if disc else "", _money(eq[1]), _money(eq[0]), _money(eq[2]))
     if per[1] is not None:
         text += "，每股 %s（%s 到 %s）" % (_ps(per[1]), _ps(per[0]), _ps(per[2]))
         if f.price:
             d = (f.price / per[1] - 1) * 100; out["现价比中档"] = "%s%%" % r2(d)
-            text += "；现价 %s，比中档%s %s%%" % (_ps(f.price), "高" if d > 0 else "低", r2(abs(d)))
+            text += "；现价 %s，比中档%s %s%%。%s" % (_ps(f.price), "高" if d > 0 else "低", r2(abs(d)), _too_far(f.price, per[1]))
     else:
         miss.append("总股数（算每股用）")
-    text += "。每一块的倍数换了，区间就跟着变；这是「按这组同行倍数」算出来的，不是目标价。"
+    text = text.rstrip("。") + "。每一块的倍数换了，区间就跟着变；这是「按这组同行倍数」算出来的，不是目标价。"
     if miss:
         text += "缺 %s。" % "、".join(dict.fromkeys(miss))
     out["缺的数"] = list(dict.fromkeys(miss))
@@ -447,6 +467,8 @@ def v_dcf(f):
     else:
         text += "区间 %s 到 %s（偏保守 = 增长 %s%%、折现 %s%%；偏乐观 = 增长 %s%%、折现 %s%%；永续增长不动）。" % (show(lo_), show(hi_), r2(g - 2), r2(r + 1), r2(g + 2), r2(r - 1))
     text += "最要紧的三个假设：① 起点自由现金流 %s（%s）；② 前 5 年增长 %s%%（%s）；③ 折现率 %s%%（%s）。" % (_money(fcf), src, r2(g), gsrc, r2(r), rsrc)
+    if ftype == "FCFF" and nd:
+        text += "折出来的是企业价值，%s，才是股东的。" % _nd_say(nd)
     if tvshare:
         text += "终值占了基准值的 %s%%，所以永续那一段的假设很要紧。" % r2(tvshare * 100)
     # 反算现价押了多少增长
@@ -501,8 +523,32 @@ def _find(t):
     return None
 
 
+KNOWN = {"tool", "method", "price", "shares", "shares_unit", "unit", "revenue", "net_income", "ebitda", "ebit", "book_value", "fcf", "operating_cf", "capex", "debt", "cash",
+         "net_debt", "eps", "dps", "growth_pct", "as_of", "metric", "metric_value", "low", "mid", "high", "peers", "segments", "corporate_cost", "corporate_multiple",
+         "parent_net_debt", "holding_discount_pct", "fcf_margin_pct", "fcf_type", "revenue_hist", "fcf_hist", "discount_pct", "terminal_pct"}
+SEG_KNOWN = {"name", "metric", "value", "low", "mid", "high", "peers", "net_debt"}
+EXAMPLE = {"tool": "multiples", "metric": "net_income", "net_income": 7.7, "unit": "十亿美元", "shares": 4.32, "shares_unit": "十亿股", "peers": [22, 24, 26, 28], "debt": 42.8, "cash": 8.1}
+TAG = "以上由固定脚本计算，同样的问题每次结果相同。"
+TAG_EN = "Calculated by a fixed script; the same question always gives the same result."
+
+
+def _check_names(p):
+    bad = sorted(k for k in p if k not in KNOWN)
+    for s in p.get("segments") or []:
+        if isinstance(s, dict):
+            bad += ["segments 里的 %s" % k for k in sorted(s) if k not in SEG_KNOWN]
+    for x in p.get("peers") or []:
+        if isinstance(x, dict):
+            bad += ["peers 里的 %s" % k for k in sorted(x) if k not in ("name", "multiple")]
+    return bad
+
+
 def _main(data, params=None):
     p = K._as_params(params)
+    bad = _check_names(p)
+    if bad:
+        return {"error": "有认不出的参数名：%s" % "、".join(bad), "认得的参数名": sorted(KNOWN), "segments 每一块认得的": sorted(SEG_KNOWN),
+                "一个正确的例子": EXAMPLE, "怎么办": "把参数名改对重调（比如增长率是 growth_pct，单位是 %；折现率是 discount_pct）。不要换个名字猜，也不要自己现算。"}
     key = _find(p.get("tool") or p.get("method"))
     if not key:
         return {"error": "估值脚本里没有「%s」" % (p.get("tool") or ""), "能算的": [{"代号": k, "名字": ZH[k]} for k in FN],
@@ -540,8 +586,8 @@ def _main(data, params=None):
         out["现价"] = r2(price); out["现价从哪来"] = psrc
     if date:
         out["日期"] = date
-    text += KOUJING[key]
-    en = _english(key, out, f)
+    text += KOUJING[key] + TAG
+    en = _english(key, out, f) + " " + TAG_EN
     return {"工具": ZH[key], "算出来的": out, "中文": text, "English": en}
 
 
