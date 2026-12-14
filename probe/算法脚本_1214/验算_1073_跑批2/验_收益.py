@@ -52,9 +52,9 @@ for s in 票:
             比(s, f"{per} 含分红涨跌%_对数据商adjusted_close", a["含分红涨跌"], (adj[df.index[-1]] / adj[i0] - 1) * 100, tol=0.3)
     # 今年以来：数据商通常拿去年最后一个收盘当起点
     o = CR.main(data, {"calc": "change", "period": "ytd"}); a = o["算出来的"]
-    行.append(dict(票=s, 项="ytd 起点（他）/ 去年最后一天（行规）", 他=a["起点"]["日期"], 我=df.index[df.index < "2021-01-01"][-1], 对=None))
+    行.append(dict(票=s, 项="ytd 起点（他）/ 去年最后一天（行规）", 他=a["起点"]["日期"], 我=df.index[df.index < "2021-01-01"][-1], 对=a["起点"]["日期"] == df.index[df.index < "2021-01-01"][-1]))
     ytd_std = df.close.iloc[-1] / df.close[df.index < "2021-01-01"].iloc[-1] - 1
-    行.append(dict(票=s, 项="ytd 价格涨跌%（他 / 按去年最后收盘算）", 他=a["价格涨跌"], 我=round(ytd_std * 100, 2), 对=abs(float(a["价格涨跌"].rstrip("%")) - ytd_std * 100) < 0.01))
+    行.append(dict(票=s, 项="ytd 价格涨跌%（他 / 按去年最后收盘算）", 他=a["价格涨跌"], 我=round(ytd_std * 100, 2), 对=abs(float(a["价格涨跌"].rstrip("%")) - ytd_std * 100) < 0.006))
     # 拿 N 天
     o = CR.main(data, {"calc": "hold", "buy_date": "2020-03-23", "n": 20}); a = o["算出来的"]; 文.append(f"### {s} 拿 20 天\n\n{o['中文']}\n")
     i = df.index.get_loc(起点(df, "2020-03-23")); 比(s, "拿20天 收益%", a["收益"], (df.close.iloc[i + 19] / df.close.iloc[i] - 1) * 100)
@@ -68,7 +68,7 @@ for s in 票:
     from scipy.optimize import brentq
     irr = brentq(lambda r: sum(v / (1 + r) ** ((d - flows[0][0]).days / 365.25) for d, v in flows), -0.9, 5)
     比(s, "定投 年化（内部收益率）%", a["年化（内部收益率）"], irr * 100, 0.01)
-    行.append(dict(票=s, 项="定投「手里一共几股」（他）/ 真实股数（按当天真实收盘价买）", 他=a["手里一共几股"], 我=round(sum(1000 / df.close[d] for d in firsts), 4), 对=None))
+    比(s, "定投 实际买到的股数", a["按当天价格实际买到的股数"], sum(1000 / df.close[d] for d in firsts), 0.01); 比(s, "定投 含分红相当于几股", a["加上分红再买的，相当于几股（按最后收盘算）"], val / df.close.iloc[-1], 0.01)
     # 对比
     o = CR.main({"market": data["market"], "compare": 原始("SPY")["market"]}, {"calc": "compare", "period": "5y", "symbol": s, "symbol2": "SPY"}); 文.append(f"### {s} 对比 SPY\n\n{o.get('中文', o)}\n")
 # 一笔
