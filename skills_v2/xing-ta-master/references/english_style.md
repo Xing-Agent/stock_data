@@ -46,7 +46,7 @@
 | 提醒（到价提醒） | price alert | |
 | 每天按收盘价查一次 | checked once a day at the close | |
 | 做空亏损没有上限 | losses on a short have no ceiling | |
-| 三成仓 | 30% of a normal position | |
+| 空单按一笔最多亏账户的 0.25% 算 | risk at most 0.25% of the account per trade | |
 
 表里没有的词：用美国券商和财经媒体常用的说法，第一次出现时括号里加一句人话。
 
