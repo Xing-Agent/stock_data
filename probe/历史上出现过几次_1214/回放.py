@@ -142,11 +142,11 @@ def 一只(args):
     ma20 = pd.Series(C).rolling(20).mean().to_numpy(); ma50 = pd.Series(C).rolling(50).mean().to_numpy()
     rng = np.random.default_rng(1214 + j); hidx = np.flatnonzero(hs); lidx = np.flatnonzero(ls)
     done = {"long": set(), "short": set(), "dt": set()}; st = {"long": None, "short": None, "dt": None}; out = []; out_dt = []
-    def 记(kind, s, touched, res, why, ds=np.nan, dt=np.nan):
+    def 记(kind, s, touched, res, why, ds=np.nan, dt=np.nan, hit=-1, E=np.nan, S=np.nan, T1=np.nan):
         rt = rs = np.nan
         if touched: rt, rs = 随机("long" if kind == "dt" else kind, j, O, H, L, C, okd & fin, ds, dt, rng)
-        if kind == "dt": out_dt.append((段, j, s["t0"], s["够"], touched, res, why, ds, dt, rt, rs, s["天"]))
-        else: out.append((段, j, s["t0"], kind, s["grade"], s["prov"], s["rr够"], touched, res, why, ds, dt, rt, rs, s["天"]))
+        if kind == "dt": out_dt.append((段, j, s["t0"], s["够"], touched, res, why, ds, dt, rt, rs, s["天"], hit, E, S, T1))
+        else: out.append((段, j, s["t0"], kind, s["grade"], s["prov"], s["rr够"], touched, res, why, ds, dt, rt, rs, s["天"], hit, E, S, T1))
         done[kind].add(s["key"]); st[kind] = None
     for t in np.flatnonzero(段内):
         # 1) 先拿昨天收盘挂的单子查今天这根
@@ -156,7 +156,7 @@ def 一只(args):
                 if s is None: continue
                 E, S, T1 = s["E"], s["S"], s["T1"]; sd = "short" if kind == "short" else "long"
                 if (sd == "long" and L[t] <= E) or (sd == "short" and H[t] >= E):
-                    记(kind, s, 1, 结局(sd, t, H, L, C, S, T1), "", abs(E - S) / E, abs(T1 - E) / E)
+                    记(kind, s, 1, 结局(sd, t, H, L, C, S, T1), "", abs(E - S) / E, abs(T1 - E) / E, t, E, S, T1)
         ws = t - NWIN + 1
         okw = ws >= 0 and fin[ws:t + 1].all()
         a = TR[t - 13:t + 1].mean() if okw else np.nan
@@ -209,7 +209,7 @@ if __name__ == "__main__":
         for i, (o, od) in enumerate(pl.imap_unordered(一只, jobs, chunksize=8)):
             A += o; B += od
             if i % 300 == 0: print(i, len(jobs), len(A), len(B), flush=True)
-    A = pd.DataFrame(A, columns=["段", "j", "t", "方向", "强弱", "终点未确认", "rr够1点3", "碰到", "结果", "没碰到为什么", "止损距", "目标距", "随机到目标", "随机到止损", "挂了几天"])
-    B = pd.DataFrame(B, columns=["段", "j", "t", "倍数够1点3", "碰到", "结果", "没碰到为什么", "止损距", "目标距", "随机到目标", "随机到止损", "挂了几天"])
+    A = pd.DataFrame(A, columns=["段", "j", "t", "方向", "强弱", "终点未确认", "rr够1点3", "碰到", "结果", "没碰到为什么", "止损距", "目标距", "随机到目标", "随机到止损", "挂了几天", "碰到日", "进场价", "止损价", "第一目标价"])
+    B = pd.DataFrame(B, columns=["段", "j", "t", "倍数够1点3", "碰到", "结果", "没碰到为什么", "止损距", "目标距", "随机到目标", "随机到止损", "挂了几天", "碰到日", "进场价", "止损价", "第一目标价"])
     A.to_parquet(os.path.join(HERE, "计划回放_单笔.parquet"), index=False); B.to_parquet(os.path.join(HERE, "逆势单回放_单笔.parquet"), index=False)
     print("done", len(A), len(B))
