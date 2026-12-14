@@ -128,7 +128,7 @@ def stop_time(ctx):
     num = {"进场价": r2(e), "止损": r2(st), "一倍风险": r2(R), "0.5 倍风险对应的价": r2(e + 0.5 * R), "拿了几个交易日": days if ctx["held"] else 0,
            "最高浮盈是几倍风险": r2(best / R) if R > 0 and ctx["held"] else None, "现在浮盈是几倍风险": r2(now / R) if R > 0 and ctx["held"] else None}
     if not ctx["held"]:
-        zh = "按时间止损：进场价 %s、止损 %s，一倍风险是 %s。规矩是进场满 15 个交易日，最高浮盈从没到过 %s（0.5 倍风险），而且那时还浮亏，就走。把进场日期告诉我，我帮你数到第几天了。另一种更紧的写法（来自《华尔街幽灵》，还在试）：进场 3 天收盘还没高出成本半个 ATR（也就是 %s）就走。" % (
+        zh = "按时间止损：进场价 %s、止损 %s，一倍风险是 %s。规矩是进场满 15 个交易日，最高浮盈从没到过 %s（0.5 倍风险），而且那时还浮亏，就走。把进场日期告诉我，我帮你数到第几天了。另一种更紧的写法（来自《华尔街幽灵》，我们试过也没看出好处）：进场 3 天收盘还没高出成本半个 ATR（也就是 %s）就走。" % (
             _usd(e), _usd(st), _usd(R), _usd(e + 0.5 * R), _usd(e + 0.5 * ctx["atr"]))
         en = "Time stop: entry %s, stop %s, 1R = %s. Rule: after 15 trading days, if the best open profit never reached %s (0.5R) and the trade is under water, exit. Tell me your entry date and I will count the days." % (_usd(e), _usd(st), _usd(R), _usd(e + 0.5 * R))
     else:
@@ -316,9 +316,9 @@ def tp_climax(ctx):
     res = _resist(ctx); near = res and (res[0][0] - t["close"]) <= 0.8 * a
     return {"算出来的": {"今天的量是 20 日均量的几倍": r2(ratio), "今天振幅是几个 ATR": r2(rng / a), "今天收涨": up, "算不算放量大阳线（量 ≥2.5 倍、振幅 ≥1.8 个 ATR、收涨）": hit,
                       "离上方压力不到 0.8 个 ATR": bool(near), "对应的门槛": {"量要到": r2(2.5 * v20), "振幅要到": r2(1.8 * a)}},
-            "中文": "放量就先走一部分（《华尔街幽灵》规则三，还在试）：今天的量是 20 日均量的 %s 倍，振幅是 %s 个 ATR，%s。门槛是量 2.5 倍以上、振幅 1.8 个 ATR 以上、而且是涨的。%s个股财报后 3 天不用这条，那时放量常常是起点。" % (
+            "中文": "放量就先走一部分（《华尔街幽灵》规则三）：今天的量是 20 日均量的 %s 倍，振幅是 %s 个 ATR，%s。门槛是量 2.5 倍以上、振幅 1.8 个 ATR 以上、而且是涨的。%s个股财报后 3 天不用这条，那时放量常常是起点。" % (
                 r2(ratio), r2(rng / a), "收涨" if up else "收跌", "今天算，照这个办法收盘前平一半；明天不创新高、又收破今天实体一半就清掉。" if hit else "今天不算，不用动。"),
-            "English": "Sell into a volume climax (Phantom of the Pits rule 3, still being tested): today's volume is %sx the 20-day average and the range is %s ATR. Threshold: 2.5x volume, 1.8 ATR range, up day. %s" % (
+            "English": "Sell into a volume climax (Phantom of the Pits rule 3): today's volume is %sx the 20-day average and the range is %s ATR. Threshold: 2.5x volume, 1.8 ATR range, up day. %s" % (
                 r2(ratio), r2(rng / a), "Today qualifies: sell half before the close." if hit else "Today does not qualify.")}
 
 
@@ -521,7 +521,7 @@ TOOLS = {
     "stop_pct":        (stop_pct, "固定百分比止损", ["固定百分比", "7%止损", "8%止损"], "止损", "试过·没试出：两段时间都没看出比默认做法好"),
     "stop_atr":        (stop_atr, "ATR 倍数止损", ["ATR倍数", "ATR止损", "两倍ATR"], "止损", "试过·没试出"),
     "stop_ma":         (stop_ma, "收盘跌破均线", ["均线止损", "跌破50日线", "跌破20日线"], "止损", "试过·没试出"),
-    "stop_time":       (stop_time, "时间止损", ["时间止损"], "止损", "试过·没试出（15 天那一版）；3 天那一版还在试"),
+    "stop_time":       (stop_time, "时间止损", ["时间止损"], "止损", "试过·没试出：15 天、3 天两种写法都是，早早赶走的单子里有一两成后来涨起来了"),
     "stop_chandelier": (stop_chandelier, "吊灯止损", ["吊灯", "chandelier"], "止损", "试过·没试出"),
     "stop_sar":        (stop_sar, "抛物线（SAR）", ["SAR", "抛物线"], "止损", "试过·没试出"),
     "stop_breakeven":  (stop_breakeven, "挪到成本", ["保本", "挪成本", "保本止损"], "止损", "默认做法（试过·站住）"),
@@ -532,14 +532,14 @@ TOOLS = {
     "tp_resistance":   (tp_resistance, "到压力位先平", ["压力位", "前高止盈"], "止盈", "试过·没试出"),
     "tp_measured":     (tp_measured, "形态量出来的目标", ["量度目标", "等距"], "止盈", "试过·没试出：只在 2015–2021 好"),
     "tp_fib":          (tp_fib, "斐波那契扩展", ["斐波那契", "1.618"], "止盈", "试过·没试出"),
-    "tp_climax":       (tp_climax, "放量就先走一部分", ["放量减仓", "高潮式上涨", "放量大阳线"], "止盈", "正在试（《华尔街幽灵》规则三）"),
+    "tp_climax":       (tp_climax, "放量就先走一部分", ["放量减仓", "高潮式上涨", "放量大阳线"], "止盈", "试过·没试出：影响很小，两段有正有负"),
     "entry_pullback_ma": (entry_pullback_ma, "回踩均线买", ["回踩均线", "回踩20日线", "回踩50日线"], "进场", "试过·没试出"),
     "entry_breakout_day": (entry_breakout_day, "突破当天买", ["突破买", "追突破"], "进场", "试过·没试出：两段时间每笔都不如等回踩"),
     "entry_false_break": (entry_false_break, "假跌破收回", ["假跌破", "弹簧", "spring"], "进场", "试过·没试出；要挑这只票自己在涨的时候用"),
     "add_pyramid":     (add_pyramid, "金字塔加仓", ["金字塔"], "加仓", "试过·没试出"),
     "add_oneil":       (add_oneil, "欧奈尔的加法", ["欧奈尔加仓"], "加仓", "试过·没试出"),
     "add_turtle":      (add_turtle, "海龟的加法", ["海龟加仓"], "加仓", "试过·没试出：赚得更多，最深亏也更深"),
-    "add_box3":        (add_box3, "按箱体分三笔加", ["箱体加仓", "箱底中轴突破", "4:4:2"], "加仓", "正在试（箱底进、中轴加、突破回踩再加）"),
+    "add_box3":        (add_box3, "按箱体分三笔加", ["箱体加仓", "箱底中轴突破", "4:4:2"], "加仓", "试过：不会多赚，好处是回撤小（比一次下满最深亏损约一半）；箱底那一笔要挑这只票自己大周期在涨的时候"),
     "size_fixed_risk": (size_fixed_risk, "每笔亏固定比例", ["固定风险", "按止损算股数"], "仓位", "默认做法"),
     "size_vol":        (size_vol, "按波动定份数", ["按ATR定仓位", "波动仓位"], "仓位", "试过·没试出"),
     "size_equal":      (size_equal, "每只一样多的钱", ["等金额", "平均分"], "仓位", "试过·没试出"),
