@@ -44,6 +44,9 @@ ATR_N = 14
 RANDOM_REPS = 100
 RANDOM_SEED = 20211231
 TRADE_LIST_MAX = 30
+MIN_FOR_RANDOM = 20     # 少于这么多笔不做随机对照（不作数）
+DEFAULT_YEARS = 10      # 没给 start 时按最近 10 年
+固定标识 = "以上由固定脚本计算，同样的问题每次结果相同。"
 DEFAULT_HOLD = 20
 口径 = ("每笔算法：信号当天收盘定、第二天开盘买；%s；每次买卖各扣 0.05%%；收益连着乘（账户每天按收盘记账）；价格按拆股复权，分红没算；"
       "同一天止损和目标都碰到按先碰止损算。")
@@ -146,7 +149,7 @@ def _signal_index(bars, sig):
 
 
 # ---------------------------------------------------------------- 核心：模拟
-def _simulate(bars, sig_idx, ex, allow_overlap, max_positions, i0, i1):
+def _simulate(bars, sig_idx, ex, allow_overlap, max_positions, i0, i1, exit_idx=None, exit_name=None):
     """在 bars[i0..i1] 这段里跑。返回 (逐笔, 每天账户值, 没成交的信号数)。"""
     slots = max(1, int(max_positions)) if allow_overlap else 1
     closes = [b["close"] for b in bars]
@@ -160,7 +163,7 @@ def _simulate(bars, sig_idx, ex, allow_overlap, max_positions, i0, i1):
         still = []
         for p in pos:
             if p.get("sell_open") == t:
-                px = b["open"]; cash += p["sh"] * px * (1 - COST); p.update(out_i=t, out_px=px, how="跌破%d日均线" % ex["exit_below_ma"]); trades.append(p)
+                px = b["open"]; cash += p["sh"] * px * (1 - COST); p.update(out_i=t, out_px=px, how=p.get("sell_how")); trades.append(p)
             else:
                 still.append(p)
         pos = still
@@ -199,9 +202,11 @@ def _simulate(bars, sig_idx, ex, allow_overlap, max_positions, i0, i1):
                 px, how = c, "拿满天数"
             if px is not None:
                 cash += p["sh"] * px * (1 - COST); p.update(out_i=t, out_px=px, how=how); trades.append(p); continue
-            if ma is not None and ma[t] is not None and c < ma[t] and "sell_open" not in p:
-                if t + 1 <= i1:
-                    p["sell_open"] = t + 1
+            if "sell_open" not in p and t + 1 <= i1:
+                if ma is not None and ma[t] is not None and c < ma[t]:
+                    p["sell_open"] = t + 1; p["sell_how"] = "收盘跌破%d日均线，第二天开盘卖" % ex["exit_below_ma"]
+                elif exit_idx and t in exit_idx:
+                    p["sell_open"] = t + 1; p["sell_how"] = "%s，第二天开盘卖" % (exit_name or "卖出信号")
             still.append(p)
         pos = still
         eq.append(cash + sum(p["sh"] * b["close"] for p in pos))
@@ -243,10 +248,12 @@ def _date(b):
     return _dt.date.fromisoformat(_d(b))
 
 
-def run(bars, entry_signal, exit_rule=None, allow_overlap=False, max_positions=5, start=None, end=None, with_random=True):
+def run(bars, entry_signal, exit_rule=None, allow_overlap=False, max_positions=5, start=None, end=None, with_random=True,
+        exit_signal=None, exit_name=None):
     """回测底座的干净入口。bars 要已经复权、按日期排好（main 会帮你做）。返回 dict（数字），中文由 main 拼。"""
     ex = _norm_exit(exit_rule); 默认 = False
-    if not ex:
+    xi = _signal_index(bars, exit_signal) if exit_signal is not None else set()
+    if not ex and not xi:
         ex = {"hold_days": DEFAULT_HOLD}; 默认 = True
     i0 = 0; i1 = len(bars) - 1
     if start:
@@ -258,20 +265,20 @@ def run(bars, entry_signal, exit_rule=None, allow_overlap=False, max_positions=5
     sig = _signal_index(bars, entry_signal)
     in_win = sorted(i for i in sig if i0 <= i <= i1)
     尾 = [i for i in in_win if i == i1]
-    trades, eq, 跳过 = _simulate(bars, set(in_win), ex, allow_overlap, max_positions, i0, i1)
+    trades, eq, 跳过 = _simulate(bars, set(in_win), ex, allow_overlap, max_positions, i0, i1, xi, exit_name)
     st = _stats(bars, trades, eq, i0, i1)
-    out = {"出场": ex, "出场是默认": 默认, "一次只拿一笔": not allow_overlap, "最多同时几笔": (max_positions if allow_overlap else 1),
+    out = {"出场": ex, "另有卖出信号": exit_name if xi else None, "出场是默认": 默认, "一次只拿一笔": not allow_overlap, "最多同时几笔": (max_positions if allow_overlap else 1),
            "起": _d(bars[i0]), "止": _d(bars[i1]), "信号天数": len(in_win), "拿着时来的信号（没算）": 跳过,
            "最后一天的信号（没有第二天，没成交）": len(尾), "成绩": st,
            "逐笔": [{"信号日": _d(bars[p["sig_i"]]), "买入日": _d(bars[p["in_i"]]), "买入价": r2(p["in_px"]), "卖出日": _d(bars[p["out_i"]]),
                     "卖出价": r2(p["out_px"]), "怎么卖的": p["how"], "这笔赚亏": "%.2f%%" % (p["ret"] * 100), "拿了几天": p["out_i"] - p["in_i"] + 1}
                    for p in trades]}
-    if with_random and st["笔数"]:
+    if with_random and st["笔数"] >= MIN_FOR_RANDOM:
         pool = [i for i in range(i0, i1)]          # 有第二天的日子
         rng = _Rng(RANDOM_SEED); tots = []; avgs = []; wins = []; ns = []
         for _ in range(RANDOM_REPS):
             pick = rng.sample(pool, st["笔数"])
-            tr, e2, _ = _simulate(bars, set(pick), ex, allow_overlap, max_positions, i0, i1)
+            tr, e2, _ = _simulate(bars, set(pick), ex, allow_overlap, max_positions, i0, i1, xi, exit_name)
             s2 = _stats(bars, tr, e2, i0, i1)
             tots.append(s2["总收益"]); ns.append(s2["笔数"])
             if s2["笔数"]:
@@ -286,40 +293,86 @@ def run(bars, entry_signal, exit_rule=None, allow_overlap=False, max_positions=5
 
 
 # ---------------------------------------------------------------- 给卡用的入口
-def _get_signals(bars, p):
+EXIT_KEYS = ("hold_days", "max_days", "stop_pct", "stop_atr", "target_pct", "target_atr", "exit_below_ma")
+OTHER_KEYS = ("signals", "entry_dates", "signal_dates", "rule", "rule_args", "exit", "start", "end", "years", "as_of",
+              "allow_overlap", "max_positions", "original_exit", "tool")
+例子 = '{"rule": "连跌 N 天", "rule_args": {"n": 3}, "hold_days": 5}'
+#: 原著卖法（backtest_rules.exit_signals 按天算好的那几条）用中文怎么说
+原著卖法名 = {"turtle_20": "收盘跌破 10 日最低价", "turtle_55": "收盘跌破 20 日最低价", "faber_10m": "月末收盘跌破 10 个月均线",
+           "weinstein_stage2": "收盘跌破 30 周线（145 日均线）", "weinstein_xing": "收盘跌破 145 日均线", "oneil_cup": "收盘跌破 50 日均线",
+           "connors_rsi2": "收盘站上 5 日均线", "darvas_box": "收盘跌破箱底", "darvas_xing": "收盘跌破箱底"}
+
+
+def _R():
+    try:
+        import importlib
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        return importlib.import_module("backtest_rules")
+    except Exception:
+        return None
+
+
+def _check_names(p, R):
+    """不认识的参数名直接报错（不许悄悄用默认值）。规则自己的参数名放在顶层也认（挪进 rule_args）。"""
+    rule_keys = set()
+    if p.get("rule") and R is not None:
+        k = R._find(p["rule"])
+        if k is None:
+            names = "、".join(v[1] for v in R.RULES.values())
+            return None, "不认识的规则名「%s」。认得的规则：%s。正确的例子：%s" % (p["rule"], names, 例子)
+        rule_keys = set(R.RULES[k][3])
+    bad = [x for x in p if x not in EXIT_KEYS + OTHER_KEYS and x not in rule_keys]
+    ex = p.get("exit") if isinstance(p.get("exit"), dict) else {}
+    bad += ["exit." + x for x in ex if x not in EXIT_KEYS]
+    ra = p.get("rule_args") if isinstance(p.get("rule_args"), dict) else {}
+    bad += ["rule_args." + x for x in ra if rule_keys and x not in rule_keys]
+    if bad:
+        msg = "不认识的参数名：%s。认得的：出场 %s；其他 %s" % ("、".join(bad), "、".join(EXIT_KEYS), "、".join(x for x in OTHER_KEYS if x != "tool"))
+        if rule_keys: msg += "；这条规则自己的参数 %s" % "、".join(sorted(rule_keys))
+        return None, msg + "。正确的例子：%s" % 例子
+    q = dict(p)
+    if rule_keys:
+        ra = dict(ra)
+        for x in rule_keys:
+            if x in q: ra[x] = q.pop(x)
+        q["rule_args"] = ra
+    return q, None
+
+
+def _get_signals(bars, p, R):
+    """返回 (信号, 中文说法, 原著卖法信号, 原著卖法名, 原著的出场参数, 原著说明, 错误)"""
     for k in ("signals", "entry_dates", "signal_dates"):
         if p.get(k):
             v = p[k]
             if isinstance(v, str):
                 v = [x.strip() for x in v.replace("，", ",").split(",") if x.strip()]
-            return v, "你给的 %d 个日期" % len(v), None
+            return v, "你给的 %d 个日期" % len(v), None, None, None, None, None
     if p.get("rule"):
-        try:
-            import importlib
-            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-            R = importlib.import_module("backtest_rules")
-        except Exception:
-            return None, None, "进场规则的文件（backtest_rules.py）还没装上，没法按规则名「%s」找信号。先把信号日期列出来传 signals。" % p["rule"]
+        if R is None:
+            return (None,) * 6 + ("进场规则的文件（backtest_rules.py）还没装上，没法按规则找信号。先把信号日期列出来传 signals。",)
         args = p.get("rule_args") or {}
-        for fn_name in ("signals", "run_rule", "get_signals"):
-            fn = getattr(R, fn_name, None)
-            if callable(fn):
-                try:
-                    return fn(bars, p["rule"], **args), "规则「%s」" % p["rule"], None
-                except TypeError:
-                    pass
-        fn = getattr(R, str(p["rule"]), None)
-        if callable(fn):
-            return fn(bars, **args), "规则「%s」" % p["rule"], None
-        return None, None, "进场规则文件里没有叫「%s」的规则。" % p["rule"]
-    return None, None, "没给进场信号：传 signals（日期列表），或者传 rule（规则名）和 rule_args。"
+        k = R._find(p["rule"])
+        sig = R.signals(bars, k, **args)
+        name = R.describe(k, **args)
+        xs = xn = xr = note = None
+        if hasattr(R, "strategy_exit") and R.strategy_exit(k):
+            se = R.strategy_exit(k); xr = se.get("exit_rule") or {}
+            xs = R.exit_signals(bars, k) if hasattr(R, "exit_signals") else None
+            xn = 原著卖法名.get(k) if xs is not None else None
+            if xs is None: note = se.get("原著怎么卖")
+        return sig, name, xs, xn, xr, note, None
+    return (None,) * 6 + ("没给进场信号：传 signals（日期列表），或者传 rule（规则名）和 rule_args。正确的例子：%s" % 例子,)
 
 
 def _zh(res, src, sym_note):
     st = res["成绩"]; n = st["笔数"]; ex = res["出场"]
-    head = "回测（%s 到 %s，进场：%s；出场：%s%s）：" % (res["起"], res["止"], src, _exit_words(ex), "——你没说怎么卖，这里默认拿 20 个交易日" if res["出场是默认"] else "")
+    xw = _exit_words(ex)
+    if res.get("另有卖出信号"):
+        xw = (xw + "、" if xw else "") + res["另有卖出信号"] + "（收盘看到，第二天开盘卖）" + ("，谁先到用谁" if xw else "")
+    head = "回测（%s 到 %s，%s进场：%s；出场：%s%s）：" % (res["起"], res["止"], res.get("期间说明", ""), src, xw,
+                                                   "——你没说怎么卖，这里默认拿 20 个交易日" if res["出场是默认"] else "")
     if not n:
-        return head + "这段时间里一笔都没成交（信号 %d 个）。" % res["信号天数"] + " " + 口径 % ("一次只拿一笔，上一笔没卖不再买" if res["一次只拿一笔"] else "允许同时拿几笔")
+        return head + "这段时间里一笔都没成交（信号 %d 个）。" % res["信号天数"] + 口径 % ("一次只拿一笔，上一笔没卖不再买" if res["一次只拿一笔"] else "允许同时拿几笔") + (sym_note or "")
     s = head + "一共 %d 笔，赚钱的 %d 笔（胜率 %.0f%%），每笔平均 %s，最好一笔 %s，最差一笔 %s，平均拿 %.1f 天。" % (
         n, round(st["胜率"] * n), st["胜率"] * 100, _pct(st["每笔平均"]), _pct(st["最好一笔"]), _pct(st["最差一笔"]), st["平均拿几天"])
     pf = st["利润因子"]
@@ -327,8 +380,8 @@ def _zh(res, src, sym_note):
         _pct(st["总收益"]), "，年化 %s" % _pct(st["年化"]) if st["年化"] is not None else "（不到半年，不算年化）", _pct(st["最深回撤"]),
         st["最深回撤从"], st["最深回撤到"], ("%.2f" % pf) if pf not in (None, float("inf")) else ("没有亏的单子" if pf == float("inf") else "算不了"))
     s += "逐年：" + "，".join("%s 年 %s" % (y, _pct(v)) for y, v in st["逐年"].items()) + "。"
-    if n < 20:
-        s += "只有 %d 笔，次数太少，只能当参考。" % n
+    if n < MIN_FOR_RANDOM:
+        s += "只有 %d 笔，次数太少，只能当参考；随机对照也不作数，没做。" % n
     if res["拿着时来的信号（没算）"]:
         s += "另有 %d 个信号来的时候手上还拿着，没算。" % res["拿着时来的信号（没算）"]
     if res["最后一天的信号（没有第二天，没成交）"]:
@@ -379,26 +432,61 @@ def _main(data, params=None):
     bars = [seen[k] for k in sorted(seen)]
     if len(bars) < 30:
         return {"error": "日线不够（%d 根）" % len(bars), "怎么办": "取够回测要的那几年的日线再调。"}
-    sig, src, err = _get_signals(bars, p)
+    R = _R()
+    p, err = _check_names(p, R)
     if err:
-        return {"error": err, "怎么办": "先把进场信号定下来（用进场规则文件，或者把日期列出来），再调回测。"}
-    ex = p.get("exit") if isinstance(p.get("exit"), dict) else {k: p[k] for k in ("hold_days", "max_days", "stop_pct", "stop_atr", "target_pct", "target_atr", "exit_below_ma") if k in p}
+        return {"error": err, "怎么办": "照认得的参数名重传，不要猜名字。"}
+    sig, src, xs, xn, xr, xnote, err = _get_signals(bars, p, R)
+    if err:
+        return {"error": err, "怎么办": "先把进场信号定下来（用进场规则，或者把日期列出来），再调回测。"}
+    ex = dict(p["exit"]) if isinstance(p.get("exit"), dict) else {}
+    ex.update({k: p[k] for k in EXIT_KEYS if k in p})
+    原著 = None
+    if not ex and xr is not None and str(p.get("original_exit", "true")).lower() not in ("0", "false", "no", "否"):
+        ex = dict(xr); 原著 = True        # 没说怎么卖、规则是策略库里的 → 照原著卖
+        if "exit_below_ma" in ex and xn and "均线" in xn and str(ex["exit_below_ma"]) in xn:
+            xs = xn = None                 # 原著卖法就是「跌破那条均线」，出场参数里已经有了，不重复
+    else:
+        if xr is not None and ex:
+            xnote = "你给了卖法，按你给的算，没用原著的卖法"
+        xs = xn = None
+    # 时间段：没给 start 就按最近 10 年（years 可改）
+    start = p.get("start"); 期间 = ""
+    if not start:
+        yrs = int(float(p.get("years") or DEFAULT_YEARS)); last = _date(bars[-1])
+        try: st0 = last.replace(year=last.year - yrs)
+        except ValueError: st0 = last.replace(year=last.year - yrs, day=28)
+        start = str(st0)
+        if _d(bars[0]) > start:
+            期间 = "要看最近 %d 年，但数据只从 %s 开始；" % (yrs, _d(bars[0]))
+        else:
+            期间 = "按最近 %d 年；" % yrs
     ov = str(p.get("allow_overlap", "")).lower() in ("1", "true", "yes", "是")
-    res = run(bars, sig, ex, allow_overlap=ov, max_positions=int(p.get("max_positions") or 5), start=p.get("start"), end=p.get("end"))
+    res = run(bars, sig, ex, allow_overlap=ov, max_positions=int(p.get("max_positions") or 5), start=start, end=p.get("end"),
+              exit_signal=xs, exit_name=xn)
     if res.get("error"):
         return {"error": res["error"], "怎么办": "检查 start、end 是不是在数据范围里。"}
+    res["期间说明"] = 期间
+    if 原著:
+        res["卖法"] = "照原著"
+        src += "（卖法照原著）"
+    if xnote:
+        res["原著卖法没照做的部分"] = xnote
     note = ""
     if not splits and mk.get("actions") is None:
         note = "（平台没给拆股记录：如果这段时间里拆过股，价格会断开，结果不准。）"
     big = [i for i in range(1, len(bars)) if bars[i - 1]["close"] > 0 and (bars[i]["close"] / bars[i - 1]["close"] >= 1.8 or bars[i]["close"] / bars[i - 1]["close"] <= 1 / 1.8)]
     if big:
         note += "（数据里有 %d 天单日涨跌超过八成，比如 %s，多半是拆股没折，结果可能不准。）" % (len(big), _d(bars[big[0]]))
+    if xnote:
+        note += ("（%s。）" % xnote) if xnote.startswith("你给了") else "（原著的卖法这里有一部分算不了：%s）" % xnote
     zh = _zh(res, src, note)
     trades = res.pop("逐笔")
     res["逐笔_最近%d笔" % TRADE_LIST_MAX] = trades[-TRADE_LIST_MAX:]
     if len(trades) > TRADE_LIST_MAX:
         zh += "下面的逐笔只列最近 %d 笔（一共 %d 笔）。" % (TRADE_LIST_MAX, len(trades))
-    return {"算出来的": _jsonable(res), "中文": zh, "English": _en(res)}
+    zh += 固定标识
+    return {"算出来的": _jsonable(res), "中文": zh, "English": _en(res) + " Computed by a fixed script: the same question always gives the same result."}
 
 
 def main(data, params=None):

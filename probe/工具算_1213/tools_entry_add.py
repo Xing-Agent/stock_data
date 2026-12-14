@@ -92,7 +92,10 @@ def _first_stop(ctx):
             return v, nm
     bars = ctx["daily_all"]; ed = p.get("entry_date")
     pre = [b for b in bars if ed and _d(b) < str(ed)[:10]][-10:] or ctx["bars"][-10:]
-    return min(b["low"] for b in pre) - 0.5 * ctx["atr"], "按进场前 10 天最低减半个 ATR 估的"
+    est = min(b["low"] for b in pre) - 0.5 * ctx["atr"]
+    if est >= e:   # 进场价比那 10 天的最低还低（多半是低吸进的），估出来的止损在进场价上方，没法用
+        return e - ctx["atr"], "按进场价下方一个 ATR 估的"
+    return est, "按进场前 10 天最低减半个 ATR 估的"
 
 
 def _user_stop(ctx):
@@ -112,7 +115,7 @@ def _held_shares(ctx):
 
 
 def _need_entry_date(name):
-    zh = "%s：这样工具是给已经拿着的单子用的。把你的进场日期和进场价告诉我（还有现在的止损），我才能按你那一笔算。" % name
+    zh = "%s：这个工具是给已经拿着的单子用的。把你的进场日期和进场价告诉我（还有现在的止损），我才能按你那一笔算。" % name
     return {"算出来的": {}, "中文": zh, "English": "%s needs an open position: tell me your entry date, entry price and current stop." % name}
 
 
@@ -138,7 +141,7 @@ def entry_vol_dryup(ctx):
     num = {"这只票在上涨趋势里（收在 50 日线上、50 日线向上）": up, "50 日线": r2(m50), "连着回调了几天": n,
            "回调里的量越来越小": bool(shrink), "回调最低": r2(plow), "放量要到（50 日均量的 1.3 倍）": r2(1.3 * v50) if v50 else None}
     if not up:
-        zh = "缩量回调后放量启动：这只票现在不在上涨趋势里（收盘 %s，50 日线 %s%s），这样工具是给上涨趋势里的短回调用的，下跌趋势里出现多半只是反弹，现在用不上。" % (
+        zh = "缩量回调后放量启动：这只票现在不在上涨趋势里（收盘 %s，50 日线 %s%s），这个工具是给上涨趋势里的短回调用的，下跌趋势里出现多半只是反弹，现在用不上。" % (
             _usd(t["close"]), _usd(m50 or 0), "" if (m50 and t["close"] > m50) else "，收在线下")
         return {"算出来的": num, "中文": zh, "English": "Volume dry-up pullback: the stock is not in an uptrend now, so this setup does not apply."}
     if trig_today and setup:
@@ -182,9 +185,9 @@ def entry_pocket_pivot(ctx):
     num = {"平台（前 40 天）": {"顶": r2(top40), "底": r2(bot40), "深": "%s%%" % r2((top40 - bot40) / top40 * 100)}, "还在平台里": bool(in_base),
            "收在 50 日线上方": above, "50 日线": r2(m50), "过去 10 天下跌日的最大量": r2(vmax), "今天收涨": up_day, "今天的量": r2(t["volume"]),
            "今天算口袋支点": hit, "大盘在 200 日线下": mk}
-    mk_zh = "" if mk is None else ("提醒：大盘现在在 200 日线下，这样工具在大盘跌的时候别用。" if mk else "")
+    mk_zh = "" if mk is None else ("提醒：大盘现在在 200 日线下，这个工具在大盘跌的时候别用。" if mk else "")
     if not in_base:
-        zh = "口袋支点：这样工具要股价还在平台里（还没突破）的时候用。前 40 天的平台是 %s 到 %s，%s，现在用不上。" % (
+        zh = "口袋支点：这个工具要股价还在平台里（还没突破）的时候用。前 40 天的平台是 %s 到 %s，%s，现在用不上。" % (
             _usd(bot40), _usd(top40), "今天已经收在平台顶上方，算突破了，改看「突破当天买」或「突破后等回踩」" if t["close"] > top40 else "这个区间太宽（深 %s%%，超过三成五），不算平台" % r2((top40 - bot40) / top40 * 100))
         return {"算出来的": num, "中文": zh + mk_zh, "English": "Pocket pivot: price is not inside a base now, so it does not apply."}
     if not above:
@@ -225,7 +228,7 @@ def entry_vcp(ctx):
     rows = [{"高点": r2(x["高点"]), "高点日期": x["高点日期"], "低点": r2(x["低点"]), "低点日期": x["低点日期"], "回调": "%s%%" % r2(x["回调"])} for x in seq]
     num = {"这只票在上涨趋势里": up, "最近几次回调（从早到晚）": rows}
     if not up:
-        return {"算出来的": num, "中文": "波动一次比一次小以后买：这样工具是给强势股的中继平台用的。这只票现在不在上涨趋势里（收在 50 日线 %s %s，或 50 日线没在往上走），现在用不上。" % (
+        return {"算出来的": num, "中文": "波动一次比一次小以后买：这个工具是给强势股的中继平台用的。这只票现在不在上涨趋势里（收在 50 日线 %s %s，或 50 日线没在往上走），现在用不上。" % (
             _usd(m50 or 0), "下面" if (m50 and last < m50) else "附近"), "English": "VCP: the stock is not in an uptrend now, so it does not apply."}
     if len(seq) < 2:
         return {"算出来的": num, "中文": "波动一次比一次小以后买：最近半年里认不出「回调一次比一次浅」的样子（要至少两次回调、后一次比前一次浅）。现在用不上，等平台走出来再看。",
@@ -242,11 +245,11 @@ def entry_vcp(ctx):
     zh = "波动一次比一次小以后买：最近 %d 次回调分别是 %s，一次比一次浅%s。买点在最后那次回调的高点 %s：哪天放量收盘站上去就买，止损放最后那次回调的低点下面半个 ATR，也就是 %s。" % (
         len(rows), shape, "，量也在缩" if vol_shrink else "，但量没有跟着缩（这一条不够好）", _usd(pivot), _usd(st))
     if broke:
-        zh += "现价 %s 已经在买点上方%s。" % (_usd(last), "，离买点超过 5%%，不追了" if last > pivot * 1.05 else "，还在买点上方 5%% 以内")
+        zh += "现价 %s 已经在买点上方%s。" % (_usd(last), "，离买点超过 5%，不追了" if last > pivot * 1.05 else "，还在买点上方 5% 以内")
     else:
         zh += "现价 %s，还差 %s%% 到买点。" % (_usd(last), r2((pivot - last) / last * 100))
     if loose:
-        zh += "注意：最后那次回调还有 %s%%，不够紧（一般要收到 10%% 以内），松垮的平台别用这样工具。" % r2(seq[-1]["回调"])
+        zh += "注意：最后那次回调还有 %s%%，不够紧（一般要收到 10%% 以内），松垮的平台别用这个工具。" % r2(seq[-1]["回调"])
     return {"算出来的": num2, "中文": zh + szh, "English": "VCP: pullbacks %s shrinking; pivot %s, stop %s. %s" % (shape, _usd(pivot), _usd(st), sen)}
 
 
@@ -297,7 +300,7 @@ def add_new_base(ctx):
     since = [x for x in bases if x["突破日"] >= str(ctx["p"].get("entry_date"))[:10]]
     nth = len(bases) + (1 if cur else 0)
     num.update({"这一轮上涨里第几个平台（从站上 200 日线算起）": nth, "进场以后突破过的平台": [{"顶": r2(x["顶"]), "底": r2(x["底"]), "突破日": x["突破日"]} for x in since]})
-    gate = "" if (us is not None and us >= e) else ("先说前提：你的止损%s，还没挪到成本 %s 以上。这样工具要第一笔已经保本才加，现在不该加。下面的价位先给你备着。" % (
+    gate = "" if (us is not None and us >= e) else ("先说前提：你的止损%s，还没挪到成本 %s 以上。这个工具要第一笔已经保本才加，现在不该加。下面的价位先给你备着。" % (
         "没告诉我" if us is None else "在 %s" % _usd(us), _usd(e)))
     late = "注意：这已经是这一轮上涨里第 %d 个平台，第四五个平台以后突破常常是最后一冲，别再加。" % nth if nth >= 4 else ""
     if cur:
@@ -331,9 +334,9 @@ def add_pullback_50(ctx):
     num = {"进场价": r2(e), "50 日线": r2(m50), "离现价": "%s%%" % r2((ctx["last"] - m50) / ctx["last"] * 100), "进场以后碰过 50 日线几次（含今天）": len(touches),
            "进场以后放量跌破过": bool(broke), "今天碰到 50 日线（1% 以内）": bool(today_touch), "今天收在线上": bool(hold), "今天缩量（不到 50 日均量）": bool(quiet),
            "加的那部分止损（50 日线下一个 ATR）": r2(st)}
-    gate = "" if (us is not None and us >= e) else "前提：这样工具要第一笔已经赚钱、止损挪到成本上方才加（你的止损%s）。" % ("没告诉我" if us is None else "在 %s，还在成本 %s 下面" % (_usd(us), _usd(e)))
+    gate = "" if (us is not None and us >= e) else "前提：这个工具要第一笔已经赚钱、止损挪到成本上方才加（你的止损%s）。" % ("没告诉我" if us is None else "在 %s，还在成本 %s 下面" % (_usd(us), _usd(e)))
     if broke:
-        zh = "回踩不破再加：进场以后 %s 那天已经放量收破 50 日线，这样工具不用在放量跌破过的票上，现在不加。" % _d(b[broke[-1]])
+        zh = "回踩不破再加：进场以后 %s 那天已经放量收破 50 日线，这个工具不用在放量跌破过的票上，现在不加。" % _d(b[broke[-1]])
         return {"算出来的": num, "中文": gate + zh, "English": "Pullback add: the stock already broke the 50-day line on heavy volume since entry; do not add."}
     if today_touch and hold and quiet and first:
         num2, szh, sen = _merge_size(num, ctx, t["close"], st)
@@ -341,7 +344,7 @@ def add_pullback_50(ctx):
             _usd(m50), _usd(t["low"]), _usd(t["close"]), r2(t["volume"] / v50 * 100), _usd(st), szh)
         return {"算出来的": num2, "中文": gate + zh, "English": "Pullback add: first test of the 50-day (%s) held on light volume today; add at %s, stop %s. %s" % (_usd(m50), _usd(t["close"]), _usd(st), sen)}
     if not first:
-        zh = "回踩不破再加：进场以后已经回到过 50 日线 %d 次，这样工具只算第一次回踩；第二三次再回来，守住的把握小很多。现在 50 日线在 %s。" % (len([i for i in touches if i < len(b) - 1]), _usd(m50))
+        zh = "回踩不破再加：进场以后已经回到过 50 日线 %d 次，这个工具只算第一次回踩；第二三次再回来，守住的把握小很多。现在 50 日线在 %s。" % (len([i for i in touches if i < len(b) - 1]), _usd(m50))
         return {"算出来的": num, "中文": gate + zh, "English": "Pullback add: only the first test of the 50-day counts; this one is not the first."}
     zh = "回踩不破再加：50 日线现在在 %s，离现价 %s%%，进场以后还没回来碰过。等哪天价格回到线附近（1%% 以内）、收盘守在线上、量比平时小，那天收盘加；加的那部分止损放线下一个 ATR（按今天的线位是 %s）。放量跌破就不加了。50 日线每天会动，每天收盘后看一眼。" % (
         _usd(m50), r2((ctx["last"] - m50) / ctx["last"] * 100), _usd(st))
@@ -356,9 +359,19 @@ def add_after_breakeven(ctx):
     hh = max(x["high"] for x in seg); tgt = e + 1.5 * R
     num = {"进场价": r2(e), "第一笔止损": r2(fs), "从哪来": src, "一倍风险": r2(R), "进场以来最高": r2(hh), "默认挪成本的价（1.5 倍风险）": r2(tgt),
            "到过挪成本的价": hh >= tgt, "你现在的止损": r2(us) if us is not None else "没给"}
-    if us is not None and us >= e:
+    if us is not None and us >= e and ctx["last"] < us:
+        num["现在许加"] = False
+        zh = "保本以后才许加：你的止损 %s 在成本上方，但现在价格 %s 已经在止损下面，照规矩这笔该走了，不加。" % (_usd(us), _usd(ctx["last"]))
+    elif us is not None and us >= e:
         num["现在许加"] = True
         zh = "保本以后才许加：你的止损 %s 已经在成本 %s 上方，第一笔最坏也不亏了，许加。加的时候按加的那一笔自己的止损算股数，加完以后整笔的止损不低于成本。具体在哪加，看「新平台突破再加」或「回踩不破再加」。" % (_usd(us), _usd(e))
+    elif ctx["last"] < fs:
+        num["现在许加"] = False
+        zh = "保本以后才许加：第一笔止损 %s（%s），现在价格 %s 已经在止损下面，照规矩这笔该走了，不加。" % (_usd(fs), src, _usd(ctx["last"]))
+    elif hh >= tgt and ctx["last"] < e:
+        num["现在许加"] = False
+        zh = "保本以后才许加：进场以来最高到过 %s，过了挪成本的价 %s（1.5 倍风险）；照默认做法，那时止损就该挪到成本 %s，这笔回到成本时就该保本出场了。现在价格 %s，已经在成本下面、亏着，不加。" % (
+            _usd(hh), _usd(tgt), _usd(e), _usd(ctx["last"]))
     elif hh >= tgt:
         num["现在许加"] = "先挪止损"
         zh = "保本以后才许加：进场以来最高到过 %s，过了我们默认挪成本的价 %s（1.5 倍风险）。照默认做法，止损应该已经挪到成本 %s 了%s。先把止损挪到成本，挪完就许加。" % (

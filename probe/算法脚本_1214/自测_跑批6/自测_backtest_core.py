@@ -54,5 +54,16 @@ if __name__ == "__main__":
         same &= rs[0] == rs[1] == rs[2]
         r = json.loads(rs[0])
         out.append("## %s · %s\n\n%s\n\n逐笔（最近 5 笔）：`%s`\n" % (sym, title, r.get("中文") or r, json.dumps(r["算出来的"]["逐笔_最近30笔"][-5:], ensure_ascii=False)))
+    # 12-14 第二版加的：照原著卖、参数名写错要报错、规则名用中文、不到 20 笔不做随机对照
+    for sym, prm, title in (("KO", {"rule": "海龟"}, "海龟（20 日突破），卖法照原著，默认最近 10 年"),
+                            ("NVDA", {"rule": "康纳斯"}, "康纳斯两日 RSI，卖法照原著"),
+                            ("AAPL", {"rule": "海龟汤"}, "海龟汤（原著卖法算不了的那种）"),
+                            ("KO", {"rule": "down_streak", "n": 3, "hold": 5}, "参数名写错（hold）"),
+                            ("KO", {"rule": "乱写的规则"}, "规则名写错")):
+        bars, acts = load(sym)
+        rs = [json.dumps(B.main({"market": {"bars": bars, "actions": acts}}, prm), ensure_ascii=False, sort_keys=True) for _ in range(3)]
+        same &= rs[0] == rs[1] == rs[2]
+        r = json.loads(rs[0])
+        out.append("## %s · %s · 参数 `%s`\n\n%s\n" % (sym, title, json.dumps(prm, ensure_ascii=False), r.get("中文") or ("报错：" + r.get("error", ""))))
     print("同一组连跑 3 遍逐字相同：", same)
     open(os.path.join(HERE, "自测打印_backtest_core_1214.md"), "w", encoding="utf-8").write("\n".join(out))
