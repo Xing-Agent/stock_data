@@ -91,10 +91,12 @@ def _first_stop(ctx):
         if v is not None and v < e:
             return v, nm
     bars = ctx["daily_all"]; ed = p.get("entry_date")
-    pre = [b for b in bars if ed and _d(b) < str(ed)[:10]][-10:] or ctx["bars"][-10:]
-    est = min(b["low"] for b in pre) - 0.5 * ctx["atr"]
+    upto = [b for b in bars if ed and _d(b) < str(ed)[:10]]
+    pre = upto[-10:] or ctx["bars"][-10:]
+    a = ctx["K"].atr(upto[-(14 + 1):]) if len(upto) >= 2 else ctx["atr"]   # 进场那时候的 ATR（进场前一天为止的 14 天），不用今天的
+    est = min(b["low"] for b in pre) - 0.5 * a
     if est >= e:   # 进场价比那 10 天的最低还低（多半是低吸进的），估出来的止损在进场价上方，没法用
-        return e - ctx["atr"], "按进场价下方一个 ATR 估的"
+        return e - a, "按进场价下方一个 ATR 估的"
     return est, "按进场前 10 天最低减半个 ATR 估的"
 
 
