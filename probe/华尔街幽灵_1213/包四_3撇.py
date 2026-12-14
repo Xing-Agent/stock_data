@@ -16,14 +16,14 @@ FEE = 0.0005
 def 走(O, H, L, C, V, VA, A, RG, j, t, hi, lo, a, T, w1, w2, w3, 加, D, U, M, S, K, 加回法):
     """返回 pct, 种类(0没到第二个顶 1盘涨 2平了), 盘涨后突破过区间顶, 平了以后区间维持天数, 加回了没有, 加回那部分R, 加回那部分pct"""
     n = C.shape[0]; k = t + 1; E1 = O[k, j]
-    if not (E1 == E1): return np.nan, 0, 0, -1, 0, np.nan, np.nan
+    if not (E1 == E1): return np.nan, 0, 0, -1, 0, np.nan, np.nan, np.nan
     st = lo - 0.3 * a; R1 = E1 - st
-    if not (R1 > 0): return np.nan, 0, 0, -1, 0, np.nan, np.nan
+    if not (R1 > 0): return np.nan, 0, 0, -1, 0, np.nan, np.nan, np.nan
     mid = (hi + lo) / 2; h = hi - lo
     qty = w1; cost = w1 * E1; cash = -w1 * E1 * (1 + FEE); fills = 1
     上 = 0; 加二 = False; 加三 = False; brk = -1; pend2 = False; pend3 = False; 回踩低 = 0.0
     到目标 = False; P1 = 0.0; d1 = -1; 回调 = False; 低点 = 1e18; 种类 = 0; 区顶 = 0.0; 区底 = 0.0; d2 = -1
-    卖量 = 0.0; 突破过 = 0; 区间天 = -1; 加回 = 0; qB = 0.0; EB = 0.0; stB = 0.0; 破日 = -1; pendB = False; Rb = np.nan; Pb = np.nan; last = k
+    卖量 = 0.0; rB = np.nan; 突破过 = 0; 区间天 = -1; 加回 = 0; qB = 0.0; EB = 0.0; stB = 0.0; 破日 = -1; pendB = False; Rb = np.nan; Pb = np.nan; last = k
     for d in range(k, min(n, k + 121)):
         o = O[d, j]; hh = H[d, j]; l = L[d, j]; c = C[d, j]
         if not (c == c): continue
@@ -42,14 +42,14 @@ def 走(O, H, L, C, V, VA, A, RG, j, t, hi, lo, a, T, w1, w2, w3, 加, D, U, M, 
             else: 加三 = True
             pend2 = False; pend3 = False
         if pendB and o == o:
-            qB = 卖量; EB = o; cash -= qB * o * (1 + FEE); 加回 = 1; pendB = False
+            qB = 卖量; EB = o; cash -= qB * o * (1 + FEE); 加回 = 1; pendB = False; rB = (EB - stB) / EB
         # 止损（主仓位、加回那部分分开）
         if qB > 0 and l <= stB:
             px = min(o, stB) if o == o else stB; cash += qB * px * (1 - FEE)
             Rb = (px * (1 - FEE) - EB * (1 + FEE)) / (EB - stB); Pb = qB * (px - EB) * 100 / E1; qB = 0.0
         if d > k and qty > 0 and l <= st:
             px = min(o, st) if o == o else st; cash += qty * px * (1 - FEE); qty = 0.0
-        if qty <= 0 and qB <= 0 and d > k: return cash * 100 / E1, 种类, 突破过, 区间天, 加回, Rb, Pb
+        if qty <= 0 and qB <= 0 and d > k: return cash * 100 / E1, 种类, 突破过, 区间天, 加回, Rb, Pb, rB
         # 第二个顶
         if 种类 == 0:
             if not 到目标 and hh >= T: 到目标 = True; P1 = hh; d1 = d; 回调 = False; 低点 = 1e18
@@ -93,7 +93,7 @@ def 走(O, H, L, C, V, VA, A, RG, j, t, hi, lo, a, T, w1, w2, w3, 加, D, U, M, 
     if qB > 0:
         Rb = (C[last, j] * (1 - FEE) - EB * (1 + FEE)) / (EB - stB); Pb = qB * (C[last, j] - EB) * 100 / E1
     if 种类 == 2 and 区间天 < 0: 区间天 = last - d2
-    return (cash + (qty + qB) * C[last, j] * (1 - FEE)) * 100 / E1, 种类, 突破过, 区间天, 加回, Rb, Pb
+    return (cash + (qty + qB) * C[last, j] * (1 - FEE)) * 100 / E1, 种类, 突破过, 区间天, 加回, Rb, Pb, rB
 
 if __name__ == "__main__":
     rows = []

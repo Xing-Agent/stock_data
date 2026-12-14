@@ -49,9 +49,9 @@ def 走(O, H, L, C, V, VA, A, j, t, hi, lo, a, w1, w2, w3, 加, 硬, 失败走, 
     """加: 1 = 三笔加仓；0 = 不加（只用 w1 那一笔）。硬: 0 没有硬条件 / 1 算不过就不加 / 2 算不过减半加。
     返回: 盈亏（占计划总资金%）, 成交笔数, 有没有放量突破, 突破后有没有收回箱内, 出场原因(0止损 1到期 2突破失败走), 第一笔风险%"""
     n = C.shape[0]; k = t + 1; E1 = O[k, j]
-    if not (E1 == E1): return np.nan, 0, 0, 0, -1, np.nan
+    if not (E1 == E1): return np.nan, 0, 0, 0, -1, np.nan, -1
     st = lo - 0.3 * a; R1 = E1 - st
-    if not (R1 > 0): return np.nan, 0, 0, 0, -1, np.nan
+    if not (R1 > 0): return np.nan, 0, 0, 0, -1, np.nan, -1
     mid = (hi + lo) / 2; h = hi - lo
     qty = w1; cost = w1 * E1; cash = -w1 * E1 * (1 + FEE); fills = 1; half = False
     回箱日 = -9; last = k
@@ -80,10 +80,10 @@ def 走(O, H, L, C, V, VA, A, j, t, hi, lo, a, w1, w2, w3, 加, 硬, 失败走, 
             pend2 = False; pend3 = False
         if d > k and 失败走 and brk >= 0 and 回箱 == 1 and d == 回箱日 + 1:
             px = o if o == o else c
-            return (cash + qty * px * (1 - FEE)) / 1.0 * 100 / E1, fills, 有突破, 回箱, 2, R1 / E1 * 100
+            return (cash + qty * px * (1 - FEE)) / 1.0 * 100 / E1, fills, 有突破, 回箱, 2, R1 / E1 * 100, d - k
         if d > k and l <= st:
             px = min(o, st) if o == o else st
-            return (cash + qty * px * (1 - FEE)) * 100 / E1, fills, 有突破, 回箱, 0, R1 / E1 * 100
+            return (cash + qty * px * (1 - FEE)) * 100 / E1, fills, 有突破, 回箱, 0, R1 / E1 * 100, d - k
         if 平半 and (not half) and hh >= tg and d > k:
             px = max(o, tg) if o == o else tg
             cash += qty / 2 * px * (1 - FEE); cost = cost / 2; qty = qty / 2; half = True; st = max(st, cost / qty)
@@ -104,7 +104,7 @@ def 走(O, H, L, C, V, VA, A, j, t, hi, lo, a, w1, w2, w3, 加, 硬, 失败走, 
             brk = d; 有突破 = 1
         if brk >= 0 and 回箱 == 0 and d > brk and d <= brk + 6 and c < hi: 回箱 = 1; 回箱日 = d
         last = d
-    return (cash + qty * C[last, j] * (1 - FEE)) * 100 / E1, fills, 有突破, 回箱, 1, R1 / E1 * 100
+    return (cash + qty * C[last, j] * (1 - FEE)) * 100 / E1, fills, 有突破, 回箱, 1, R1 / E1 * 100, last - k
 
 if __name__ == "__main__":
     rows = []
