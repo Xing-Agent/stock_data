@@ -53,6 +53,31 @@ def 随机(O, H, L, C, J, ED, ds, dt, tstop, lo, hi, seed, K):
             M[k, i] = 甲(O, H, L, C, J[i], d, e, e * (1 - ds[i]), e * (1 + dt[i]), tstop)[0]
     return M
 
+@njit(cache=True)
+def 随机2(O, H, L, C, J, ED, g, mode, gmax, ds, dt, tstop, lo, hi, seed, K):
+    """下单办法和真单一样：第 0 层挂限价买（前一天收盘往下同样的百分比），第 1、2 层挂突破买（前一天收盘往上同样的百分比，高开超过同样比例不追）。
+    在实际进场日前后 20 个交易日里随便挑一天，挂不上就换一天（最多 30 次）；成交后止损、第一目标离成交价的百分比和真单一样。"""
+    np.random.seed(seed); n = len(J); M = np.full((K, n), np.nan)
+    for k in range(K):
+        for i in range(n):
+            j = J[i]
+            for _ in range(30):
+                d = ED[i] + np.random.randint(-20, 21)
+                if d - 1 < lo or d >= hi or not np.isfinite(O[d, j]) or not np.isfinite(C[d - 1, j]): continue
+                px = C[d - 1, j]
+                if mode == 0:
+                    lim = px * (1 - g[i])
+                    if L[d, j] <= lim:
+                        e = min(O[d, j], lim); M[k, i] = 甲(O, H, L, C, j, d, e, e * (1 - ds[i]), e * (1 + dt[i]), tstop)[0]; break
+                else:
+                    tr = px * (1 + g[i])
+                    if O[d, j] > tr:
+                        if O[d, j] - tr <= gmax[i] * px:
+                            e = O[d, j]; M[k, i] = 甲(O, H, L, C, j, d, e, e * (1 - ds[i]), e * (1 + dt[i]), tstop)[0]; break
+                    elif H[d, j] >= tr:
+                        e = tr; M[k, i] = 甲(O, H, L, C, j, d, e, e * (1 - ds[i]), e * (1 + dt[i]), tstop)[0]; break
+    return M
+
 def 连亏(j, ed, r):
     out = []
     for _, g in pd.DataFrame(dict(j=j, ed=ed, r=r)).sort_values(["j", "ed"]).groupby("j"):
@@ -63,7 +88,9 @@ def 连亏(j, ed, r):
     return np.array(out)
 
 def 指标(r, j=None, ed=None, 年数=1):
-    r = r[np.isfinite(r)]; n = len(r)
+    fm = np.isfinite(r)
+    if j is not None: j = j[fm]; ed = ed[fm]
+    r = r[fm]; n = len(r)
     if n == 0: return dict(笔数=0)
     pos = r[r > 0]; neg = r[r < 0]; top = np.sort(r)[::-1][:max(1, int(round(n * 0.15)))]
     d = dict(笔数=n, 一年几笔=round(n / 年数, 1), 每笔平均R=round(r.mean(), 3), 盈亏比=round(pos.mean() / -neg.mean(), 2) if len(pos) and len(neg) else None,
@@ -101,7 +128,7 @@ if __name__ == "__main__":
             if f3 is not None: m &= ~((s.第一目标价 - s.trig) / (s.trig - s.止损价) < f3)
             if f4: m &= ~(s.回踩天数比 > 1.5)
             E = 进(gap); m &= np.isfinite(E)
-            x = s[m].assign(E=E[m]); x = x.groupby(["j", "si"], sort=False).head(1)
+            x = s[m].assign(E=E[m], 突破价=s.trig[m], 高开上限=gap * s.a[m]); x = x.groupby(["j", "si"], sort=False).head(1)
             return x.assign(ed=x["T"] + 1, S=x.止损价, T1=x.第一目标价)
         cfgs += [("第1层 信号日+次日突破", 选()),
                  ("第1层 ★振幅 0.5", 选(rng=0.5)), ("第1层 ★振幅 0.7", 选(rng=0.7)), ("第1层 ★高开 0.2", 选(gap=0.2)), ("第1层 ★高开 0.4", 选(gap=0.4)),
@@ -116,23 +143,27 @@ if __name__ == "__main__":
                 y = x if q is None else x[x.强度 >= 1 - q]
                 if len(y) == 0: continue
                 Jy = y.j.values.astype(np.int64); ED = y.ed.values.astype(np.int64); Ey = y.E.values.astype(float); Sy = y.S.values.astype(float); Ty = y.T1.values.astype(float)
-                ds = (Ey - Sy) / Ey; dt = (Ty - Ey) / Ey
+                ds = (Ey - Sy) / Ey; dt = (Ty - Ey) / Ey; pcv = C[ED - 1, Jy]
+                if 名.startswith("第0层"): gg = (pcv - Ey) / pcv; mode = 0; gm = np.zeros(len(Ey))
+                else: gg = (y.突破价.values - pcv) / pcv; mode = 1; gm = y.高开上限.values / pcv
                 for ts, ts名 in ((15, "时间止损 15 天"), (0, "不加时间止损"), (10, "★时间止损 10 天"), (20, "★时间止损 20 天")):
                     if ts in (10, 20) and 名 != "第2层 四条全加": continue
                     if ts == 0 and 名 not in ("第0层 碰到 0.5 线就进", "第1层 信号日+次日突破", "第2层 四条全加"): continue
                     Rr = 批(O, H, L, C, Jy, ED, Ey, Sy, Ty, ts)
-                    M = 随机(O, H, L, C, Jy, ED, ds, dt, ts, lo, hi - 1, 1215, 200)
+                    M0 = 随机(O, H, L, C, Jy, ED, ds, dt, ts, lo, hi - 1, 1215, 50)
+                    M = 随机2(O, H, L, C, Jy, ED, gg, mode, gm, ds, dt, ts, lo, hi - 1, 1215, 200)
                     if 名 == "第2层 四条全加" and q is None and ts in (15, 0):
                         逐笔.append(pd.DataFrame(dict(段=段, j=Jy, 信号日=ED - 1, 进场日=ED, 进场价=Ey, 止损价=Sy, 第一目标价=Ty, 时间止损=ts, R=Rr)))
                     for 行 in ("合计", 1, -1, 0):
                         mk = np.ones(len(y), bool) if 行 == "合计" else (y.行情.values == 行)
                         if mk.sum() == 0: continue
-                        rr = Rr[mk]; mm = M[:, mk]; dm = np.nanmean(mm, axis=1)
+                        rr = Rr[mk]; mm = M[:, mk]; dm = np.nanmean(mm, axis=1); dm0 = np.nanmean(M0[:, mk], axis=1)
                         d = dict(段=段名[段], 层=名, 池子=池, 时间止损=ts名, 行情=行 if 行 == "合计" else 行名[行], **指标(rr, Jy[mk], ED[mk], 年数[段]))
                         rp = 指标(mm[:20].ravel())
                         d.update(随机_每笔平均R=round(float(np.nanmean(dm)), 3), 真单减随机=round(float(np.nanmean(rr) - np.nanmean(dm)), 3),
                                  真单在随机200次里的分位=round(float((dm < np.nanmean(rr)).mean() * 100), 1),
-                                 随机_整笔赚钱占比=rp.get("整笔赚钱占比"), 随机_利润因子=rp.get("利润因子"), 随机_胜率=rp.get("胜率_净赚过0点1R"))
+                                 随机_整笔赚钱占比=rp.get("整笔赚钱占比"), 随机_利润因子=rp.get("利润因子"), 随机_胜率=rp.get("胜率_净赚过0点1R"),
+                                 旁证_随机按开盘进_每笔平均R=round(float(np.nanmean(dm0)), 3), 旁证_真单在开盘进随机里的分位=round(float((dm0 < np.nanmean(rr)).mean() * 100), 1))
                         rows.append(d)
                 print(段, 名, 池, len(y), flush=True)
     T = pd.DataFrame(rows); T.to_csv(os.path.join(HERE, "表_进场一层一层加.csv"), index=False)
