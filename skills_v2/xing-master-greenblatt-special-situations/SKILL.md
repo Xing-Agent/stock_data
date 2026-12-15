@@ -48,7 +48,7 @@ master: greenblatt
 3. 确认证券、税务和资本结构
 4. 识别被迫行为与利益关系
 5. 分析管理层激励、独立成本和时间表
-6. 列出催化剂、失败路径和估值范围。🔴 分拆各部分值多少、加起来是多少：调 `skills/xing-fa-master/scripts/calc_valuation.py`，`tool` 传 `sotp`、各部分放 `segments`（调法照 `xing-master-damodaran-valuation` 里那段模板），不许自己写代码算；同一题几遍区间必须一样
+6. 列出催化剂、失败路径和估值范围。🔴 分拆各部分值多少、加起来是多少：先加载 `xing-fa-master`，再调 `skills/xing-fa-master/scripts/calc_valuation.py`（用 `source_skill_files` 直接调，不用读），`tool` 传 `sotp`、各部分放 `segments`（调法照 `xing-master-damodaran-valuation` 里那段模板），不许自己写代码算；同一题几遍区间必须一样
 
 ## 输出要求
 

@@ -34,12 +34,12 @@ master: damodaran
 - **方法结论**：该企业更适合 FCFF、FCFE、股息或其它模型的哪类逻辑（必须解释行业条件）；哪些是可核查事实，哪些是解释和模型假设。
 - **价值驱动因素**：利润率、现金转换、再投资回报、资本成本、终值敏感性和潜在低估原因/反证。
 - **数据覆盖**：每项字段来源、时间、单位及当前缺口。
-- 🔴 **算估值的数（现金流折现、同行倍数、分拆加总、几个比率）一律调固定脚本，不许自己写代码算。** 先读一次 `skills/xing-fa-master/scripts/calc_valuation.py`（只为拿调用编号），再调 `execute_python`，`code` 永远是这三行：
+- 🔴 **算估值的数（现金流折现、同行倍数、分拆加总、几个比率）一律调固定脚本，不许自己写代码算。** 🔴 先加载 `xing-fa-master` 这张卡（脚本在它名下，卡没加载脚本调不到），然后直接调 `execute_python` 跑 `skills/xing-fa-master/scripts/calc_valuation.py`（不用先读），`code` 永远是这三行：
   ```
   {"code":"import calc_valuation\n\ndef main(data, params):\n    return calc_valuation.main(data, params)\n",
    "datasets":[{"key":"market","symbol":"KO","interval":"1d","start_date":"<一个月前>","end_date":"<最近一个交易日>"}],
    "params_json":"{\"tool\":\"multiples\",\"metric\":\"net_income\",\"net_income\":7.7,\"unit\":\"十亿美元\",\"shares\":4.32,\"shares_unit\":\"十亿股\",\"peers\":[22,24,26,28],\"debt\":42.8,\"cash\":8.1}",
-   "source_read_refs":{"calc_valuation.py":"<上一步 Read 这份脚本的那次调用编号>"}}
+   "source_skill_files":["skills/xing-fa-master/scripts/calc_valuation.py"]}
   ```
   `tool` 四选一：`dcf`（`fcf` 或 `revenue` 加 `fcf_margin_pct`，`growth_pct`、`discount_pct`、`terminal_pct`）、`multiples`（`metric` 加同行倍数 `peers` 或 `low`、`mid`、`high`）、`sotp`（`segments` 一块一块给）、`ratios`。🔴 **脚本只管算：财报数、同行倍数、增长率这些输入要你从平台数据里取了传进去，取不到的照实说缺哪一项，不许编。** 参数名写错它会报错并列出认得的名字，照改重调。结果照脚本输出里「中文 / English」那一段写，区间和假设一个数都不改。
 - **边界**：用户要一个数时，用 `execute_python` 按现金流折现算一遍，给**价值区间**和三个最要紧的假设，并说清假设变一点区间变多少；🔴 第一句先报基准值，再报区间。区间的两头各用一组「偏保守 / 偏乐观」的假设算，每个假设只比基准挪一档（比如增长率 ±2 个点、折现率 ±1 个点），🔴 不许把三个假设同时拉到最极端；算出来高的一头超过低的一头两倍，说明假设放得太开，收一收再报，并写明两头各用的是什么假设；🔴 算出来的基准值和现价差得多（高或低超过三成）时，必须加一句大白话说清差在哪：「现价是 ××，比这个基准高（低）百分之几。这不等于它贵了（便宜了）：说明市场押的增长比我这组假设高（低），大约要每年增长 ×× 才撑得住现价。」不说买卖；写成「按这三个假设算出来的区间」。不给单一的确定目标价，不说买卖方向。
