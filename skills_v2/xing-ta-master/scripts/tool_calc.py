@@ -176,6 +176,7 @@ def kl_plan(bars, side, a, p):
     start = max(start, min_start)
     near, far = (lvl(start), lvl(kl_DEAD))
     stop = far + sign * 0.5 * a
+    stop, _rnd = kl__off_round(stop, a, sign)
     t1 = ev
     rr = lambda entry: round(abs(t1 - entry) / abs(entry - stop), 2) if entry != stop else None
     status = '有效'
@@ -196,8 +197,8 @@ def kl_plan(bars, side, a, p):
         else:
             zh.append('前面这一段跌得%s（幅度是 %.1f 倍 ATR），所以从反抽 %s 起等，也就是 %s；0.618（%s）是底线，收盘涨过就不等了。' % (grade, mult, start, kl_r2(near), kl_r2(far)))
             en.append('The prior down leg was %s (%.1f x ATR), so the waiting zone starts at the %s bounce, %s. The 0.618 level (%s) is the line in the sand: a close above it and the setup is off.' % ({'强': 'strong', '中': 'medium', '弱': 'weak'}[grade], mult, start, kl_r2(near), kl_r2(far)))
-        zh.append('第一目标：%s（这一段的终点）。第二目标：没有。到第一目标以后，剩下的按移动止损走。' % kl_r2(t1))
-        en.append('Target 1: %s (the end of the leg). There is no second target. After target 1, trail the stop on what is left.' % kl_r2(t1))
+        zh.append('第一目标：%s（这一段的终点）。第二目标：没有。到第一目标以后，剩下的这样走：止损挪到成本；之后日线收盘%s 20 日均线就全走。' % (kl_r2(t1), '跌破' if side == 'long' else '站回'))
+        en.append('Target 1: %s (the end of the leg). There is no second target. After target 1, manage what is left like this: move the stop to your entry price, then exit everything on a daily close %s the 20-day moving average.' % (kl_r2(t1), 'below' if side == 'long' else 'back above'))
         if abs(bars[-1]['close'] - t1) < 1.0 * a:
             _l = kl_r2(bars[-1]['close'])
             if side == 'long':
@@ -246,13 +247,13 @@ def kl_plan(bars, side, a, p):
             why_zh = '个股有财报和消息跳空，止损可能挡不住；也可以改用它所在板块的 ETF 来空。' if kind == 'stock' else ''
             why_en = ' Single stocks gap on earnings and news and a stop may not hold; shorting the sector ETF instead is also an option.' if kind == 'stock' else ''
             blk_zh = '这笔如果错了，从进场到计划失效线大约亏 %.1f%%。做空的仓位比做多小：按每笔最多亏账户的 0.25%% 算（做多是 0.5%%）。举个例子：10 万本金、这笔最多亏 250，在 %s 空、止损 %s，%s。%s' % (xpct, kl_r2(ent), kl_r2(stop), shares(n_s), why_zh) + ('到第一目标先平 75%，剩下的按移动止损走。' if kind == 'etf' else '') + SAME_ZH
-            blk_en = 'If this trade is wrong, the loss from entry to the invalidation line is about %.1f%%. A short is sized smaller than a long: risk_e at most 0.25%% of the account per trade (a long risks 0.5%%). Example: a $100,000 account risking $250, shorting at %s with the stop at %s, is %s.%s ' % (xpct, kl_r2(ent), kl_r2(stop), shares_en(n_s), why_en) + ('At target 1, close 75% first; trail the stop on the rest. ' if kind == 'etf' else '') + SAME_EN
+            blk_en = 'If this trade is wrong, the loss from entry to the invalidation line is about %.1f%%. A short is sized smaller than a long: risk at most 0.25%% of the account per trade (a long risks 0.5%%). Example: a $100,000 account risking $250, shorting at %s with the stop at %s, is %s.%s ' % (xpct, kl_r2(ent), kl_r2(stop), shares_en(n_s), why_en) + ('At target 1, close 75% first; trail the stop on the rest. ' if kind == 'etf' else '') + SAME_EN
     else:
         blk_zh = '现在没有能做的位置，所以先不谈买多少。等到了上面说的等待区、出了进场信号，把你的本金告诉我，我按那时的止损距离把股数算给你（规矩是一笔最多亏本金的 0.5%）。'
-        blk_en = 'There is no setup right now, so position size comes later. Once price reaches the waiting zone above and the entry signal shows, tell me your account size and I will work out the share count from the stop distance (the rule: risk_e at most 0.5% of the account on one trade).'
+        blk_en = 'There is no setup right now, so position size comes later. Once price reaches the waiting zone above and the entry signal shows, tell me your account size and I will work out the share count from the stop distance (the rule: risk at most 0.5% of the account on one trade).'
         if side == 'short':
             blk_zh += '做空的仓位比做多小：按一笔最多亏本金的 0.25% 算（做多是 0.5%）。'
-            blk_en += ' A short is sized smaller than a long: risk_e at most 0.25% of the account per trade (a long risks 0.5%).'
+            blk_en += ' A short is sized smaller than a long: risk at most 0.25% of the account per trade (a long risks 0.5%).'
     try:
         cap = float(p.get('capital') or 0)
     except (TypeError, ValueError):
@@ -283,7 +284,7 @@ def kl_plan(bars, side, a, p):
         e_use = ent
         r_use = risk_e
         n_use = int(min((500 if long_ else 250) / r_use, 100000.0 / e_use)) if r_use > 0 else 0
-        six = {'照这六行排（已经排好，直接写成大白话；数字不许改）': {'结论': '现价 %s，已经在等待区里，等进场信号' % kl_r2(bars[-1]['close']) if min(e_use, far) <= bars[-1]['close'] <= max(e_use, far) else '现价 %s，现在不%s，等%s到 %s 一带' % (kl_r2(bars[-1]['close']), '追' if long_ else '追空', '回踩' if long_ else '反抽', kl_r2(e_use)), '等待区': '%s 到 %s' % (kl_r2(e_use), kl_r2(far)), '进场': '到了等待区、1 小时线出%s信号再%s' % ('止跌' if long_ else '受阻', '买' if long_ else '空'), '止损': '%s（暂定；信号出来后按信号那根的%s再定）' % (kl_r2(stop), '最低点' if long_ else '最高点'), '股数（10 万本金的例子）': '约 %d 股' % n_use if n_use >= 1 else '不到 1 股', '第一目标': '%s，到了先平一部分，剩下的按移动止损走' % kl_r2(t1), '什么算错': '收盘%s %s，这份计划作废' % ('跌破' if long_ else '站回', kl_r2(far))}}
+        six = {'照这六行排（已经排好，直接写成大白话；数字不许改）': {'结论': '现价 %s，已经在等待区里，等进场信号' % kl_r2(bars[-1]['close']) if min(e_use, far) <= bars[-1]['close'] <= max(e_use, far) else '现价 %s，现在不%s，等%s到 %s 一带' % (kl_r2(bars[-1]['close']), '追' if long_ else '追空', '回踩' if long_ else '反抽', kl_r2(e_use)), '等待区': '%s 到 %s' % (kl_r2(e_use), kl_r2(far)), '进场': '到了等待区、1 小时线出%s信号再%s' % ('止跌' if long_ else '受阻', '买' if long_ else '空'), '止损': '%s（暂定；信号出来后按信号那根的%s再定）' % (kl_r2(stop), '最低点' if long_ else '最高点'), '股数（10 万本金的例子）': '约 %d 股' % n_use if n_use >= 1 else '不到 1 股', '第一目标': '%s，到了先平一部分；剩下的止损挪到成本，之后日线收盘%s 20 日均线就全走' % (kl_r2(t1), '跌破' if long_ else '站回'), '什么算错': '收盘%s %s，这份计划作废' % ('跌破' if long_ else '站回', kl_r2(far))}}
     honest = {}
     if ok and kind == 'stock':
         honest = {'最后一句实话（个股计划必带；放在整份方案最后，不许插在进场和止损中间，不许改写成「没有统计优势」这种话）': {'中文': '最后说句实话：这个进场位是按规矩算出来的参考位，拿过去的数据试过，它没有比随便挑一个位置更准。这份方案真正管用的是止损和仓位：错了亏得小，对了才有得赚。', 'English': 'One honest note: the entry level is a reference worked out by rule. Tested on past data, it was no more accurate than picking a level at random. What this plan really does for you is the stop and the size: small losses when wrong, room to win when right.'}}
@@ -380,6 +381,15 @@ def kl_infer_kind(p):
         return ''
     return 'crypto' if sym in kl__COINS else 'etf' if sym in kl__ETFS else 'stock'
 
+def kl__off_round(x, a, sign):
+    if not a or a <= 0 or x <= 0:
+        return (x, None)
+    step = 1 if x < 20 else 5 if x < 200 else 10
+    n = round(x / step) * step
+    if n > 0 and abs(x - n) < 0.15 * a:
+        return (n + sign * 0.15 * a, n)
+    return (x, None)
+
 def kl_hold_stop(sup, a, last):
     o = kl__hold_stop(sup, a, last)
     o['中文'] = '现价 %s。' % kl_r2(last) + o['中文']
@@ -391,6 +401,7 @@ def kl__hold_stop(sup, a, last):
         return {'中文': '下方一年内没有找到碰过的支撑位；保护线先放在现价下方 2 倍 ATR（%s），收盘跌破就走。' % kl_r2(last - 2 * a), 'English': 'No tested support below in the past year; put the protective line 2 x ATR below the price (%s) and exit on a close below it.' % kl_r2(last - 2 * a)}
     s1 = sup[0][0]
     line = s1 - 0.5 * a
+    line, _rnd = kl__off_round(line, a, -1)
     out = {'最近的支撑': s1, '保护线': kl_r2(line), '离现价': '%.1f%%' % ((line / last - 1) * 100), '中文': '你拿着多单的话，保护线放在 %s：下方最近的支撑是 %s，再让半个 ATR。收盘跌破 %s 就走，离现价 %.1f%%。' % (kl_r2(line), s1, kl_r2(line), (1 - line / last) * 100), 'English': 'If you are holding a long, put the protective line at %s: the nearest support below is %s, minus half an ATR. Exit on a close below %s, which is %.1f%% under the current price.' % (kl_r2(line), s1, kl_r2(line), (1 - line / last) * 100)}
     if len(sup) > 1:
         out['再下面一档支撑'] = sup[1][0]
@@ -399,6 +410,9 @@ def kl__hold_stop(sup, a, last):
     else:
         out['中文'] += '再下面一年内没有第二档碰过的支撑了，跌破保护线就不要再等。'
         out['English'] += ' There is no second tested support below it in the past year, so do not wait once the protective line breaks.'
+    if _rnd:
+        out['中文'] += '（保护线原本贴着整数关口 %s，那种位置容易被扫一下，所以往下多让了一点。）' % kl_r2(_rnd)
+        out['English'] += ' (The line would have sat right on the round number %s, where stops often get swept, so it is set a little lower.)' % kl_r2(_rnd)
     return out
 
 def kl_take_profit(sup, a, last, p):
@@ -446,7 +460,7 @@ def kl_downtrend_long(sup, res, a, last, short_plan, p, a_day=None):
         en.append('Catching a bounce: there is no tested support below in the past year, so there is nowhere to wait and no bounce entry this time. Nobody knows where the fall ends; do not buy ahead of it.')
     else:
         s1 = S[0]
-        stop = s1 - 1.0 * (a_day or a)
+        stop = kl__off_round(s1 - 1.0 * (a_day or a), a_day or a, -1)[0]
         risk = s1 - stop
         cnt1 = sup[0][1]
         zh.append('想抢反弹的话，这是逆势单，不是正常的买点。只在下方的支撑位等：%s（一年内碰过 %d 次）%s。' % (kl_r2(s1), cnt1, '，再下面一档 %s' % kl_r2(S[1]) if len(S) > 1 else '，再下面一年内没有第二档'))
@@ -712,6 +726,7 @@ K.price_moves = kl_price_moves
 K._ETFS = kl__ETFS
 K._COINS = kl__COINS
 K.infer_kind = kl_infer_kind
+K._off_round = kl__off_round
 K.hold_stop = kl_hold_stop
 K._hold_stop = kl__hold_stop
 K.take_profit = kl_take_profit
