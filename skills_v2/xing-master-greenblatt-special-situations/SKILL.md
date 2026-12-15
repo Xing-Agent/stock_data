@@ -48,7 +48,18 @@ master: greenblatt
 3. 确认证券、税务和资本结构
 4. 识别被迫行为与利益关系
 5. 分析管理层激励、独立成本和时间表
-6. 列出催化剂、失败路径和估值范围。🔴 分拆各部分值多少、加起来是多少：先加载 `xing-fa-master`，再调 `skills/xing-fa-master/scripts/calc_valuation.py`（用 `source_skill_files` 直接调，不用读），`tool` 传 `sotp`、各部分放 `segments`（调法照 `xing-master-damodaran-valuation` 里那段模板），不许自己写代码算；同一题几遍区间必须一样
+6. 列出催化剂、失败路径和估值范围。🔴 **「分拆后几部分各值多少」固定这样答，三遍要给同样的东西（2026-12-15）：**
+   - **只用这一张卡加 `xing-fa-master`（脚本在它名下）**，不再加载别的估值卡，不读脚本。
+   - **第一步**：取各部分的收入或利润（平台的财报、分部数据）。
+   - **取得到** → 调一次脚本：
+     ```
+     {"code":"import calc_valuation\n\ndef main(data, params):\n    return calc_valuation.main(data, params)\n",
+      "source_skill_files":["skills/xing-fa-master/scripts/calc_valuation.py"],
+      "params_json":"{\"tool\":\"sotp\",\"segments\":[{\"name\":\"航空航天\",\"metric\":\"ebitda\",\"value\":4.2,\"low\":14,\"mid\":16,\"high\":18}],\"unit\":\"十亿美元\",\"debt\":20,\"cash\":10,\"shares\":0.65,\"shares_unit\":\"十亿股\"}"}
+     ```
+     回答四块：每部分的估值区间和用的倍数、加起来的区间、和现在市值比、最要紧的一条假设。倍数用同行的公开倍数，写明是哪几家。
+   - **取不到分部数据** → 不编。固定回这三样：① 一句「各部分的收入和利润我们这边取不到，所以给不了分部的估值区间」；② 现在能确定的数（各家当前市值）；③ 转 `xing-gemini-fallback` 要一个公开的分部估值说法，压成两三句、标「通用资料，没经我们核实」。
+   - 🔴 参数名写错脚本会报错并列出认得的名字，照改一次；再不行按「取不到」那一条答。不许自己写代码算
 
 ## 输出要求
 

@@ -4,7 +4,7 @@
 ⚠ 平铺版：由 probe/算法脚本_1214/平铺打包.py 生成，不要手改；要改就改原文件，再重跑打包脚本。
 自己一个文件就能跑，不用 exec / compile，不去别处找文件。入口：main(data, params)，和原文件一样。
 做法：各份原文件的代码原样平铺在下面，只是每份自己定义的顶层名字加了前缀（key_levels → kl_、backtest_rules → rules_、backtest_core → core_），免得互相盖掉。
-原文件指纹（sha256 前 12 位）：skills_v2/xing-ta-master/scripts/key_levels.py cbf0e7b0e983；probe/算法脚本_1214/backtest_rules.py d24a7167f006；probe/算法脚本_1214/backtest_core.py dd801e0781d5
+原文件指纹（sha256 前 12 位）：skills_v2/xing-ta-master/scripts/key_levels.py 54e4e8222899；probe/算法脚本_1214/backtest_rules.py d24a7167f006；probe/算法脚本_1214/backtest_core.py dd801e0781d5
 """
 
 
@@ -279,6 +279,10 @@ def kl_plan(bars, side, a, p):
     else:
         zh.append("现在不做%s：%s。" % ("多" if side == "long" else "空", status))
         en.append("No %s setup right now: %s" % ("long" if side == "long" else "short", "the pullback has closed through the 0.618 line or the start of the leg, so this leg no longer counts." ))
+    # 进场价全篇只用一个：到第一目标不足 1.3 倍风险时用挪过的那个价（e13），否则用等待区近的一头。等待区、股数、仓位都按它算（测试-1 A-1215-03）。
+    ent = ((t1 + 1.3 * stop) / 2.3) if (ok and (rr(near) or 0) < 1.3) else near
+    risk_e = abs(ent - stop)
+    n_she = int(500 // risk_e) if risk_e > 0 else 0
     kind = kl_infer_kind(p)
     SAME_ZH = "你手上要是已经有同方向的单子（比如别的科技股、纳指、比特币），这几笔会一起涨跌；合起来最多亏的钱，别超过账户的 2%（常用的经验值，我们没拿历史试过）。"
     SAME_EN = "If you already hold other positions in the same direction (other tech stocks, the Nasdaq, bitcoin), they tend to move together. Keep the combined worst-case loss under 2% of the account (a common rule of thumb; we have not tested it on history)."
@@ -288,40 +292,40 @@ def kl_plan(bars, side, a, p):
         return ("约 %d 股" % n) if n >= 1 else "不到 1 股（止损离得远，所以很小）"
     def shares_en(n):
         return ("about %d shares" % n) if n >= 1 else "less than 1 share (the stop is far away, so the size is tiny)"
-    if ok and risk > 0 and near > 0:
-        xpct = risk / near * 100
+    if ok and risk_e > 0 and ent > 0:
+        xpct = risk_e / ent * 100
         ypct = min(100.0, 0.5 / xpct * 100)
         if side == "long":
-            blk_zh = ("这笔如果错了，从进场到计划失效线大约亏 %.1f%%。按每笔最多亏账户的 0.5%% 算（默认值，你可以改），这笔最多买账户的 %.0f%%。举个例子：10 万本金、这笔最多亏 500，在 %s 进、止损 %s，%s；把你的本金告诉我，我按你的算。" % (xpct, ypct, kl_r2(near), kl_r2(stop), shares(n_sh))) + SAME_ZH + WIN_ZH
-            blk_en = ("If this trade is wrong, the loss from entry to the invalidation line is about %.1f%%. Risking at most 0.5%% of the account per trade (a default you can change), this position can be at most %.0f%% of the account. Example: a $100,000 account risking $500, entering at %s with the stop at %s, is %s; tell me your account size and I will redo it. " % (xpct, ypct, kl_r2(near), kl_r2(stop), shares_en(n_sh))) + SAME_EN + " " + WIN_EN
+            blk_zh = ("这笔如果错了，从进场到计划失效线大约亏 %.1f%%。按每笔最多亏账户的 0.5%% 算（默认值，你可以改），这笔最多买账户的 %.0f%%。举个例子：10 万本金、这笔最多亏 500，在 %s 进、止损 %s，%s；把你的本金告诉我，我按你的算。" % (xpct, ypct, kl_r2(ent), kl_r2(stop), shares(n_she))) + SAME_ZH + WIN_ZH
+            blk_en = ("If this trade is wrong, the loss from entry to the invalidation line is about %.1f%%. Risking at most 0.5%% of the account per trade (a default you can change), this position can be at most %.0f%% of the account. Example: a $100,000 account risking $500, entering at %s with the stop at %s, is %s; tell me your account size and I will redo it. " % (xpct, ypct, kl_r2(ent), kl_r2(stop), shares_en(n_she))) + SAME_EN + " " + WIN_EN
         else:
             frac = 0.5      # 空单按一笔最多亏账户的 0.25% 算，是多单的一半；个股不再另减（Lin 2026-12-14 定）
-            n_s = int(min(n_sh * frac, 1e5 / near))
+            n_s = int(min(n_she * frac, 1e5 / ent))
             why_zh = "个股有财报和消息跳空，止损可能挡不住；也可以改用它所在板块的 ETF 来空。" if kind == "stock" else ""
             why_en = " Single stocks gap on earnings and news and a stop may not hold; shorting the sector ETF instead is also an option." if kind == "stock" else ""
-            blk_zh = ("这笔如果错了，从进场到计划失效线大约亏 %.1f%%。做空的仓位比做多小：按每笔最多亏账户的 0.25%% 算（做多是 0.5%%）。举个例子：10 万本金、这笔最多亏 250，在 %s 空、止损 %s，%s。%s" % (xpct, kl_r2(near), kl_r2(stop), shares(n_s), why_zh)) + ("到第一目标先平 75%，剩下的按移动止损走。" if kind == "etf" else "") + SAME_ZH
-            blk_en = ("If this trade is wrong, the loss from entry to the invalidation line is about %.1f%%. A short is sized smaller than a long: risk at most 0.25%% of the account per trade (a long risks 0.5%%). Example: a $100,000 account risking $250, shorting at %s with the stop at %s, is %s.%s " % (xpct, kl_r2(near), kl_r2(stop), shares_en(n_s), why_en)) + ("At target 1, close 75% first; trail the stop on the rest. " if kind == "etf" else "") + SAME_EN
+            blk_zh = ("这笔如果错了，从进场到计划失效线大约亏 %.1f%%。做空的仓位比做多小：按每笔最多亏账户的 0.25%% 算（做多是 0.5%%）。举个例子：10 万本金、这笔最多亏 250，在 %s 空、止损 %s，%s。%s" % (xpct, kl_r2(ent), kl_r2(stop), shares(n_s), why_zh)) + ("到第一目标先平 75%，剩下的按移动止损走。" if kind == "etf" else "") + SAME_ZH
+            blk_en = ("If this trade is wrong, the loss from entry to the invalidation line is about %.1f%%. A short is sized smaller than a long: risk_e at most 0.25%% of the account per trade (a long risks 0.5%%). Example: a $100,000 account risking $250, shorting at %s with the stop at %s, is %s.%s " % (xpct, kl_r2(ent), kl_r2(stop), shares_en(n_s), why_en)) + ("At target 1, close 75% first; trail the stop on the rest. " if kind == "etf" else "") + SAME_EN
     else:
         blk_zh = "现在没有能做的位置，所以先不谈买多少。等到了上面说的等待区、出了进场信号，把你的本金告诉我，我按那时的止损距离把股数算给你（规矩是一笔最多亏本金的 0.5%）。"
-        blk_en = "There is no setup right now, so position size comes later. Once price reaches the waiting zone above and the entry signal shows, tell me your account size and I will work out the share count from the stop distance (the rule: risk at most 0.5% of the account on one trade)."
+        blk_en = "There is no setup right now, so position size comes later. Once price reaches the waiting zone above and the entry signal shows, tell me your account size and I will work out the share count from the stop distance (the rule: risk_e at most 0.5% of the account on one trade)."
         if side == "short":
             blk_zh += "做空的仓位比做多小：按一笔最多亏本金的 0.25% 算（做多是 0.5%）。"
-            blk_en += " A short is sized smaller than a long: risk at most 0.25% of the account per trade (a long risks 0.5%)."
+            blk_en += " A short is sized smaller than a long: risk_e at most 0.25% of the account per trade (a long risks 0.5%)."
     try:
         cap = float(p.get("capital") or 0)
     except (TypeError, ValueError):
         cap = 0
     if cap > 0:
         last = bars[-1]["close"]
-        if ok and risk > 0 and near > 0:
+        if ok and risk_e > 0 and ent > 0:
             if side == "long":
-                n_c = int(min(cap * 0.005 / risk, cap / near))
+                n_c = int(min(cap * 0.005 / risk_e, cap / ent))
                 blk_zh += "按你说的本金 %s 算：这笔最多亏 %s（0.5%%），在 %s 进、止损 %s，%s，大约用掉本金的 %.0f%%。🔴 不是拿本金除以股价买满。" % (
-                    kl__money(cap), kl__money(cap * 0.005), kl_r2(near), kl_r2(stop), shares(n_c), min(100.0, n_c * near / cap * 100))
+                    kl__money(cap), kl__money(cap * 0.005), kl_r2(ent), kl_r2(stop), shares(n_c), min(100.0, n_c * ent / cap * 100))
                 blk_en += " On your account of $%s: the most this trade should lose is $%s (0.5%%); entering at %s with the stop at %s, that is %s, roughly %.0f%% of the account. Not the whole account divided by the share price." % (
-                    kl__usd(cap), kl__usd(cap * 0.005), kl_r2(near), kl_r2(stop), shares_en(n_c), min(100.0, n_c * near / cap * 100))
+                    kl__usd(cap), kl__usd(cap * 0.005), kl_r2(ent), kl_r2(stop), shares_en(n_c), min(100.0, n_c * ent / cap * 100))
             else:
-                n_c = int(min(cap * 0.005 / risk * frac, cap / near))
+                n_c = int(min(cap * 0.005 / risk_e * frac, cap / ent))
                 blk_zh += "按你说的本金 %s 算：这笔最多亏 %s（0.25%%），空单%s。" % (kl__money(cap), kl__money(cap * 0.0025), shares(n_c))
                 blk_en += " On your account of $%s: the most this trade should lose is $%s (0.25%%), so this short is %s." % (kl__usd(cap), kl__usd(cap * 0.0025), shares_en(n_c))
         elif side == "short":
@@ -344,8 +348,8 @@ def kl_plan(bars, side, a, p):
     six = {}
     if ok and risk > 0 and near > 0:
         long_ = side == "long"
-        e_use = (t1 + 1.3 * stop) / 2.3 if (rr(near) or 0) < 1.3 else near
-        r_use = abs(e_use - stop)
+        e_use = ent
+        r_use = risk_e
         n_use = int(min((500 if long_ else 250) / r_use, 1e5 / e_use)) if r_use > 0 else 0
         six = {"照这六行排（已经排好，直接写成大白话；数字不许改）": {
             "结论": ("现价 %s，已经在等待区里，等进场信号" % kl_r2(bars[-1]["close"])) if min(e_use, far) <= bars[-1]["close"] <= max(e_use, far)
