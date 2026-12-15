@@ -4,7 +4,7 @@
 ⚠ 平铺版：由 probe/算法脚本_1214/平铺打包.py 生成，不要手改；要改就改原文件，再重跑打包脚本。
 自己一个文件就能跑，不用 exec / compile，不去别处找文件。入口：main(data, params)，和原文件一样。
 做法：各份原文件的代码原样平铺在下面，只是每份自己定义的顶层名字加了前缀（key_levels → kl_、calc_valuation → cv_），免得互相盖掉。
-原文件指纹（sha256 前 12 位）：skills_v2/xing-ta-master/scripts/key_levels.py 4a7bc896e172；probe/算法脚本_1214/calc_valuation.py 027d5d47b93a
+原文件指纹（sha256 前 12 位）：skills_v2/xing-ta-master/scripts/key_levels.py f2f779c4481f；probe/算法脚本_1214/calc_valuation.py 027d5d47b93a
 """
 
 
@@ -850,7 +850,8 @@ def kl__main(data, params=None):
     short_data = len(daily) < 240 or n_days < 55
     if short_data and not p.get("allow_short_data"):
         return {"error": "行情没取全（日线 %d 根，要 240 根；5 分钟线 %d 个交易日，要 55 个）。数据不全算出来的价位会和平时不一样，所以这次先不算。" % (len(daily), n_days),
-                "怎么办": "照卡里那三行模板用 datasets 重取、重跑一次：日线 market 从一年前取起，5 分钟线 intraday 从三个月前取起。"
+                "怎么办": ("🔴 这次 data 里根本没有 5 分钟线（intraday）。这不是平台没数据，多半是没照模板调：code 只许那三行，行情只走 datasets（market 日线和 intraday 5min 写在同一次调用里），不许自己拼 data、不许把公司行动传成空列表。" if n_days == 0 else "") +
+                         "照卡里那三行模板用 datasets 重取、重跑一次：日线 market 从一年前取起，5 分钟线 intraday 从三个月前取起。"
                        "🔴 重取一次还是不够（比如上市不到一年的票、平台这次就是取不到），才在 params_json 里加 \"allow_short_data\": true 再跑；"
                        "那样跑出来的回答，第一句必须写脚本给的「数据提醒」。🔴 不许因为报这个错就不回答用户、让用户自己去传图。"}
     if len(daily) < 60:

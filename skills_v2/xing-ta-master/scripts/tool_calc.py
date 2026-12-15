@@ -672,7 +672,7 @@ def kl__main(data, params=None):
         n_days = 0
     short_data = len(daily) < 240 or n_days < 55
     if short_data and (not p.get('allow_short_data')):
-        return {'error': '行情没取全（日线 %d 根，要 240 根；5 分钟线 %d 个交易日，要 55 个）。数据不全算出来的价位会和平时不一样，所以这次先不算。' % (len(daily), n_days), '怎么办': '照卡里那三行模板用 datasets 重取、重跑一次：日线 market 从一年前取起，5 分钟线 intraday 从三个月前取起。🔴 重取一次还是不够（比如上市不到一年的票、平台这次就是取不到），才在 params_json 里加 "allow_short_data": true 再跑；那样跑出来的回答，第一句必须写脚本给的「数据提醒」。🔴 不许因为报这个错就不回答用户、让用户自己去传图。'}
+        return {'error': '行情没取全（日线 %d 根，要 240 根；5 分钟线 %d 个交易日，要 55 个）。数据不全算出来的价位会和平时不一样，所以这次先不算。' % (len(daily), n_days), '怎么办': ('🔴 这次 data 里根本没有 5 分钟线（intraday）。这不是平台没数据，多半是没照模板调：code 只许那三行，行情只走 datasets（market 日线和 intraday 5min 写在同一次调用里），不许自己拼 data、不许把公司行动传成空列表。' if n_days == 0 else '') + '照卡里那三行模板用 datasets 重取、重跑一次：日线 market 从一年前取起，5 分钟线 intraday 从三个月前取起。🔴 重取一次还是不够（比如上市不到一年的票、平台这次就是取不到），才在 params_json 里加 "allow_short_data": true 再跑；那样跑出来的回答，第一句必须写脚本给的「数据提醒」。🔴 不许因为报这个错就不回答用户、让用户自己去传图。'}
     if len(daily) < 60:
         return {'error': '日线不够', 'bars': len(daily), 'need': 60}
     sd = daily[-240:]
