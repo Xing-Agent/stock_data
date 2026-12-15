@@ -4,7 +4,7 @@
 ⚠ 平铺版：由 probe/算法脚本_1214/平铺打包.py 生成，不要手改；要改就改原文件，再重跑打包脚本。
 自己一个文件就能跑，不用 exec / compile，不去别处找文件。入口：main(data, params)，和原文件一样。
 做法：各份原文件的代码原样平铺在下面，只是每份自己定义的顶层名字加了前缀（key_levels → kl_、calc_returns → cr_），免得互相盖掉。
-原文件指纹（sha256 前 12 位）：skills_v2/xing-ta-master/scripts/key_levels.py 342e9917cdda；probe/算法脚本_1214/calc_returns.py 7d91b14650fa
+原文件指纹（sha256 前 12 位）：skills_v2/xing-ta-master/scripts/key_levels.py 4a7bc896e172；probe/算法脚本_1214/calc_returns.py 7d91b14650fa
 """
 
 
@@ -641,7 +641,7 @@ def kl_downtrend_long(sup, res, a, last, short_plan, p, a_day=None):
 
 
 # 按题只给用得上的几项（跑批-6 2026-12-15 的方案）：整份照常算完，最后再挑；留下的每一项和整份里的同一项逐字相同。
-kl__ALWAYS = ("现价这一句", "数据到", "最新收盘", "ATR14", "数据提醒")
+kl__ALWAYS = ("现价这一句", "数据到", "最新收盘", "ATR14", "数据提醒", "🔴 给模型看的")
 kl__NEED = {
     "buy":    kl__ALWAYS + ("日线行情", "主做", "大周期体检", "下跌行情里用户问", "回答照这个顺序写", "计划:long"),
     "short":  kl__ALWAYS + ("日线行情", "主做", "大周期体检", "回答照这个顺序写", "计划:short"),
@@ -889,6 +889,7 @@ def kl__main(data, params=None):
         "涨跌（已经算好，不许再另算）": kl_price_moves(daily),
         **({"数据提醒（回答第一句原样写）": {"中文": "这次行情没取全（日线 %d 根、5 分钟线 %d 个交易日），下面的价位是按手上这段算的，可能和平时算的不一样，先当参考。" % (len(daily), n_days),
                                    "English": "The price history came back incomplete this time (%d daily bars, %d days of 5-minute bars). The levels below are computed from what was available and may differ from a normal run; treat them as a rough guide." % (len(daily), n_days)}} if short_data else {}),
+        **({"🔴 给模型看的（不写给用户）：这次没收到 5 分钟线": "data 里没有 intraday，所以只按日线算了，没有 4 小时结构。原因多半是没照模板调：code 只许那三行，行情只走 datasets（market 日线 + intraday 5min 一起写），不许自己拼 data，不许把公司行动传成空列表。照模板重调一次（只许一次）；重调还是没有，再用这份结果并带上「数据提醒」那句。"} if n_days == 0 else {}),
         **kl__adv_note(daily, p),
         "日线行情": reg, "主做": {"long": "做多", "short": "做空", None: "区间打法（两边都只在箱体边上做）"}[main_side],
         "箱体": {"上沿": kl_r2(bh), "下沿": kl_r2(bl), "下三分之一线": kl_r2(bl + (bh - bl) / 3), "上三分之一线": kl_r2(bl + 2 * (bh - bl) / 3),

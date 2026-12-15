@@ -622,7 +622,7 @@ def downtrend_long(sup, res, a, last, short_plan, p, a_day=None):
 
 
 # 按题只给用得上的几项（跑批-6 2026-12-15 的方案）：整份照常算完，最后再挑；留下的每一项和整份里的同一项逐字相同。
-_ALWAYS = ("现价这一句", "数据到", "最新收盘", "ATR14", "数据提醒")
+_ALWAYS = ("现价这一句", "数据到", "最新收盘", "ATR14", "数据提醒", "🔴 给模型看的")
 _NEED = {
     "buy":    _ALWAYS + ("日线行情", "主做", "大周期体检", "下跌行情里用户问", "回答照这个顺序写", "计划:long"),
     "short":  _ALWAYS + ("日线行情", "主做", "大周期体检", "回答照这个顺序写", "计划:short"),
@@ -870,6 +870,7 @@ def _main(data, params=None):
         "涨跌（已经算好，不许再另算）": price_moves(daily),
         **({"数据提醒（回答第一句原样写）": {"中文": "这次行情没取全（日线 %d 根、5 分钟线 %d 个交易日），下面的价位是按手上这段算的，可能和平时算的不一样，先当参考。" % (len(daily), n_days),
                                    "English": "The price history came back incomplete this time (%d daily bars, %d days of 5-minute bars). The levels below are computed from what was available and may differ from a normal run; treat them as a rough guide." % (len(daily), n_days)}} if short_data else {}),
+        **({"🔴 给模型看的（不写给用户）：这次没收到 5 分钟线": "data 里没有 intraday，所以只按日线算了，没有 4 小时结构。原因多半是没照模板调：code 只许那三行，行情只走 datasets（market 日线 + intraday 5min 一起写），不许自己拼 data，不许把公司行动传成空列表。照模板重调一次（只许一次）；重调还是没有，再用这份结果并带上「数据提醒」那句。"} if n_days == 0 else {}),
         **_adv_note(daily, p),
         "日线行情": reg, "主做": {"long": "做多", "short": "做空", None: "区间打法（两边都只在箱体边上做）"}[main_side],
         "箱体": {"上沿": r2(bh), "下沿": r2(bl), "下三分之一线": r2(bl + (bh - bl) / 3), "上三分之一线": r2(bl + 2 * (bh - bl) / 3),
