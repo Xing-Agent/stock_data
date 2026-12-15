@@ -4,7 +4,7 @@
 ⚠ 平铺版：由 probe/算法脚本_1214/平铺打包.py 生成，不要手改；要改就改原文件，再重跑打包脚本。
 自己一个文件就能跑，不用 exec / compile，不去别处找文件。入口：main(data, params)，和原文件一样。
 做法：各份原文件的代码原样平铺在下面，只是每份自己定义的顶层名字加了前缀（key_levels → kl_、backtest_rules → rules_、backtest_core → core_），免得互相盖掉。
-原文件指纹（sha256 前 12 位）：skills_v2/xing-ta-master/scripts/key_levels.py d93831b5ec4b；probe/算法脚本_1214/backtest_rules.py d24a7167f006；probe/算法脚本_1214/backtest_core.py dd801e0781d5
+原文件指纹（sha256 前 12 位）：skills_v2/xing-ta-master/scripts/key_levels.py cbf0e7b0e983；probe/算法脚本_1214/backtest_rules.py d24a7167f006；probe/算法脚本_1214/backtest_core.py dd801e0781d5
 """
 
 
@@ -613,9 +613,53 @@ def kl_downtrend_long(sup, res, a, last, short_plan, p, a_day=None):
                    "用户没问做空就不写做空计划；这一项代替做多计划，「计划 → long」那一份这次不写。仓位就用这里的，不再写「仓位这一段」。"}
 
 
+# 按题只给用得上的几项（跑批-6 2026-12-15 的方案）：整份照常算完，最后再挑；留下的每一项和整份里的同一项逐字相同。
+kl__ALWAYS = ("现价这一句", "数据到", "最新收盘", "ATR14", "数据提醒")
+kl__NEED = {
+    "buy":    kl__ALWAYS + ("日线行情", "主做", "大周期体检", "下跌行情里用户问", "回答照这个顺序写", "计划:long"),
+    "short":  kl__ALWAYS + ("日线行情", "主做", "大周期体检", "回答照这个顺序写", "计划:short"),
+    "stop":   kl__ALWAYS + ("日线行情", "上方阻力", "下方支撑", "用户拿着多单问"),
+    "price":  kl__ALWAYS + ("涨跌",),
+    "levels": kl__ALWAYS + ("日线行情", "主做", "箱体", "上方阻力", "下方支撑"),
+}
+
+
+def kl__only_lang(x, lang):
+    drop = "English" if lang == "zh" else "中文"
+    if isinstance(x, dict):
+        return {k: kl__only_lang(v, lang) for k, v in x.items() if k != drop}
+    if isinstance(x, list):
+        return [kl__only_lang(v, lang) for v in x]
+    return x
+
+
+def kl__pick(full, need, lang):
+    """need、lang 没传或认不出：原样全给，和以前完全一样。"""
+    if not isinstance(full, dict) or "error" in full:
+        return full
+    out = full
+    if need in kl__NEED:
+        out = {}
+        for k, v in full.items():
+            if k == "计划" and isinstance(v, dict):
+                sides = {sd: pv for sd, pv in v.items() if ("计划:" + sd) in kl__NEED[need]}
+                if sides:
+                    out[k] = sides
+            elif k.startswith(kl__NEED[need]):
+                out[k] = v
+    if lang in ("zh", "en"):
+        out = kl__only_lang(out, lang)
+    return out
+
+
 def kl_main(data, params=None):
     try:
-        return kl__main(data, params)
+        p = kl__as_params(params)
+        need = str(p.pop("need", "")).lower() if isinstance(p, dict) else ""
+        lang = str(p.pop("lang", "")).lower() if isinstance(p, dict) else ""
+        if need == "buy" and str(p.get("side", "")).lower() == "short":
+            need = "short"
+        return kl__pick(kl__main(data, p), need, lang)
     except Exception as e:   # 不让脚本报错中断：把原因交回去，模型照卡里的规矩手算
         return {"error": "脚本没算成", "原因": type(e).__name__ + ": " + str(e)[:200],
                 "怎么办": "不要自己另写代码重算。照卡里那三行模板原样再调一次；还不成就照卡里的规矩手算，并说明这次没用固定脚本。"}
@@ -872,6 +916,10 @@ K._hold_stop = kl__hold_stop
 K.take_profit = kl_take_profit
 K._adv_note = kl__adv_note
 K.downtrend_long = kl_downtrend_long
+K._ALWAYS = kl__ALWAYS
+K._NEED = kl__NEED
+K._only_lang = kl__only_lang
+K._pick = kl__pick
 K.main = kl_main
 K._as_params = kl__as_params
 K._as_set = kl__as_set

@@ -15,7 +15,7 @@
   · 每份原文件末尾的 if __name__ == "__main__" 那段去掉，成品自己有一个。
   · 打完检查：成品里不能出现 exec( / compile( / ModuleType / import key_levels / import backtest_ / sys.path / importlib。
 
-用法：python3 平铺打包.py            → 出 probe/算法脚本_1214/成品_平铺/ 三份 + probe/工具算_1213/成品/tool_calc.py
+用法：python3 平铺打包.py            → 出 probe/算法脚本_1214/成品_平铺/ 四份 + probe/工具算_1213/成品/tool_calc.py
       python3 平铺打包.py --check    → 再在空目录里和原文件逐字比
 """
 import ast, glob, hashlib, io, json, os, re, shutil, subprocess, sys, tempfile, tokenize
@@ -223,7 +223,8 @@ def build_calc():
              "\n\nmain = core_main\nrun = core_run\nrules_main = rules_main   # 只列信号、不回测时用\n"]
     paths.append(write(os.path.join(out, "backtest.py"), "回测成品（平铺版）= 回测底座 backtest_core + 进场规则 backtest_rules + key_levels。", [km, rm, cm], parts))
     for name, pre, title in (("calc_returns", "cr_", "收益算术成品（平铺版）= calc_returns + key_levels。"),
-                             ("calc_valuation", "cv_", "估值算术成品（平铺版）= calc_valuation + key_levels。")):
+                             ("calc_valuation", "cv_", "估值算术成品（平铺版）= calc_valuation + key_levels。"),
+                             ("calc_personal", "cp_", "个人算数成品（平铺版，V3 小星用）= calc_personal + key_levels。")):
         m = Mod(name, os.path.join(HERE, name + ".py"), pre)
         def sp(s, nm=name):
             s, n = drop_nodes(s, ast.parse(s), is_kl_import, lambda x: "# 平铺版：K 由同一个文件里的盒子提供\n")
@@ -310,8 +311,10 @@ def check():
     cases = P1._cases()
     orig = {"backtest": _load(os.path.join(HERE, "backtest_core.py"), "bc_o").main,
             "calc_returns": _load(os.path.join(HERE, "calc_returns.py"), "cr_o").main,
-            "calc_valuation": _load(os.path.join(HERE, "calc_valuation.py"), "cv_o").main}
-    for prod in ("backtest", "calc_returns", "calc_valuation"):
+            "calc_valuation": _load(os.path.join(HERE, "calc_valuation.py"), "cv_o").main,
+            "calc_personal": _load(os.path.join(HERE, "calc_personal.py"), "cp_o").main}
+    cases = cases + personal_cases()
+    for prod in ("backtest", "calc_returns", "calc_valuation", "calc_personal"):
         mine = [(d, p) for k, d, p in cases if k == prod]
         n, b, e = _cmp(os.path.join(HERE, "成品_平铺", prod + ".py"), orig[prod], mine, tmp)
         print("%s（平铺版）：%d 组，逐字相同 %d 组（其中报错的 %d 组也和原文件报得一样）" % (prod, n, n - b, e)); total += n; bad_all += b
@@ -325,6 +328,26 @@ def check():
     print("tool_calc（平铺版，%d 样工具）：%d 组，逐字相同 %d 组（其中报错的 %d 组也和原文件报得一样）" % (len(T.TOOLS), n, n - b, e)); total += n; bad_all += b
     print("合计 %d 组，对不上 %d 组；空目录：%s" % (total, bad_all, tmp))
     return bad_all
+
+
+def personal_cases():
+    import gzip
+    def load(sym):
+        d = sorted([r for r in json.load(gzip.open(os.path.join(ROOT, "market_ext_1105", sym, "daily.json.gz"), "rt"))["data"] if r.get("close") and r["date"][:10] <= "2021-12-31"], key=lambda r: r["date"])
+        return {"bars": [{"date": r["date"][:10], "open": r["open"], "high": r["high"], "low": r["low"], "close": r["close"], "volume": r["volume"]} for r in d],
+                "actions": [{"action_type": "split", "effective_date": r["date"][:10], "split_coefficient": float(r["split_coefficient"])} for r in d if float(r.get("split_coefficient") or 1) != 1]}
+    data = {"NVDA": load("NVDA"), "TSLA": load("TSLA"), "KO": load("KO")}
+    PR = [{"symbol": "NVDA", "shares": 50, "cost": 200, "sector": "半导体"}, {"symbol": "TSLA", "shares": 20, "cost": 700, "sector": "汽车"}, {"symbol": "KO", "shares": 100, "cost": 55}]
+    P2 = [{"symbol": "AAA", "shares": 100, "cost": 50, "price": 100, "sector": "科技"}, {"symbol": "BBB", "shares": 200, "cost": 20, "price": 30, "sector": "科技"}, {"symbol": "CCC", "shares": 50, "cost": 80, "price": 40}]
+    out = []
+    for d, pos in ((data, PR), ({}, P2)):
+        for prm in ({"calc": "concentration"}, {"calc": "scenario", "move_pct": -25}, {"calc": "scenario", "move_pct": 10, "symbol": pos[0]["symbol"]},
+                    {"calc": "size", "symbol": pos[2]["symbol"], "risk_pct": 1, "max_single_pct": 20, "entry": 60, "stop": 55},
+                    {"calc": "size", "symbol": pos[0]["symbol"], "risk_pct": 0.5, "max_single_pct": 30},
+                    {"calc": "over_limit", "max_single_pct": 25, "max_sector_pct": 40}, {"calc": "乱写"}, {"calc": "concentration", "positons": pos}):
+            out.append(("calc_personal", d, dict(prm, positions=pos, cash=5000) if "positons" not in prm else prm))
+    out.append(("calc_personal", data, {"calc": "size", "symbol": "KO", "account_value": 50000, "risk_pct": 1, "max_single_pct": 20}))
+    return out
 
 
 def tool_cases(T):
