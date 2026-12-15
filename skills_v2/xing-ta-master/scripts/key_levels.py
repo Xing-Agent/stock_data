@@ -594,9 +594,53 @@ def downtrend_long(sup, res, a, last, short_plan, p, a_day=None):
                    "用户没问做空就不写做空计划；这一项代替做多计划，「计划 → long」那一份这次不写。仓位就用这里的，不再写「仓位这一段」。"}
 
 
+# 按题只给用得上的几项（跑批-6 2026-12-15 的方案）：整份照常算完，最后再挑；留下的每一项和整份里的同一项逐字相同。
+_ALWAYS = ("现价这一句", "数据到", "最新收盘", "ATR14", "数据提醒")
+_NEED = {
+    "buy":    _ALWAYS + ("日线行情", "主做", "大周期体检", "下跌行情里用户问", "回答照这个顺序写", "计划:long"),
+    "short":  _ALWAYS + ("日线行情", "主做", "大周期体检", "回答照这个顺序写", "计划:short"),
+    "stop":   _ALWAYS + ("日线行情", "上方阻力", "下方支撑", "用户拿着多单问"),
+    "price":  _ALWAYS + ("涨跌",),
+    "levels": _ALWAYS + ("日线行情", "主做", "箱体", "上方阻力", "下方支撑"),
+}
+
+
+def _only_lang(x, lang):
+    drop = "English" if lang == "zh" else "中文"
+    if isinstance(x, dict):
+        return {k: _only_lang(v, lang) for k, v in x.items() if k != drop}
+    if isinstance(x, list):
+        return [_only_lang(v, lang) for v in x]
+    return x
+
+
+def _pick(full, need, lang):
+    """need、lang 没传或认不出：原样全给，和以前完全一样。"""
+    if not isinstance(full, dict) or "error" in full:
+        return full
+    out = full
+    if need in _NEED:
+        out = {}
+        for k, v in full.items():
+            if k == "计划" and isinstance(v, dict):
+                sides = {sd: pv for sd, pv in v.items() if ("计划:" + sd) in _NEED[need]}
+                if sides:
+                    out[k] = sides
+            elif k.startswith(_NEED[need]):
+                out[k] = v
+    if lang in ("zh", "en"):
+        out = _only_lang(out, lang)
+    return out
+
+
 def main(data, params=None):
     try:
-        return _main(data, params)
+        p = _as_params(params)
+        need = str(p.pop("need", "")).lower() if isinstance(p, dict) else ""
+        lang = str(p.pop("lang", "")).lower() if isinstance(p, dict) else ""
+        if need == "buy" and str(p.get("side", "")).lower() == "short":
+            need = "short"
+        return _pick(_main(data, p), need, lang)
     except Exception as e:   # 不让脚本报错中断：把原因交回去，模型照卡里的规矩手算
         return {"error": "脚本没算成", "原因": type(e).__name__ + ": " + str(e)[:200],
                 "怎么办": "不要自己另写代码重算。照卡里那三行模板原样再调一次；还不成就照卡里的规矩手算，并说明这次没用固定脚本。"}
