@@ -4,7 +4,7 @@
 ⚠ 这是打包脚本 probe/算法脚本_1214/打成单文件.py 生成的成品，不要手改；要改就改原文件，再重跑打包脚本。
 自己一个文件就能跑：不用 key_levels.py，也不用别的文件。入口：main(data, params)，和原文件一样。
 里面装了：key_levels 子集（_BTC_SYMS、_as_data、_as_params、_as_set、_clean、_from_tool_result、_rows、adjust_for_splits）、backtest_rules、backtest_core
-原文件指纹（sha256 前 12 位）：skills_v2/xing-ta-master/scripts/key_levels.py f2f779c4481f；probe/算法脚本_1214/backtest_rules.py d24a7167f006；probe/算法脚本_1214/backtest_core.py dd801e0781d5
+原文件指纹（sha256 前 12 位）：skills_v2/xing-ta-master/scripts/key_levels.py 4718cf976548；probe/算法脚本_1214/backtest_rules.py d24a7167f006；probe/算法脚本_1214/backtest_core.py dd801e0781d5
 """
 import types as _types
 
