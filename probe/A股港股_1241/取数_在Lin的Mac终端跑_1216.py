@@ -4,7 +4,8 @@
     pip3 install --user baostock pandas requests
     python3 取数_在Lin的Mac终端跑_1216.py
 输出放到 ~/Downloads/market_cn_1213/，跑完数据-1 自己拿走、推仓库，Lin 不用管 git。
-断了重跑同一行，已取到的跳过。大约 2~3 小时（A 股 5 千多只，一只一只取）。
+断了重跑同一行，已取到的跳过。A 股在美国连 BaoStock 慢（一只约 20 秒），用分片并行：
+    for k in 0 1 2 3 4 5 6 7 8 9; do python3 取数_在Lin的Mac终端跑_1216.py a $k/10 & done; python3 取数_在Lin的Mac终端跑_1216.py hk; wait
 
 取什么：
   A 股（BaoStock）：名单（含退市）、每只日线 2004 起【不复权】+ 停牌、ST、换手率，另一份复权因子；5 个指数日线；3 只票 60 分钟线试一下
@@ -37,6 +38,7 @@ def part_a():
             rows.append(rs.get_row_data())
         return pd.DataFrame(rows, columns=rs.fields), rs.error_code, rs.error_msg
 
+    SH = [a for a in sys.argv[1:] if '/' in a]
     # 1) 名单（含退市）：type 1=股票 2=指数；status 1=上市 0=退市
     lst, ec, em = q(bs.query_stock_basic())
     lst.to_csv(OUT + 'a_list_baostock原样.csv', index=False, encoding='utf-8-sig')
@@ -55,6 +57,10 @@ def part_a():
     # 2) 每只日线（不复权）+ 停牌 + ST；复权因子
     F = 'date,code,open,high,low,close,preclose,volume,amount,turn,tradestatus,pctChg,isST'
     codes = st['代码'].tolist()
+    SH = [a for a in sys.argv[1:] if '/' in a]          # 分片：python3 脚本 a 3/8 → 只取第 3 片（共 8 片）
+    if SH:
+        k, n = map(int, SH[0].split('/'))
+        codes = codes[k::n]
     fail = []
     for i, c in enumerate(codes):
         f = f'{OUT}a_daily/{c}.csv'
@@ -71,9 +77,11 @@ def part_a():
             df, ec, em = q(bs.query_adjust_factor(code=c, start_date='1990-01-01', end_date=TODAY))
             if ec == '0': df.to_csv(fa, index=False)
             else: fail.append((c, 'adjfactor', em))
-        if i % 200 == 0: log(f'A 股 {i}/{len(codes)}')
+        if i % 100 == 0: log(f'A 股 {SH[0] if SH else ""} {i}/{len(codes)}')
     log(f'A 股日线完成，失败 {len(fail)} 只：{fail[:30]}')
 
+    if SH and not SH[0].startswith('0/'):
+        bs.logout(); return
     # 3) 指数
     IDX = {'sh.000300': '沪深300', 'sh.000905': '中证500', 'sh.000852': '中证1000', 'sh.000001': '上证综指', 'sz.399006': '创业板指'}
     for c, n in IDX.items():
