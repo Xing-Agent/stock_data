@@ -131,8 +131,14 @@ def build_main(v, start='2005-01-01'):
         if t not in panel[cur][1].index:
             continue
         r = panel[cur][1].loc[t]
+        # 近远月：当天比主力晚到期、持仓最大的那个合约（算「近月贵还是远月贵」用，当天收盘知道）
+        far = [c for c in codes if panel[c][0] > panel[cur][0] and t in panel[c][1].index]
+        fc = max(far, key=lambda c: panel[c][1].open_interest.get(t, 0)) if far else None
+        y0, m0 = panel[cur][0]
         rows.append(dict(date=t, open=r.open, high=r.high, low=r.low, close=r.close, px=r.close, contract=cur,
-                         volume=r.volume, oi=r.open_interest))
+                         volume=r.volume, oi=r.open_interest,
+                         far_close=panel[fc][1].close.get(t) if fc else np.nan,
+                         far_months=((panel[fc][0][0] - y0) * 12 + panel[fc][0][1] - m0) if fc else np.nan))
     d = pd.DataFrame(rows).set_index('date')
     # 价差调整：从后往前累加
     adj = pd.Series(0.0, index=d.index)
