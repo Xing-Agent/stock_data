@@ -110,6 +110,7 @@ description: 技术面大师（Sniper 体系）。用户问某只股票或 BTC�
 | 追问「为什么是这些价位」「五道闸是什么」「仓位上限怎么算」、要完整版的计划表、脚本跑不了要手工出计划 | `references/ref_plan_full.md` |
 | 追问做空的细节：顶部空单怎么试、区间里怎么空、大顶派发怎么认 | `references/ref_short.md` |
 | 用户难受、兴奋、怕错过，或者下单前来聊两句想确认自己是不是冲动 | `references/experience_playbook.md` 第七节 |
+| 计划给完以后接着聊：平了后悔、看不懂想先平、想撤、要去睡觉、替朋友问、复盘一段没做的行情、开盘头半小时怎么办、周末横盘、两只一起看、说「看不清」、拿不准是哪种中继 | `references/ref_followup.md` |
 | 行情在跌：怎么减仓、反弹能不能空、被套怎么办的细则 | `references/ref_falling.md` |
 | 传了 K 线截图、问图上是什么形态、取不到行情要从截图读价位 | `references/ref_chart.md` |
 | 想换一种止损、止盈、进场、仓位的办法；小周期上怎么挑进场点；做币的人问资金费率说明什么 | `references/toolbox.md` |
