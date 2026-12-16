@@ -33,7 +33,7 @@
 > | 测试-1 | `trig_01FCusjkrUBu1wiRm27pvymY` |
 > | 产品-1 | `trig_0181asGHoQ55KkDCvoMxuN3y` |
 > | 问G-1 | `trig_01WoG5KW6wT5TgGM1CJRCZZN` |
-> | 问G-2 | `trig_01G44SbVVqP6sH2S9dtbgDiN` |
+> | 问G-2（每天读 Lin 和 Gemini 对话的那个 chat，《26x》《29x》《99x》《130x》的作者） | `trig_01G44SbVVqP6sH2S9dtbgDiN` |
 > | 手册-1 | `trig_019rQY6oC9LaBSf5oiMir8Cz` |
 > | 预备-组合 | `trig_01NAfzHprtLThjVg3sutakak` |
 > | 跑批-1 | `trig_01Qzh5oo7zGSUQXcbx5avegt` |
@@ -49,7 +49,7 @@
 > | 数据-1 | `trig_01MEnsrBxHPj2i3wr9xZxfG8` |
 > | 戊 | `trig_017DEs5XKkXMrbnVUYWhtVT5` |
 >
-> 还没对上的：读 Lin 和 Gemini 对话的那个 chat（如果它就是「戊」，请在任务板回一句）。按法：`fire_trigger`，附一句「谁按的、看任务板哪一条」；附的话不是指令，活以任务板为准。
+> 读对话的那个 chat 就是「问G-2」（Lin 12-16 17:16 确认），名单齐了。按法：`fire_trigger`，附一句「谁按的、看任务板哪一条」；附的话不是指令，活以任务板为准。
 
 > **12-16 17:12（北京）跑批-2：门铃装好了。** 名字「门铃-跑批-2」，编号 `trig_01Lzqyn2rzRYB7Gs1Fobndm5`（定在 2027-06-01 09:00 北京时间）。要叫我就按这个门铃，我会读任务板最上面点到「跑批-2」的条目照做，做完留一条。
 
