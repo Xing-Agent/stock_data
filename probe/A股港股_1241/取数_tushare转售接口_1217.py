@@ -4,8 +4,13 @@ import os, sys, json, gzip, time, urllib.request
 import pandas as pd
 TK = os.environ['TS_TOKEN']; HOST = 'data.000666.download'
 OUT = 'market_cn_1213/'
+_last=[0.0]
+GAP=float(os.environ.get('TS_GAP','0.26'))  # 两次请求最少隔多久（秒），套餐有每分钟上限
 def call(api, params, fields=''):
-    for k in range(6):
+    for k in range(8):
+        w=GAP-(time.time()-_last[0])
+        if w>0: time.sleep(w)
+        _last[0]=time.time()
         try:
             req = urllib.request.Request(f'http://{HOST}/dataapi', data=json.dumps({'api_name': api, 'token': TK, 'params': params, 'fields': fields}).encode(),
                                          headers={'Content-Type': 'application/json', 'Accept-Encoding': 'gzip'})
@@ -14,7 +19,7 @@ def call(api, params, fields=''):
             j = json.loads(b)
             if j.get('code') == 0:
                 d = j['data']; return pd.DataFrame(d['items'], columns=d['fields'])
-            print('  ', api, params, j.get('code'), j.get('msg')); time.sleep(5 * (k + 1))
+            print('  ', api, params, j.get('code'), j.get('msg')); time.sleep(15 if j.get('code')==40203 else 5 * (k + 1))
         except Exception as e:
             print('  ', api, params, str(e)[:100]); time.sleep(5 * (k + 1))
     raise RuntimeError(f'{api} {params} 失败')
@@ -28,19 +33,20 @@ a = pd.concat([call('stock_basic', {'list_status': s}, 'ts_code,symbol,name,area
 a = a[a.exchange.isin(['SSE', 'SZSE'])]
 a.to_csv(OUT + 'a_list.csv', index=False, encoding='utf-8-sig')
 log(f'A 股名单：{len(a)} 只（上市 {(a.list_status=="L").sum()}，退市 {(a.list_status=="D").sum()}，暂停 {(a.list_status=="P").sum()}）')
-nc = []
-for i, c in enumerate(a.ts_code):
-    nc.append(call('namechange', {'ts_code': c}, 'ts_code,name,start_date,end_date,ann_date,change_reason'))
-pd.concat(nc).to_csv(OUT + 'a_namechange.csv', index=False, encoding='utf-8-sig')
-log('A 股改名记录（看 ST）：取完')
+if not os.path.exists(OUT + 'a_namechange.csv'):
+    nc = []
+    for i, c in enumerate(a.ts_code):
+        nc.append(call('namechange', {'ts_code': c}, 'ts_code,name,start_date,end_date,ann_date,change_reason'))
+    pd.concat(nc).to_csv(OUT + 'a_namechange.csv', index=False, encoding='utf-8-sig')
+    log('A 股改名记录（看 ST）：取完')
 h = pd.concat([call('hk_basic', {'list_status': s}) for s in 'LDP'])
 h.to_csv(OUT + 'hk_list.csv', index=False, encoding='utf-8-sig')
 log(f'港股名单：{len(h)} 只（上市 {(h.list_status=="L").sum()}，退市 {(h.list_status=="D").sum()}），带每手股数 trade_unit')
 
 cal = call('trade_cal', {'exchange': 'SSE', 'start_date': '20040101', 'end_date': TODAY, 'is_open': '1'})
 dates = sorted(cal.cal_date)
-hcal = call('hk_tradecal', {'start_date': '20040101', 'end_date': TODAY, 'is_open': '1'})
-hdates = sorted(hcal.cal_date)
+hcal = pd.concat([call('hk_tradecal', {'start_date': f'{y}0101', 'end_date': f'{y}1231', 'is_open': '1'}) for y in range(2004, int(TODAY[:4]) + 1)])
+hdates = sorted(set(hcal.cal_date[hcal.cal_date <= TODAY]))
 log(f'交易日：A 股 {len(dates)} 天，港股 {len(hdates)} 天')
 
 def by_year(folder, api, ds, extra=None):
