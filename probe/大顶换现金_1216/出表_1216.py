@@ -29,12 +29,20 @@ for mode, b1, nm in [NAMES[0], NAMES[2]]:
             L.append("| %s | %s | %s%s | %s%% | %s%% | %s%% | %s%% | %d |" % (nm, lab, v, "（默认）" if v in (25, 3, 10) else "", f(a.年化), f(a.最深亏损), f(b.年化), f(b.最深亏损), a.减仓次数 + b.减仓次数))
 open("out/表2_相邻档_SPY.md", "w").write("\n".join(L) + "\n")
 # 表 3：保险费和躲过的跌（SPY 1993–2021 默认档），按「减的日期」归成一次
-for nm in ["两批·第一批等跌破", "只看跌破、一次减完"]:
+for nm in ["两批·第一批等跌破", "两批·第一批创新高就买回", "只看跌破、一次减完"]:
     c = pd.read_csv(f"out/案例逐笔_SPY_{nm}.csv")
     g = c.groupby("减的日期").agg(买回日期=("买回日期", lambda x: " / ".join(sorted(set(map(str, x))))), 比例=("比例", "sum"), 对账户=("对账户", "sum"),
                                   资产涨跌=("资产涨跌", lambda x: "、".join("%+.1f%%" % v for v in x if pd.notna(v))))
     g = g.reset_index()
     g["结果"] = np.where(g.对账户 > 0, "交了保险费", "躲过了跌")
+    import 回测_1216 as B
+    endpx = B.资产("SPY")[-1]
+    for ix in g.index:
+        if "到期末" in g.at[ix, "买回日期"]:
+            t = int(np.searchsorted(B.DATES, pd.Timestamp(g.at[ix, "减的日期"]))); ch = endpx / B.资产("SPY")[t] - 1
+            g.at[ix, "资产涨跌"] = "到 2021-12-31 %+.1f%%" % (ch * 100); g.at[ix, "对账户"] = g.at[ix, "比例"] * ch
+            g.at[ix, "结果"] = "到 2021 年底还在现金里（算作保险费）"
+    open_rows = g[g.结果.str.startswith("到 2021")]
     L = ["| 减的日期 | 减了几成 | 买回日期 | 买回时 SPY 比减时涨跌 | 对整个账户（点） | 结果 |", "|---|---|---|---|---|---|"]
     for r in g.itertuples():
         L.append("| %s | %.1f%% | %s | %s | %+.2f | %s |" % (r.减的日期, r.比例, r.买回日期, r.资产涨跌, r.对账户, r.结果))

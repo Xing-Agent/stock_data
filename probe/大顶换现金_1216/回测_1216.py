@@ -16,51 +16,62 @@ def 资产(name):
     r = 0.6 * P.SPY.pct_change().values + 0.4 * P.QQQ.pct_change().values  # 每天调回 60/40
     r[0] = 0; return np.cumprod(1 + np.nan_to_num(r))
 
-def 跑(asset, i0, i1, cut=0.25, ext=0.10, nday=3, brd=10, mode="两批", buy=(0.10, 0.15, 0.20), b_days=10, b1="等跌破"):
-    """返回逐日现金占比（相对原持仓的比例）和逐次事件。i0..i1 为下标（含）。"""
-    out = np.zeros(i1 - i0 + 1); ev = []
-    cash = 0.0; f1 = f2 = False; ref = None; bought = set(); broke = False; below = 0; above = 0; prehi = None; armed1 = True; armed2 = True
-    pend = []  # 当天收盘定、第二天收盘做
+def 跑(asset, i0, i1, cut=0.25, ext=0.10, nday=3, brd=10, mode="两批", buy=(0.10, 0.15, 0.20), b_days=10, b1="等跌破", apx=None):
+    """按金额算：股票那份 V、现金 C（按 3 个月国债利率每天计息）。信号看 SPY，买卖的是 apx（持仓）。
+    返回 (账户净值, 每天收盘后现金占账户的比例, 逐次事件)。"""
+    if apx is None: apx = 资产(asset)
+    n = i1 - i0 + 1; eq = np.ones(n); share = np.zeros(n); ev = []
+    V, C = 1.0, 0.0; f1 = f2 = False; ref = None; refw = 0.0; bought = set(); broke = False; below = 0; above = 0; prehi = None
+    armed1 = True; armed2 = True; sawbelow1 = False; base = 0.0
+    pend = []
     for t in range(i0, i1 + 1):
         k = t - i0
-        for (kind, amt, why) in pend:  # 执行昨天定的
+        if k > 0:
+            V *= apx[t] / apx[t - 1]; C *= 1 + RATE[t]
+        pend.sort(key=lambda x: 0 if x[0] == "减" else 1)   # 同一天先减后买：均价把两批都算进去
+        for (kind, amt, why) in pend:
+            tot = V + C
             if kind == "减":
-                ref = S[t] if ref is None or cash == 0 else (ref * cash + S[t] * amt) / (cash + amt); cash += amt
+                d = min(amt * tot, V)                      # 减掉账户当时的 amt
+                ref = S[t] if (ref is None or refw <= 0) else (ref * refw + S[t] * d) / (refw + d)   # ③ 按减出去的金额加权的 SPY 均价
+                refw += d; base += d; V -= d; C += d
             else:
-                amt = min(amt, cash); cash -= amt
-            ev.append(dict(日期=str(DATES[t].date()), 动作=kind, 比例=round(amt * 100, 1), 原比例=amt * 100, 原因=why, 当天SPY=round(S[t], 2), 资产价=None))
+                d = C if amt == "全部" else min(base / 3, C)   # 这一轮减出去的钱的三分之一
+                if amt != "全部" and len(bought) == len(buy): d = C   # 最后一档把剩下的（含利息）全买回
+                V += d; C -= d
+            ev.append(dict(日期=str(DATES[t].date()), 动作=kind, 比例=round(d / tot * 100, 1), 原比例=d / tot * 100, 原因=why, 当天SPY=round(S[t], 2), 资产价=round(apx[t], 2), 金额=d, 账户=tot))
         pend = []
-        if cash <= 1e-9 and (f1 or f2):  # 一轮结束
-            cash = 0.0; f1 = f2 = False; ref = None; bought = set(); broke = False; prehi = None
-        out[k] = cash
+        if C <= 1e-12 and (f1 or f2):  # 一轮结束（钱全部买回）
+            C = 0.0; f1 = f2 = False; ref = None; refw = 0.0; bought = set(); broke = False; prehi = None; base = 0.0
+            armed2 = False   # ① 一轮结束以后，要先收在 200 日线上方，再跌破才算新的一次
+        eq[k] = V + C; share[k] = C / (V + C)
         if np.isnan(MA200[t]): continue
         c, m = S[t], MA200[t]
         below = below + 1 if c < m else 0; above = above + 1 if c > m else 0
-        if c < m and not armed1 and cash <= 1e-9: armed1 = True
-        if c > m and not armed2: armed2 = True   # 第二批：重新站上 200 日线以后，再跌破才算新的一次   # 第一批每个顶只做一次：跌回 200 日线下方、手上没现金了才重新上膛
-        # 买回
-        if cash > 0:
-            if c < m: broke = True
-            done = False
-            for j, lv in enumerate(buy):
-                if j not in bought and ref is not None and c <= ref * (1 - lv):
-                    bought.add(j); pend.append(("买回", (cut / 3) if mode != "只看跌破" else cut / 3, "从减仓均价跌了 %d%%" % int(lv * 100))); done = True
-            if not done:
-                if broke and above >= b_days:
-                    pend.append(("买回", 1.0, "站回 200 日线上方连续 %d 天" % b_days))
-                elif b1 == "创新高" and (not broke) and prehi is not None and c > prehi and above >= b_days:
-                    pend.append(("买回", 1.0, "没跌破 200 日线、收盘创新高"))
+        if c < m: sawbelow1 = True
+        if not armed1 and sawbelow1 and C <= 1e-12: armed1 = True   # ④ 第一批上次亮过以后：出现过收盘在 200 日线下方、而且钱全部买回（先后不论）
+        if c > m and not armed2 and C <= 1e-12: armed2 = True
         # 减
         if mode == "两批" and not f1 and armed1:
             okb = True if np.isnan(BR[t]) else (BRMAX[t] - BR[t] >= brd)
             if c > m * (1 + ext) and okb:
-                f1 = True; armed1 = False; prehi = HI[t] if prehi is None else prehi
+                f1 = True; armed1 = False; sawbelow1 = False; prehi = HI[t] if prehi is None else prehi
                 pend.append(("减", cut / 2, "高出 200 日线 %d%%以上%s" % (int(ext * 100), "" if np.isnan(BR[t]) else "、宽度从高点回落 %d 点" % brd)))
         if not f2 and armed2 and below >= nday:
             f2 = True; armed2 = False; broke = True; prehi = HI[t] if prehi is None else prehi
-            amt = cut / 2 if mode == "两批" else cut
-            pend.append(("减", amt, "收盘跌破 200 日线连续 %d 天" % nday))
-    return out, ev
+            pend.append(("减", cut / 2 if mode == "两批" else cut, "收盘跌破 200 日线连续 %d 天" % nday))
+        # 买回
+        if C > 0 or any(p[0] == "减" for p in pend):
+            done = False
+            for j, lv in enumerate(buy):
+                if broke and j not in bought and ref is not None and c <= ref * (1 - lv):   # ② 跌破（第二批亮）以后才走「跌了买回」
+                    bought.add(j); pend.append(("买回", "三分之一", "从减仓均价跌了 %d%%" % int(lv * 100))); done = True
+            if not done and C > 0:
+                if broke and above >= b_days:
+                    pend.append(("买回", "全部", "站回 200 日线上方连续 %d 天" % b_days))
+                elif b1 == "创新高" and (not broke) and prehi is not None and c > prehi and above >= b_days:
+                    pend.append(("买回", "全部", "没跌破 200 日线、收盘创新高"))
+    return eq, share, ev
 
 def 账户(asset_px, cashfrac, i0, i1):
     a = asset_px[i0:i1 + 1]; r = np.zeros(len(a)); r[1:] = a[1:] / a[:-1] - 1
@@ -83,21 +94,22 @@ PERIODS = {"1993–2021": ("1993-01-29", "2021-12-31"), "2000–2010": ("2000-01
 def idx(a, b): return int(np.searchsorted(DATES, pd.Timestamp(a))), int(np.searchsorted(DATES, pd.Timestamp(b), side="right") - 1)
 
 def 案例金额(asset_px, ev, i0):
-    """每笔减出去的钱，买回时资产涨跌多少：正 = 交了保险费（买回更贵），负 = 躲过的跌。"""
+    """每次减出去的钱（按金额，先减先买回），买回时持仓涨跌多少。对账户 = 这笔钱占减的那天账户的比例 × 涨跌（百分点）。
+    正 = 交了保险费（买回更贵），负 = 躲过的跌。现金利息不算在这里（在净值里算了）。"""
     lots = []; rows = []
-    pos = {str(DATES[t].date()): t for t in range(i0, len(DATES))}
     for e in ev:
-        t = pos[e["日期"]]; e["资产价"] = round(asset_px[t], 2)
-        if e["动作"] == "减": lots.append([e["原比例"], asset_px[t], e["日期"]])
+        if e["动作"] == "减": lots.append([e["金额"], e["资产价"], e["日期"], e["账户"]])
         else:
-            amt = e["原比例"]
-            while amt > 1e-6 and lots:
-                take = min(amt, lots[0][0]); ch = asset_px[t] / lots[0][1] - 1
-                rows.append(dict(减的日期=lots[0][2], 买回日期=e["日期"], 比例=round(take, 2), 资产涨跌=round(ch * 100, 1), 对账户=round(take * ch, 2)))
+            amt = e["金额"]
+            while amt > 1e-12 and lots:
+                take = min(amt, lots[0][0]); ch = e["资产价"] / lots[0][1] - 1
+                rows.append(dict(减的日期=lots[0][2], 买回日期=e["日期"], 比例=round(take / lots[0][3] * 100, 2), 资产涨跌=round(ch * 100, 1), 对账户=round(take / lots[0][3] * 100 * ch, 2)))
                 lots[0][0] -= take; amt -= take
-                if lots[0][0] <= 1e-6: lots.pop(0)
+                if lots[0][0] <= 1e-12: lots.pop(0)
+            if e["原因"].startswith("站回") or e["原因"].startswith("没跌破") or (amt > 1e-12):
+                pass
     for l in lots:
-        if l[0] > 1e-6: rows.append(dict(减的日期=l[2], 买回日期="到期末还没买回", 比例=round(l[0], 2), 资产涨跌=None, 对账户=None))
+        if l[0] > 1e-9: rows.append(dict(减的日期=l[2], 买回日期="到期末还没买回", 比例=round(l[0] / l[3] * 100, 2), 资产涨跌=None, 对账户=None))
     return rows
 
 def 随机(asset_px, cashfrac, i0, i1, n=500, seed=0):
@@ -123,8 +135,8 @@ if __name__ == "__main__":
         for pn, (a, b) in PERIODS.items():
             if asset != "SPY" and pn == "1993–2021": continue
             i0, i1 = idx(a, b)
-            cf, ev = 跑(asset, i0, i1, cut=cut, ext=ext or 0.10, nday=nd, brd=brd or 10, mode=mode, b1=b1 if b1 != "-" else "等跌破")
-            eq = 账户(apx, cf, i0, i1); m = 指标(eq, i0); h = 指标(账户(apx, np.zeros_like(cf), i0, i1), i0)
+            eq, cf, ev = 跑(asset, i0, i1, cut=cut, ext=ext or 0.10, nday=nd, brd=brd or 10, mode=mode, b1=b1 if b1 != "-" else "等跌破", apx=apx)
+            m = 指标(eq, i0); h = 指标(账户(apx, np.zeros_like(cf), i0, i1), i0)
             cs = 案例金额(apx, ev, i0)
             prem = [c for c in cs if c["资产涨跌"] is not None and c["资产涨跌"] > 0]; avo = [c for c in cs if c["资产涨跌"] is not None and c["资产涨跌"] <= 0]
             key = (asset, mode, cut, ext, nd, brd, b1, pn)
