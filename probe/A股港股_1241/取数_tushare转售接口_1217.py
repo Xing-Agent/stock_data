@@ -63,10 +63,15 @@ by_year('a_adjfactor', 'adj_factor', dates)
 by_year('a_suspend', 'suspend_d', dates)
 by_year('a_limit', 'stk_limit', dates)
 by_year('hk_daily', 'hk_daily', hdates)
+# 指数按 5 年一段取再拼起来（1217 晚补：index_global 每次最多 4000 行，一次取会把早年截掉）
+def by_chunk(api, code):
+    parts = [call(api, {'ts_code': code, 'start_date': f'{y}0101', 'end_date': f'{y+4}1231'}) for y in range(1965, 2030, 5)]
+    df = pd.concat([p for p in parts if len(p)]).drop_duplicates('trade_date').sort_values('trade_date')
+    return df
 for c, n in [('000300.SH', '沪深300'), ('000905.SH', '中证500'), ('000852.SH', '中证1000'), ('000001.SH', '上证综指'), ('399006.SZ', '创业板指')]:
-    df = call('index_daily', {'ts_code': c}); df.to_csv(f'{OUT}a_index/{c}_{n}.csv', index=False); log(f'{n}: {len(df)} 天，{df.trade_date.min()} 起')
+    df = by_chunk('index_daily', c); df.to_csv(f'{OUT}a_index/{c}_{n}.csv', index=False); log(f'{n}: {len(df)} 天，{df.trade_date.min()} 起')
 for c, n in [('HSI', '恒生指数'), ('HKTECH', '恒生科技')]:
     try:
-        df = call('index_global', {'ts_code': c}); df.to_csv(f'{OUT}hk_index/{n}.csv', index=False); log(f'{n}: {len(df)} 天，{df.trade_date.min() if len(df) else "-"} 起')
+        df = by_chunk('index_global', c); df.to_csv(f'{OUT}hk_index/{n}.csv', index=False); log(f'{n}: {len(df)} 天，{df.trade_date.min() if len(df) else "-"} 起')
     except Exception as e: log(f'{n}: 取不到 {e}')
 log('==== 完 ====')
