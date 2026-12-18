@@ -238,7 +238,7 @@ def _stats(bars, trades, eq, i0, i1):
     yearly[cur_y] = eq[-1] / prev - 1
     return {"笔数": n, "胜率": (len(win) / n) if n else None, "每笔平均": (sum(rets) / n) if n else None,
             "总收益": tot, "年化": cagr, "最深回撤": mdd, "最深回撤从": _d(bars[mdd_a]), "最深回撤到": _d(bars[mdd_b]),
-            "利润因子": (sum(win) / -sum(loss)) if loss else (None if not win else float("inf")),
+            "利润因子": (sum(win) / -sum(loss)) if len(loss) >= 3 else None, "亏钱笔数": len(loss),
             "最好一笔": max(rets) if rets else None, "最差一笔": min(rets) if rets else None, "逐年": yearly,
             "平均拿几天": (sum(p["out_i"] - p["in_i"] + 1 for p in trades) / n) if n else None}
 
@@ -378,7 +378,7 @@ def _zh(res, src, sym_note):
     pf = st["利润因子"]
     s += "账户连着算：总收益 %s%s，最深回撤 %s（%s 到 %s），利润因子 %s。" % (
         _pct(st["总收益"]), "，年化 %s" % _pct(st["年化"]) if st["年化"] is not None else "（不到半年，不算年化）", _pct(st["最深回撤"]),
-        st["最深回撤从"], st["最深回撤到"], ("%.2f" % pf) if pf not in (None, float("inf")) else ("没有亏的单子" if pf == float("inf") else "算不了"))
+        st["最深回撤从"], st["最深回撤到"], ("%.2f" % pf) if pf is not None else ("不报（亏钱的单子只有 %d 笔，这个数没有意义）" % st.get("亏钱笔数", 0)))
     s += "逐年：" + "，".join("%s 年 %s" % (y, _pct(v)) for y, v in st["逐年"].items()) + "。"
     if n < MIN_FOR_RANDOM:
         s += "只有 %d 笔，次数太少，只能当参考；随机对照也不作数，没做。" % n

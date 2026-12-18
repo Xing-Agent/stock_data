@@ -4,7 +4,7 @@
 ⚠ 平铺版：由 probe/算法脚本_1214/平铺打包.py 生成，不要手改；要改就改原文件，再重跑打包脚本。
 自己一个文件就能跑，不用 exec / compile，不去别处找文件。入口：main(data, params)，和原文件一样。
 做法：各份原文件的代码原样平铺在下面，只是每份自己定义的顶层名字加了前缀（key_levels → kl_、backtest_rules → rules_、backtest_core → core_），免得互相盖掉。
-原文件指纹（sha256 前 12 位）：skills_v2/xing-ta-master/scripts/key_levels.py e7597223b6e3；probe/算法脚本_1214/backtest_rules.py d24a7167f006；probe/算法脚本_1214/backtest_core.py dd801e0781d5
+原文件指纹（sha256 前 12 位）：skills_v2/xing-ta-master/scripts/key_levels.py e7597223b6e3；probe/算法脚本_1214/backtest_rules.py d24a7167f006；probe/算法脚本_1214/backtest_core.py 9058f7740de6
 """
 
 
@@ -1926,7 +1926,7 @@ def core__stats(bars, trades, eq, i0, i1):
     yearly[cur_y] = eq[-1] / prev - 1
     return {"笔数": n, "胜率": (len(win) / n) if n else None, "每笔平均": (sum(rets) / n) if n else None,
             "总收益": tot, "年化": cagr, "最深回撤": mdd, "最深回撤从": core__d(bars[mdd_a]), "最深回撤到": core__d(bars[mdd_b]),
-            "利润因子": (sum(win) / -sum(loss)) if loss else (None if not win else float("inf")),
+            "利润因子": (sum(win) / -sum(loss)) if len(loss) >= 3 else None, "亏钱笔数": len(loss),
             "最好一笔": max(rets) if rets else None, "最差一笔": min(rets) if rets else None, "逐年": yearly,
             "平均拿几天": (sum(p["out_i"] - p["in_i"] + 1 for p in trades) / n) if n else None}
 
@@ -2061,7 +2061,7 @@ def core__zh(res, src, sym_note):
     pf = st["利润因子"]
     s += "账户连着算：总收益 %s%s，最深回撤 %s（%s 到 %s），利润因子 %s。" % (
         core__pct(st["总收益"]), "，年化 %s" % core__pct(st["年化"]) if st["年化"] is not None else "（不到半年，不算年化）", core__pct(st["最深回撤"]),
-        st["最深回撤从"], st["最深回撤到"], ("%.2f" % pf) if pf not in (None, float("inf")) else ("没有亏的单子" if pf == float("inf") else "算不了"))
+        st["最深回撤从"], st["最深回撤到"], ("%.2f" % pf) if pf is not None else ("不报（亏钱的单子只有 %d 笔，这个数没有意义）" % st.get("亏钱笔数", 0)))
     s += "逐年：" + "，".join("%s 年 %s" % (y, core__pct(v)) for y, v in st["逐年"].items()) + "。"
     if n < core_MIN_FOR_RANDOM:
         s += "只有 %d 笔，次数太少，只能当参考；随机对照也不作数，没做。" % n
