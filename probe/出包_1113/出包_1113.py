@@ -627,6 +627,25 @@ def 闸14_改动单登记():
                 "② 判「已落进卡」只比版本号、不读卡的内容（同号一律报 🟡）；"
                 "③ 只扫 `手册/给主chat-*`，别的 chat 放在分支上的单子扫不到。")
 
+def 闸15_六条回答规矩(卡):
+    """2026-12-18（Lin 定，《781》）：42 张卡每张 SKILL.md 开头都要有同一段「六条回答规矩」，一个字不差。"""
+    src = os.path.join(ROOT, "probe", "出包_1113", "六条回答规矩_1218.md")
+    blk = open(src, encoding="utf-8").read().rstrip("\n")
+    缺 = []
+    for d in 卡:
+        f = os.path.join(卡目录, d, "SKILL.md")
+        try:
+            t = open(f, encoding="utf-8").read()
+        except OSError:
+            缺.append(d + "（没有 SKILL.md）"); continue
+        i = t.find(blk)
+        if i < 0 or i > 2500 or t.count("六条回答规矩（2026-12-18") != 1:
+            缺.append(d)
+    if 缺:
+        问题.append("⑮ 六条回答规矩：%d 张卡开头没有这一段或和原文不一样：%s" % (len(缺), "、".join(缺[:8])))
+    print("⑮ 六条回答规矩：%s（查了 %d 张）" % ("🔴 %d 张没有" % len(缺) if 缺 else "✅ 每张开头都有、逐字相同", len(卡)))
+
+
 def 打包(卡, 文件):
     ver = os.environ.get("XING_VER", "")
     if not ver:
@@ -654,7 +673,7 @@ def 打包(卡, 文件):
 
 def main():
     print("=" * 60)
-    print("★★★★★ 出包前机器检查（规矩 71 ② · 十四道闸）")
+    print("★★★★★ 出包前机器检查（规矩 71 ② · 十五道闸）")
     print("=" * 60)
     head = 闸1_git()
     卡, 文件 = 闸2_数数()
@@ -669,6 +688,7 @@ def main():
     闸12_卡里的数()
     闸13_指纹对说明书()
     闸14_改动单登记()
+    闸15_六条回答规矩(卡)
     print("-" * 60)
     for x in 提醒:
         print("🟡", x)
@@ -677,7 +697,7 @@ def main():
         for x in 问题:
             print("  ·", x)
         return 1
-    print("\n✅ 十四道闸全过")
+    print("\n✅ 十五道闸全过")
     if os.environ.get("XING_PACK"):
         打包(卡, 文件)
         if 问题:
