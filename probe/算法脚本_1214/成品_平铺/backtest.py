@@ -4,7 +4,7 @@
 ⚠ 平铺版：由 probe/算法脚本_1214/平铺打包.py 生成，不要手改；要改就改原文件，再重跑打包脚本。
 自己一个文件就能跑，不用 exec / compile，不去别处找文件。入口：main(data, params)，和原文件一样。
 做法：各份原文件的代码原样平铺在下面，只是每份自己定义的顶层名字加了前缀（key_levels → kl_、backtest_rules → rules_、backtest_core → core_），免得互相盖掉。
-原文件指纹（sha256 前 12 位）：skills_v2/xing-ta-master/scripts/key_levels.py e7597223b6e3；probe/算法脚本_1214/backtest_rules.py d24a7167f006；probe/算法脚本_1214/backtest_core.py 9058f7740de6
+原文件指纹（sha256 前 12 位）：skills_v2/xing-ta-master/scripts/key_levels.py 673250369a90；probe/算法脚本_1214/backtest_rules.py d24a7167f006；probe/算法脚本_1214/backtest_core.py 87e665fba82b
 """
 
 
@@ -322,10 +322,11 @@ def kl_plan(bars, side, a, p):
         if ok and risk_e > 0 and ent > 0:
             if side == "long":
                 n_c = int(min(cap * 0.005 / risk_e, cap / ent))
-                blk_zh += "按你说的本金 %s 算：这笔最多亏 %s（0.5%%），在 %s 进、止损 %s，%s，大约用掉本金的 %.0f%%。🔴 不是拿本金除以股价买满。" % (
-                    kl__money(cap), kl__money(cap * 0.005), kl_r2(ent), kl_r2(stop), shares(n_c), min(100.0, n_c * ent / cap * 100))
-                blk_en += " On your account of $%s: the most this trade should lose is $%s (0.5%%); entering at %s with the stop at %s, that is %s, roughly %.0f%% of the account. Not the whole account divided by the share price." % (
-                    kl__usd(cap), kl__usd(cap * 0.005), kl_r2(ent), kl_r2(stop), shares_en(n_c), min(100.0, n_c * ent / cap * 100))
+                _mx = int(cap // last) if last > 0 else 0      # 现金上限：先说最多买得起多少，再说按风险该买多少（2026-12-18，C-1218-07：「10 万买多少股 NVDA」三遍都没给上限）
+                blk_zh += "按你说的本金 %s 算：按现价 %s，现金最多买得起约 %d 股，这只是上限，不是建议买满。按风险算：这笔最多亏 %s（0.5%%），在 %s 进、止损 %s，%s，大约用掉本金的 %.0f%%。" % (
+                    kl__money(cap), kl_r2(last), _mx, kl__money(cap * 0.005), kl_r2(ent), kl_r2(stop), shares(n_c), min(100.0, n_c * ent / cap * 100))
+                blk_en += " On your account of $%s: at the current price of %s, cash alone would buy about %d shares; that is only the ceiling, not a suggestion to buy that many. Sized by risk: the most this trade should lose is $%s (0.5%%); entering at %s with the stop at %s, that is %s, roughly %.0f%% of the account." % (
+                    kl__usd(cap), kl_r2(last), _mx, kl__usd(cap * 0.005), kl_r2(ent), kl_r2(stop), shares_en(n_c), min(100.0, n_c * ent / cap * 100))
             else:
                 n_c = int(min(cap * 0.005 / risk_e * frac, cap / ent))
                 blk_zh += "按你说的本金 %s 算：这笔最多亏 %s（0.25%%），空单%s。" % (kl__money(cap), kl__money(cap * 0.0025), shares(n_c))
@@ -392,12 +393,18 @@ def kl_plan(bars, side, a, p):
         for _k in ("等待区", "暂定止损", "第一目标（这一段的终点）", "到第一目标是几倍风险", "回撤档位", "从哪一档起等", "底线"):
             out.pop(_k, None)
         _lv = kl_r2(far)
+        _lc = bars[-1]["close"]
+        _back = (_lc > far) if side == "long" else (_lc < far)      # 破过 0.618 以后又收回来了（2026-12-18，TQQQ：现价 51.51 在 45.26 上面，却写「等站回 45.26」，前后对不上）
         out["🔴 这一段已经失效，没有等待区、止损、目标可给"] = {
             "怎么写": "回答里不许出现任何旧的进场位、止损位、目标位，也不许写成「等回到 ×× 再买」的条件单。只写下面这一句，再接大方向和支撑、压力。",
-            "中文": ("原来等回踩的那一段已经走坏了，现在没有能做多的位置。要重新看，至少先等日线收盘站回 %s 上方，站回以后按新的走势重新算。" % _lv) if side == "long"
-                    else ("原来等反抽的那一段已经走坏了，现在没有能做空的位置。要重新看，至少先等日线收盘跌回 %s 下方，跌回以后按新的走势重新算。" % _lv),
-            "English": ("The pullback setup has failed, so there is no long entry right now. To look again, first wait for a daily close back above %s, then recalculate from the new price action." % _lv) if side == "long"
-                    else ("The bounce setup has failed, so there is no short entry right now. To look again, first wait for a daily close back below %s, then recalculate from the new price action." % _lv),
+            "中文": (("这一段回踩中途收盘跌破过 %s（回撤 0.618），按规则这一段就不算数了。现在价格虽然又回到 %s 上面，但这一段的旧位置不能再用，要等走出新的一段上涨和回踩，再重新算进场位。" % (_lv, _lv)) if _back
+                     else ("原来等回踩的那一段已经走坏了，现在没有能做多的位置。要重新看，至少先等日线收盘站回 %s 上方，站回以后按新的走势重新算。" % _lv)) if side == "long"
+                    else (("这一段反抽中途收盘涨过 %s（反抽 0.618），按规则这一段就不算数了。现在价格虽然又回到 %s 下面，但这一段的旧位置不能再用，要等走出新的一段下跌和反抽，再重新算进场位。" % (_lv, _lv)) if _back
+                          else ("原来等反抽的那一段已经走坏了，现在没有能做空的位置。要重新看，至少先等日线收盘跌回 %s 下方，跌回以后按新的走势重新算。" % _lv)),
+            "English": (("During this pullback a daily close broke below %s (the 0.618 retracement), which voids the setup. Price is back above %s now, but the old levels no longer apply; wait for a fresh leg up and a new pullback, then recalculate." % (_lv, _lv)) if _back
+                        else ("The pullback setup has failed, so there is no long entry right now. To look again, first wait for a daily close back above %s, then recalculate from the new price action." % _lv)) if side == "long"
+                    else (("During this bounce a daily close pushed above %s (the 0.618 retracement), which voids the setup. Price is back below %s now, but the old levels no longer apply; wait for a fresh leg down and a new bounce, then recalculate." % (_lv, _lv)) if _back
+                          else ("The bounce setup has failed, so there is no short entry right now. To look again, first wait for a daily close back below %s, then recalculate from the new price action." % _lv)),
         }
     return out
 
@@ -2113,6 +2120,20 @@ def core__main(data, params=None):
     seen = {}
     for b in bars: seen[core__d(b)] = b
     bars = [seen[k] for k in sorted(seen)]
+    # 美股当天还没收盘的那一根不算（2026-12-18，C-1218-01：同一题三遍，有一遍多带了当天盘前那根，起点和笔数都变了）
+    if not p.get("as_of") and bars:
+        try:
+            import datetime as _dt
+            try:
+                from zoneinfo import ZoneInfo
+                _now = _dt.datetime.now(ZoneInfo("America/New_York"))
+            except Exception:
+                _now = _dt.datetime.utcnow() - _dt.timedelta(hours=5)
+            _today = _now.strftime("%Y-%m-%d")
+            if core__d(bars[-1]) > _today or (core__d(bars[-1]) == _today and (_now.hour, _now.minute) < (16, 15)):
+                bars = [b for b in bars if core__d(b) < _today]
+        except Exception:
+            pass
     if len(bars) < 30:
         return {"error": "日线不够（%d 根）" % len(bars), "怎么办": "取够回测要的那几年的日线再调。"}
     R = core__R()

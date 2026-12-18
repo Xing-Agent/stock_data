@@ -303,10 +303,11 @@ def plan(bars, side, a, p):
         if ok and risk_e > 0 and ent > 0:
             if side == "long":
                 n_c = int(min(cap * 0.005 / risk_e, cap / ent))
-                blk_zh += "按你说的本金 %s 算：这笔最多亏 %s（0.5%%），在 %s 进、止损 %s，%s，大约用掉本金的 %.0f%%。🔴 不是拿本金除以股价买满。" % (
-                    _money(cap), _money(cap * 0.005), r2(ent), r2(stop), shares(n_c), min(100.0, n_c * ent / cap * 100))
-                blk_en += " On your account of $%s: the most this trade should lose is $%s (0.5%%); entering at %s with the stop at %s, that is %s, roughly %.0f%% of the account. Not the whole account divided by the share price." % (
-                    _usd(cap), _usd(cap * 0.005), r2(ent), r2(stop), shares_en(n_c), min(100.0, n_c * ent / cap * 100))
+                _mx = int(cap // last) if last > 0 else 0      # 现金上限：先说最多买得起多少，再说按风险该买多少（2026-12-18，C-1218-07：「10 万买多少股 NVDA」三遍都没给上限）
+                blk_zh += "按你说的本金 %s 算：按现价 %s，现金最多买得起约 %d 股，这只是上限，不是建议买满。按风险算：这笔最多亏 %s（0.5%%），在 %s 进、止损 %s，%s，大约用掉本金的 %.0f%%。" % (
+                    _money(cap), r2(last), _mx, _money(cap * 0.005), r2(ent), r2(stop), shares(n_c), min(100.0, n_c * ent / cap * 100))
+                blk_en += " On your account of $%s: at the current price of %s, cash alone would buy about %d shares; that is only the ceiling, not a suggestion to buy that many. Sized by risk: the most this trade should lose is $%s (0.5%%); entering at %s with the stop at %s, that is %s, roughly %.0f%% of the account." % (
+                    _usd(cap), r2(last), _mx, _usd(cap * 0.005), r2(ent), r2(stop), shares_en(n_c), min(100.0, n_c * ent / cap * 100))
             else:
                 n_c = int(min(cap * 0.005 / risk_e * frac, cap / ent))
                 blk_zh += "按你说的本金 %s 算：这笔最多亏 %s（0.25%%），空单%s。" % (_money(cap), _money(cap * 0.0025), shares(n_c))
@@ -373,12 +374,18 @@ def plan(bars, side, a, p):
         for _k in ("等待区", "暂定止损", "第一目标（这一段的终点）", "到第一目标是几倍风险", "回撤档位", "从哪一档起等", "底线"):
             out.pop(_k, None)
         _lv = r2(far)
+        _lc = bars[-1]["close"]
+        _back = (_lc > far) if side == "long" else (_lc < far)      # 破过 0.618 以后又收回来了（2026-12-18，TQQQ：现价 51.51 在 45.26 上面，却写「等站回 45.26」，前后对不上）
         out["🔴 这一段已经失效，没有等待区、止损、目标可给"] = {
             "怎么写": "回答里不许出现任何旧的进场位、止损位、目标位，也不许写成「等回到 ×× 再买」的条件单。只写下面这一句，再接大方向和支撑、压力。",
-            "中文": ("原来等回踩的那一段已经走坏了，现在没有能做多的位置。要重新看，至少先等日线收盘站回 %s 上方，站回以后按新的走势重新算。" % _lv) if side == "long"
-                    else ("原来等反抽的那一段已经走坏了，现在没有能做空的位置。要重新看，至少先等日线收盘跌回 %s 下方，跌回以后按新的走势重新算。" % _lv),
-            "English": ("The pullback setup has failed, so there is no long entry right now. To look again, first wait for a daily close back above %s, then recalculate from the new price action." % _lv) if side == "long"
-                    else ("The bounce setup has failed, so there is no short entry right now. To look again, first wait for a daily close back below %s, then recalculate from the new price action." % _lv),
+            "中文": (("这一段回踩中途收盘跌破过 %s（回撤 0.618），按规则这一段就不算数了。现在价格虽然又回到 %s 上面，但这一段的旧位置不能再用，要等走出新的一段上涨和回踩，再重新算进场位。" % (_lv, _lv)) if _back
+                     else ("原来等回踩的那一段已经走坏了，现在没有能做多的位置。要重新看，至少先等日线收盘站回 %s 上方，站回以后按新的走势重新算。" % _lv)) if side == "long"
+                    else (("这一段反抽中途收盘涨过 %s（反抽 0.618），按规则这一段就不算数了。现在价格虽然又回到 %s 下面，但这一段的旧位置不能再用，要等走出新的一段下跌和反抽，再重新算进场位。" % (_lv, _lv)) if _back
+                          else ("原来等反抽的那一段已经走坏了，现在没有能做空的位置。要重新看，至少先等日线收盘跌回 %s 下方，跌回以后按新的走势重新算。" % _lv)),
+            "English": (("During this pullback a daily close broke below %s (the 0.618 retracement), which voids the setup. Price is back above %s now, but the old levels no longer apply; wait for a fresh leg up and a new pullback, then recalculate." % (_lv, _lv)) if _back
+                        else ("The pullback setup has failed, so there is no long entry right now. To look again, first wait for a daily close back above %s, then recalculate from the new price action." % _lv)) if side == "long"
+                    else (("During this bounce a daily close pushed above %s (the 0.618 retracement), which voids the setup. Price is back below %s now, but the old levels no longer apply; wait for a fresh leg down and a new bounce, then recalculate." % (_lv, _lv)) if _back
+                          else ("The bounce setup has failed, so there is no short entry right now. To look again, first wait for a daily close back below %s, then recalculate from the new price action." % _lv)),
         }
     return out
 

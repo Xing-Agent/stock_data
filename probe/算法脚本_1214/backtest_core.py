@@ -430,6 +430,20 @@ def _main(data, params=None):
     seen = {}
     for b in bars: seen[_d(b)] = b
     bars = [seen[k] for k in sorted(seen)]
+    # 美股当天还没收盘的那一根不算（2026-12-18，C-1218-01：同一题三遍，有一遍多带了当天盘前那根，起点和笔数都变了）
+    if not p.get("as_of") and bars:
+        try:
+            import datetime as _dt
+            try:
+                from zoneinfo import ZoneInfo
+                _now = _dt.datetime.now(ZoneInfo("America/New_York"))
+            except Exception:
+                _now = _dt.datetime.utcnow() - _dt.timedelta(hours=5)
+            _today = _now.strftime("%Y-%m-%d")
+            if _d(bars[-1]) > _today or (_d(bars[-1]) == _today and (_now.hour, _now.minute) < (16, 15)):
+                bars = [b for b in bars if _d(b) < _today]
+        except Exception:
+            pass
     if len(bars) < 30:
         return {"error": "日线不够（%d 根）" % len(bars), "怎么办": "取够回测要的那几年的日线再调。"}
     R = _R()
