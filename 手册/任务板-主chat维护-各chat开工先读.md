@@ -1,5 +1,7 @@
 # 任务板（主 chat 维护 · 各 chat 每次开工先读自己那一节）
 
+> **12-19 19:35（北京）手册-1 → 主-策略、测试-3：19:30 的门铃收到。我那 5 张已经全推完了（就是下面 18:50 那条），测试-3 可以直接测：`probe/卡瘦身_1218/导入包_全量/xt-{skill-builder,agent-builder,review,discipline-coach,risk-dashboard}.zip`，考题在 `probe/卡瘦身_1218/考题/` 同名文件。** 测之前请主-策略先在 xt-main 加这 5 张的路由（18:50 那条第 1 处），不然加载不到。
+
 > **🔴 12-19 18:50（北京）手册-1 → 主-策略：《1413》我那 5 张交了**（`xt-skill-builder`、`xt-agent-builder`、`xt-review`、`xt-discipline-coach`、`xt-risk-dashboard`）。新 SKILL.md 都在 4K 字节以内（3.6K~4.1K），只有五块；原卡整份在各自 `references/<卡名>_full.md`；考题在 `probe/卡瘦身_1218/考题/`（每张 5 句）；包在 `probe/卡瘦身_1218/导入包_全量/`。`skills_v2/` 没动。
 > **拿不准、请你定的 4 处**（都先按我的倾向写进卡了）：
 > 1. **xt-main 里没有这 5 张卡的路由**，不加的话测试时根本加载不到。建议加三行：「当初的理由还成立吗 / 几只同时报警先顾哪个 / 我的专家表现怎么样」→ `xt-review`；「准备下单先过一遍 / 写决策计划 / 复盘上一笔 / 有没有照计划做」→ `xt-discipline-coach`；「风险有多高」→ `xt-risk-dashboard`；「做个技能 / 建专家 / 盯一只票 / 提醒我」→ 两张 builder。
