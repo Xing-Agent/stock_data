@@ -147,10 +147,14 @@ def _holding(full, shares, cost, capital=0):
                 me = _re.search(r"at [0-9.]+ \(.*?(?:sell all \d+|sell the remaining \d+)\.", sub["English"]) if sub else None
                 if sub:
                     o["占账户比例"]["减完以后的动作"] = {"往上": sub["往上"], "往下": sub["往下"]}
-                zh += "另外，这 %d 股现在约占你账户的 %.0f%%，超过单只 25%% 的默认上限：不用等价位，先减 %d 股到 %d 股。" % (n, pct, cut, keep)
-                zh += ("减完以后的 %d 股：%s" % (keep, mz.group(0))) if mz else ""
-                en += " Also, these %d shares are about %.0f%% of your account, above the default 25%% cap per position: without waiting for a level, trim %d shares down to %d." % (n, pct, cut, keep)
-                en += (" For the remaining %d: %s" % (keep, me.group(0))) if me else ""
+                if sub and mz and me:                 # v0.10：超上限时整句换成「先减 + 减完以后怎么走」，只留这一套股数
+                    o["往上"], o["往下"], o["挂单清单"] = sub["往上"], sub["往下"], sub.get("挂单清单")
+                    o["按减完以后的股数算"] = keep
+                    zh = "现价 %s。这 %d 股现在约占你账户的 %.0f%%，超过单只 25%% 的默认上限：不用等价位，先减 %d 股到 %d 股。减完以后的 %d 股：%s" % (r2(last), n, pct, cut, keep, keep, mz.group(0))
+                    en = "Price %s. These %d shares are about %.0f%% of your account, above the default 25%% cap per position: without waiting for a level, trim %d shares down to %d. For the remaining %d: %s" % (r2(last), n, pct, cut, keep, keep, me.group(0))
+                else:
+                    zh += "另外，这 %d 股现在约占你账户的 %.0f%%，超过单只 25%% 的默认上限：不用等价位，先减 %d 股到 %d 股。" % (n, pct, cut, keep)
+                    en += " Also, these %d shares are about %.0f%% of your account, above the default 25%% cap per position: without waiting for a level, trim %d shares down to %d." % (n, pct, cut, keep)
     except Exception:
         pass
     o["中文"], o["English"] = zh, en
