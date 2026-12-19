@@ -1041,6 +1041,14 @@ def _holding(full, shares, cost, capital=0):
         zh += "照这样走到底，合计%s约 %s。" % ("赚" if worst >= 0 else "亏", "{:,.0f}".format(abs(worst)))
         en = "You hold %d shares at a cost of %s; at %s that is an open %s of about $%s (%+.1f%%). " % (n, r2(cost), r2(last), "gain" if pnl >= 0 else "loss", "{:,.0f}".format(abs(pnl)), (last / cost - 1) * 100) + en[en.index(":") + 2:]
         en += " If every exit is hit, the total result is a %s of about $%s." % ("gain" if worst >= 0 else "loss", "{:,.0f}".format(abs(worst)))
+    # v0.6：挂单清单（睡前、没法盯盘时用）。默认：目标位挂限价卖；保护线看收盘，不挂止损单。
+    o["挂单清单"] = {
+        "默认": [{"单": "限价卖单", "价位": up, "股数": half, "怎么成交": "涨到这个价自动卖出"}],
+        "保护线为什么不挂": "保护线 %s 看的是日线收盘，盘中刺破又收回来不算；挂成止损单，夜里一根针就会被扫掉。所以默认不挂，第二天看收盘再决定。" % line,
+        "想睡踏实的另一种": {"单": "止损卖单", "触发价": exit_px, "股数": n, "代价": "跳空低开会按更低的价成交；盘中扫一下又涨回去的话，仓位就没了。"},
+        "中文": "挂单清单：① 限价卖单，%s，卖 %d 股（涨到自动成交）。② 保护线 %s 不挂单：它看的是日线收盘，盘中刺破又收回不算，挂了容易夜里被扫掉；明天看收盘再定。想睡得踏实的另一种：再挂一张止损卖单，触发价 %s，%d 股全卖；代价是跳空会按更低的价成交，被扫掉又涨回去也回不来。" % (up, half, line, exit_px, n),
+        "English": "Orders to leave: (1) limit sell %d shares at %s. (2) No resting order at the protective line %s: it is judged on the daily close, and an intraday spike through it does not count. If you would rather sleep easy, add a stop sell for all %d shares at %s; the cost is a worse fill on a gap and being shaken out before a rebound." % (half, up, line, n, exit_px),
+    }
     try:                                          # v0.4：说了账户有多少钱，而且这一只超过单只 25%：顺手说减到多少
         cap = float(capital or 0)
         if cap > 0 and n * last > 0.25 * cap:
