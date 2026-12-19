@@ -36,6 +36,17 @@ def _free(x):
     return x
 
 
+def _one_px(x, px, mx):
+    if isinstance(x, dict):
+        return {k: _one_px(v, px, mx) for k, v in x.items()}
+    if isinstance(x, list):
+        return [_one_px(v, px, mx) for v in x]
+    if isinstance(x, str):
+        x = _re.sub(r"按现价 [0-9.]+，现金最多买得起约 \d+ 股", "按现价 %s，现金最多买得起约 %d 股" % (r2(px), mx), x)
+        x = _re.sub(r"at the current price of [0-9.]+, cash alone would buy about \d+ shares", "at the current price of %s, cash alone would buy about %d shares" % (r2(px), mx), x)
+    return x
+
+
 def _first(d, prefix):
     for k, v in d.items():
         if k.startswith(prefix):
@@ -117,8 +128,15 @@ def _holding(full, shares, cost, capital=0):
             if cut > 0:
                 pct = n * last / cap * 100
                 o["占账户比例"] = {"现在": "%.0f%%" % pct, "单只上限": "25%", "建议先减": cut, "减完剩": keep}
-                zh += "另外，这 %d 股现在约占你账户的 %.0f%%，超过单只 25%% 的默认上限：不用等价位，先减 %d 股到 %d 股，上面的动作再按剩下的股数对半分。" % (n, pct, cut, keep)
-                en += " Also, these %d shares are about %.0f%% of your account, above the default 25%% cap per position: without waiting for a level, trim %d shares down to %d, then split the steps above across what is left." % (n, pct, cut, keep)
+                sub = _holding(full, keep, cost, 0) if keep >= 1 else None      # v0.5：减完以后的股数也分步算好
+                mz = _re.search(r"涨到.*?全走。", sub["中文"]) if sub else None
+                me = _re.search(r"at [0-9.]+ \(.*?(?:sell all \d+|sell the remaining \d+)\.", sub["English"]) if sub else None
+                if sub:
+                    o["占账户比例"]["减完以后的动作"] = {"往上": sub["往上"], "往下": sub["往下"]}
+                zh += "另外，这 %d 股现在约占你账户的 %.0f%%，超过单只 25%% 的默认上限：不用等价位，先减 %d 股到 %d 股。" % (n, pct, cut, keep)
+                zh += ("减完以后的 %d 股：%s" % (keep, mz.group(0))) if mz else ""
+                en += " Also, these %d shares are about %.0f%% of your account, above the default 25%% cap per position: without waiting for a level, trim %d shares down to %d." % (n, pct, cut, keep)
+                en += (" For the remaining %d: %s" % (keep, me.group(0))) if me else ""
     except Exception:
         pass
     o["中文"], o["English"] = zh, en
@@ -282,6 +300,12 @@ def main(data, params=None):
         except Exception:
             pass
         out = _free(out)
+        try:                                      # v0.5：仓位那句里的「按现价」也只认日线收盘那一个
+            px = _px(full); cap = float(p.get("capital") or 0)
+            if px > 0 and cap > 0:
+                out = _one_px(out, px, int(cap // px))
+        except Exception:
+            pass
         if lang in ("zh", "en"):
             out = _only_lang(out, lang)
         return out
