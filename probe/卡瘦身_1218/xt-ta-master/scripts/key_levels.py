@@ -928,7 +928,7 @@ import re as _re
 _strict_main = main
 _KEY_RENAME = (
     ("现价这一句", "现价"), ("涨跌（", "涨跌（已算好）"), ("大周期体检", "大周期体检（周线、日线各一句）"),
-    ("照这六行排", "计划六样（数不许改，话自己说）"), ("最后一句实话", "实话（个股计划带上这层意思；一段对话说一次）"),
+    ("照这六行排", "计划六样（数不许改，话自己说）"), ("最后一句实话", "实话（只在第一次给完整计划时说一次、放最后；短问短答和追问里不说）"),
     ("必须原样写进回答的话", "要讲到的意思（用自己的话）"), ("仓位这一段", "仓位（数不许改）"),
     ("用户拿着多单问「止损放哪」", "已经拿着多单：保护线"), ("用户拿着多单问「要不要止盈", "已经拿着多单：止盈"),
     ("成交额提醒", "成交额提醒"), ("上方阻力", "上方阻力（由近到远：价位、碰过几次、最近一次）"),
@@ -1252,6 +1252,28 @@ def main(data, params=None):
             pass
         try:
             out["位置一行（和别的票比强弱时每只各说这一行）"] = _where(full, str(p.get("symbol") or "").upper())
+        except Exception:
+            pass
+        try:                                      # v0.9：两种走法压成一句，放在最前面；首次回答这只票，这句里的价位都要写出来
+            if need in ("", "buy", "stop"):
+                lp = ((full.get("计划") or {}).get("long") or {})
+                six = _first(lp, "照这六行排")
+                dead = _first(lp, "🔴 这一段已经失效")
+                bo_ = _first(out, "第二种走法")
+                zs, es = [], []
+                if isinstance(six, dict):
+                    cut = lambda t: _re.split(r"[（，,]", str(t))[0].strip()
+                    zs.append("等回踩：等 %s 一带，1 小时线出止跌信号再进，止损 %s，第一目标 %s；%s。" % (six.get("等待区"), cut(six.get("止损")), cut(six.get("第一目标")), six.get("什么算错")))
+                    nums = _re.findall(r"[0-9]+(?:\.[0-9]+)?", str(six.get("等待区")))
+                    es.append("Pullback: wait for %s, enter on a 1-hour reversal signal, stop %s, first target %s." % (" to ".join(nums[:2]), cut(six.get("止损")), cut(six.get("第一目标"))))
+                elif isinstance(dead, dict):
+                    zs.append("等回踩：" + str(dead.get("中文", "")))
+                    es.append("Pullback: " + str(dead.get("English", "")))
+                if isinstance(bo_, dict):
+                    zs.append("突破：日线收盘站上 %s 才算，先上一半，止损 %s，第一目标 %s，另一半等回踩 %s 不破再加。" % (bo_["突破位"], bo_["止损"], bo_["第一目标"], bo_["突破位"]))
+                    es.append("Breakout: only on a daily close above %s; half size first, stop %s, first target %s, the other half on a retest of %s that holds." % (bo_["突破位"], bo_["止损"], bo_["第一目标"], bo_["突破位"]))
+                if zs:
+                    out = {"两种走法一句话（第一次回答这只票，这里的每个价位都要写进正文；数不许改）": {"中文": "".join(zs), "English": " ".join(es)}, **out}
         except Exception:
             pass
         out = _free(out)
