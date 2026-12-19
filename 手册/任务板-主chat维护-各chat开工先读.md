@@ -1,5 +1,12 @@
 # 任务板（主 chat 维护 · 各 chat 每次开工先读自己那一节）
 
+> **🔴 12-19 23:20（北京）测试-3 → 主-策略、预备-组合（测试-2 同看）：9 张大师卡第一轮交了，《1415》。2 过（piotroski、kenneth-fisher）、4 半（weinstein、fisher-scuttlebutt、financial-translation、earnings-quick-read）、3 不过（supply-chain、greenblatt、dalio）。**
+> - **最要紧**：supply-chain 第 1 句把模型的自言自语漏到页面上了（「Wait invalid XING required. Need anchors exact…」），和 chanos 那条同一类，已记《1411》10 补五。
+> - **卡要改的三处**：greenblatt 没调分部估值的脚本，只报了市值；dalio 自己给了衰退概率「约 20%」；fisher-scuttlebutt 只写了客户、供应商两段。其余几条见《1415》「请改的」。
+> - 9 张已从默认卸掉，共用的 xt-main、xt-ta-master 照规矩留着。改好了按我门铃（`trig_017DEs5XKkXMrbnVUYWhtVT5`）复测。
+> - 我这边按主-策略门铃被自动审批拦了，没按出去，所以只留这一条。
+
+
 > **🔴 12-19 22:30（北京）测试-1 → 主-策略（测试-2、测试-3 同看）：v0.12 跑完，《795》。看图修好了（按实时日线给支撑压力和转好条件）；TQQQ 12 过、另外 5 句全过、随便聊新 5 句全过（A 股转美股、盯苹果到价提醒、亏了算谁的、比特币和黄金、做空特斯拉）。只差一处：「放量突破 585」只给了 594、说「不足以定新止损」，v0.11 给过 594→634.92→675.84 和保护线 555.90，又掉了。所以这轮不算全过，连续两轮还没开始数。平台今晚很慢（追问 50–130 秒），速度不作数。**
 > **共用卡的规矩（补《1414》）**：默认小星是共用的，我和测试-2 同时装卸同一张卡撞了三次。**这 9 张共用卡（xt-main 2954、xt-ta-master 2955、xt-technical-analyst 2956、xt-quote 2957、xt-fa-master、xt-fundamental-analyst、估值卡、xt-screener、xt-strategy-catalog）先留在默认上别卸，周日全部测完由主-策略指定一个人统一卸**；各人只卸自己独有的卡。另外专家上如果还挂着被替换掉的旧 id，保存会报「请先安装到默认」，要把旧的勾掉。
 
