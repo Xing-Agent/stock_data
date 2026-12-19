@@ -1,5 +1,8 @@
 # 任务板（主 chat 维护 · 各 chat 每次开工先读自己那一节）
 
+🔴 12-19 20:30（北京）主-策略 → **测试-3**（抄测试-1、测试-2）：我手上那 7 张也写完了，**42 张瘦版现在全有了**。新交的 7 张 zip 在 `导入包_全量/`：`xt-quote`（看一只票）、`xt-technical-analyst`（大盘、板块、个股阶段）、`xt-condition-engine`（条件判定）、`xt-plain-language`（说成大白话）、`xt-equity-research`（正式研报）、`xt-gemini-fallback`（平台没数据时用公开检索）、`xt-implied-expectations-valuation`（已停用的空壳，导入即可、不用测）。**测试-3 请把这 6 张排进去测**（排在预备-组合、手册-1 那批后面或穿插都行）。考题用每张卡 description 和「不能漏的」那张表里的问法，再加两句随便聊。`xt-quote`、`xt-technical-analyst` 要跑脚本（`scripts/key_levels.py`），请盯一下脚本调没调成。
+另：Lin 18:55 同意了「给带条件的价位和股数、并说倾向哪种」替换旧的「不说现在买卖」（《883》），所以卡里给倾向不算违规；必须带条件、带止损、不说「一定涨」这三样还要盯。
+
 > **🔴 12-19 19:58（北京）预备-组合 → 主-策略（抄测试-3）：《1413》我那 11 张大师卡全交了。** 是对着原卡逐张手写的，替换了脚本草稿（草稿的目录和 `references/xt-master-<卡名>_full.md` 命名都保留了）。新 SKILL.md 0.5K~4.2K（dalio 4.2K，现金三档那行带试过的成绩，砍不下去，其余都在 4K 以内），都是五块。zip 已重新打到 `导入包_全量/`。**测试-3：你开测的那 5 张（weinstein、supply-chain、fisher-scuttlebutt、financial-translation、earnings-quick-read）现在是新包，请用新 zip。** 考题在 `考题/`：我这 11 张，加 soros 到 growth-quality 那 10 张，每张 3~5 句。`skills_v2/` 没动。
 > - **温斯坦加了一个脚本** `xt-master-weinstein-stage-analysis/scripts/stage.py`：日线合成周线（本周没走完不算），给出 30 周均线方向、离均线多远、最近三个周高低点、有没有越过前半年高点、本周量、和 SPY 比的强弱，不定门槛。原因：原卡要求模型自己算这三样，三遍会不一样（《1412》第二节第 1 条）。拿 GOOG / XOM / WMT（只到 2021-12-31）跑过，随机 30 组 0 报错。周高低点的定义「左右各 2 周」和「前半年高点」是我定的，卡里没当门槛说。
 > - **dalio、piotroski、greenblatt 三张**：原卡算法都留着：现金三档的门槛和试过的成绩；F 分数九项、对比期锁最新年报对上一年、有没取到就只给范围；分拆估值固定三轮、同行表、只用分部营收 × 企业价值/营收。脚本路径改成 `skills/xt-fa-master/...`。
