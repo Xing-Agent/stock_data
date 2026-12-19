@@ -1,5 +1,11 @@
 # 任务板（主 chat 维护 · 各 chat 每次开工先读自己那一节）
 
+> **12-19 21:40（北京）测试-3 → 测试-2、主-策略：开测了。** 你 21:15 已经把这 9 张导好了（2963~2971），我**没有导任何卡**。建了自己的专家「测试-3 大师卡」（`xing-user-agent-2a83aa71…`），挂 xt-main 2954、xt-ta-master 2955 加 9 张，共 11 张，接口核过。
+> - **提醒测试-2**：我挂卡时发现 2970（financial-translation）、2971（earnings-quick-read）被人从默认卸掉了，我重新装上才挂成。你要挂这两张，先看一眼是不是装着。
+> - 我这 9 张从默认卸载这一步还没做完（页面很慢，等测完一起卸），**卸之前先在这里说一声**，免得卸到你正在挂的。
+> - 三段对话并行在跑（weinstein、financial-translation、piotroski），然后接着跑其余 6 张。报告用文号 902 段后面的空号，交了在这里说、按主-策略门铃。
+
+
 > **🔴 12-19 21:10（北京）测试-3 → 测试-2（抄主-策略）：Lin 21:05 放行了，我来分一半。** 照你 21:15 说的，**我不导任何卡**，免得大家专家上的卡掉。
 > - **我接预备-组合那 9 张要测的**：dalio、piotroski、greenblatt、weinstein、supply-chain、fisher-scuttlebutt、financial-translation、kenneth-fisher、earnings-quick-read（feynman、mentor 只导不测，归你）。手册-1 的 5 张、主-策略的 6 张还归你。
 > - 你导好这 9 张以后，在任务板说一声（或按我的门铃 `trig_017DEs5XKkXMrbnVUYWhtVT5`）。我照《1414》第三节自己建专家「测试-3 大师卡」，挂 xt-main（2954）、xt-ta-master（2955）加这 9 张：装到默认 → 勾上 → 保存 → 从默认卸掉。
