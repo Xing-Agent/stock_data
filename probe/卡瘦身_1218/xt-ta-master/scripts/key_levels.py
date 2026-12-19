@@ -957,14 +957,20 @@ def _free(x):
     return x
 
 
-def _one_px(x, px, mx):
+def _one_px(x, px, mx, old=None):
+    """回答里只认日线收盘这一个现价：把 5 分钟线最后一根的价（old）换掉，现金上限跟着重算。"""
     if isinstance(x, dict):
-        return {k: _one_px(v, px, mx) for k, v in x.items()}
+        return {k: _one_px(v, px, mx, old) for k, v in x.items()}
     if isinstance(x, list):
-        return [_one_px(v, px, mx) for v in x]
+        return [_one_px(v, px, mx, old) for v in x]
     if isinstance(x, str):
-        x = _re.sub(r"按现价 [0-9.]+，现金最多买得起约 \d+ 股", "按现价 %s，现金最多买得起约 %d 股" % (r2(px), mx), x)
-        x = _re.sub(r"at the current price of [0-9.]+, cash alone would buy about \d+ shares", "at the current price of %s, cash alone would buy about %d shares" % (r2(px), mx), x)
+        if old is not None and r2(old) != r2(px):
+            o_ = _re.escape(str(r2(old)))
+            x = _re.sub(r"(现价 ?|current price of |price is |Price is )" + o_ + r"(?![0-9])", lambda m: m.group(1) + str(r2(px)), x)
+        if mx:
+            x = _re.sub(r"按现价 [0-9.]+，现金最多买得起约 \d+ 股", "按现价 %s，现金最多买得起约 %d 股" % (r2(px), mx), x)
+            x = _re.sub(r"按现价 [0-9.]+ 最多够买 \d+ 股", "按现价 %s 最多够买 %d 股" % (r2(px), mx), x)
+            x = _re.sub(r"at the current price of [0-9.]+, cash alone would buy about \d+ shares", "at the current price of %s, cash alone would buy about %d shares" % (r2(px), mx), x)
     return x
 
 
@@ -1231,8 +1237,8 @@ def main(data, params=None):
         out = _free(out)
         try:                                      # v0.5：仓位那句里的「按现价」也只认日线收盘那一个
             px = _px(full); cap = float(p.get("capital") or 0)
-            if px > 0 and cap > 0:
-                out = _one_px(out, px, int(cap // px))
+            if px > 0:
+                out = _one_px(out, px, int(cap // px) if cap > 0 else 0, full.get("最新收盘"))
         except Exception:
             pass
         if lang in ("zh", "en"):
