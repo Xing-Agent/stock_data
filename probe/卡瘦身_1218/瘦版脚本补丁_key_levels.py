@@ -45,7 +45,7 @@ def _first(d, prefix):
 
 def _holding(full, shares, cost):
     """拿着多单的人：按他的股数给动作。只用 full 里已经算好的数。"""
-    last = float(full.get("最新收盘") or 0)
+    last = _px(full)
     a = float(full.get("ATR14") or 0)
     n = int(shares)
     if last <= 0 or n <= 0:
@@ -91,6 +91,69 @@ def _holding(full, shares, cost):
     return o
 
 
+def _px(full):
+    """回答里只认一个现价：日线最后一根的收盘（和「现价」那句一致）。"""
+    m = _re.search(r"收 ([0-9.]+)", str(_first(full, "现价这一句") or ""))
+    try:
+        return float(m.group(1)) if m else float(full.get("最新收盘") or 0)
+    except Exception:
+        return float(full.get("最新收盘") or 0)
+
+
+def _recent_leg(daily, full):
+    """原来那一段作废以后，按日线量最近一波：作废那段终点之后的最低点 → 那之后的最高点。只给数，不算计划。"""
+    lp = ((full.get("计划") or {}).get("long") or {})
+    if not any(k.startswith("🔴 这一段已经失效") for k in lp):
+        return None
+    try:
+        end = str(lp["用的这一段"]["终点"]["日期"])[:10]
+    except Exception:
+        return None
+    a = float(full.get("ATR14") or 0)
+    seg = [b for b in daily if str(b.get("date", ""))[:10] > end]
+    if len(seg) < 3 or a <= 0:
+        return None
+    li = min(range(len(seg)), key=lambda q: (seg[q]["low"], q))
+    aft = seg[li:]
+    hi = max(range(len(aft)), key=lambda q: (aft[q]["high"], -q))
+    lo_v, hi_v = seg[li]["low"], aft[hi]["high"]
+    rng = hi_v - lo_v
+    if hi == 0 or rng < 2 * a:
+        return {"中文": "原来那一段作废以后，还没有走出一波像样的新上涨（从 %s 的低点 %s 起来不到 2 倍 ATR），现在没有新的回撤档位可量。" % (str(seg[li]["date"])[:10], r2(lo_v)),
+                "English": "Since the old leg was voided there has been no meaningful new advance (less than 2 x ATR off the %s low at %s), so there are no fresh retracement levels to measure." % (str(seg[li]["date"])[:10], r2(lo_v))}
+    last = _px(full)
+    lv = {f: r2(hi_v - f * rng) for f in (0.382, 0.5, 0.618)}
+    back = (hi_v - last) / rng
+    o = {"起点": {"日期": str(seg[li]["date"])[:10], "价位": r2(lo_v)}, "终点": {"日期": str(aft[hi]["date"])[:10], "价位": r2(hi_v)},
+         "回撤档位": {"0.382": lv[0.382], "0.5": lv[0.5], "0.618": lv[0.618]}, "现价已经回撤到": round(back, 3), "跌破这里就不看了": r2(lo_v)}
+    o["中文"] = "原来那一段作废了。按日线量最近这一波：%s 的低点 %s 到 %s 的高点 %s，回撤 0.382 在 %s、0.5 在 %s、0.618 在 %s。现价 %s，%s。这一波还没被确认成新的一段，档位只当参考；收盘跌破起点 %s 就不看了。" % (
+        o["起点"]["日期"], r2(lo_v), o["终点"]["日期"], r2(hi_v), lv[0.382], lv[0.5], lv[0.618], r2(last),
+        "还在高点附近、没怎么回" if back < 0.2 else "已经回了 %.0f%%" % (back * 100), r2(lo_v))
+    o["English"] = "The old leg is void. Measuring the latest swing on the daily chart: from the %s low at %s to the %s high at %s, the 0.382 retracement is %s, 0.5 is %s and 0.618 is %s. Price is %s, %s. This swing is not yet a confirmed new leg, so treat the levels as reference only; a close below the swing low at %s cancels it." % (
+        o["起点"]["日期"], r2(lo_v), o["终点"]["日期"], r2(hi_v), lv[0.382], lv[0.5], lv[0.618], r2(last),
+        "still near the high" if back < 0.2 else "already %.0f%% retraced" % (back * 100), r2(lo_v))
+    return o
+
+
+def _where(full, sym):
+    """一行位置：和别的票比强弱时，每只各说这一行。"""
+    last = _px(full)
+    mv = _first(full, "涨跌") or {}
+    hs = _first(full, "用户拿着多单问「止损放哪」") or {}
+    res = _first(full, "上方阻力") or []
+    line = hs.get("保护线")
+    r1 = res[0][0] if res else None
+    reg = full.get("日线行情", "")
+    o = {"代码": sym, "日线": reg, "现价": r2(last), "近 20 个交易日": mv.get("近 20 个交易日"), "离一年内最高": mv.get("离一年内最高"),
+         "下方保护线": line, "上方最近阻力": r1}
+    o["中文"] = "%s：日线%s，现价 %s，近 20 个交易日 %s，离一年内最高 %s；下方保护线 %s，上方最近阻力 %s。" % (
+        sym or "这只", reg, r2(last), mv.get("近 20 个交易日"), mv.get("离一年内最高"), line if line is not None else "没找到", r1 if r1 is not None else "没有")
+    o["English"] = "%s: daily trend %s, price %s, %s over 20 sessions, %s from the 1-year high; protective line below at %s, nearest resistance above at %s." % (
+        sym or "This one", {"上涨": "up", "下跌": "down", "震荡": "sideways"}.get(reg, reg), r2(last), mv.get("近 20 个交易日"), mv.get("离一年内最高"),
+        line if line is not None else "none found", r1 if r1 is not None else "none")
+    return o
+
+
 def main(data, params=None):
     try:
         p = _as_params(params)
@@ -112,10 +175,21 @@ def main(data, params=None):
             hold = None
         if hold and need in ("", "buy"):
             need = "stop" if need == "buy" else need
-        out = _pick(full, need, "")
+        out = dict(_pick(full, need, ""))
+        out.pop("最新收盘", None)          # 只留「现价」那一句里的日线收盘，免得出现两个现价
         if hold:
-            out = dict(out)
             out["持仓动作（按用户的股数算好了，数不许改）"] = hold
+        try:
+            daily = ((_as_data(data) or {}).get("market") or {}).get("bars") or []
+            rl = _recent_leg(daily, full)
+            if rl:
+                out["最近一波（原来那段作废后按日线量的；问回撤档位时用）"] = rl
+        except Exception:
+            pass
+        try:
+            out["位置一行（和别的票比强弱时每只各说这一行）"] = _where(full, str(p.get("symbol") or "").upper())
+        except Exception:
+            pass
         out = _free(out)
         if lang in ("zh", "en"):
             out = _only_lang(out, lang)
