@@ -258,6 +258,11 @@ def _breakout(full, cap):
         o["离现价不到 1 个 ATR"] = True
         zh += "这个突破位离现价不到 1 个 ATR（已经贴着一年内的高点了），所以要多一个条件：站上那天的成交量要比前 20 天的平均量大，不然不算。"
         en += " This level is within 1 ATR of the price (it is already at the 1-year high), so add one condition: volume on the breakout day must be above its 20-day average, otherwise it does not count."
+    if not (cap and cap > 0):                 # v0.8：没说本金也给一组「每 10 万本金」的股数，免得回答里没有具体数
+        ex_n = min(int(100000 * 0.005 // a), int(100000 * 0.25 // lvl))
+        o["每 10 万本金的股数（例子；用户说了本金就带 capital 重算）"] = {"满的": ex_n, "先上": ex_n // 2, "回踩不破再加": ex_n - ex_n // 2}
+        zh += "举个例子：每 10 万本金、这笔最多亏 0.5%%、单只不超过 25%%，满的约 %d 股：先上 %d 股，回踩不破再加 %d 股。" % (ex_n, ex_n // 2, ex_n - ex_n // 2)
+        en += " For scale: per $100,000 of capital at 0.5%% risk and a 25%% cap, the full size is about %d shares: %d first, %d on the retest." % (ex_n, ex_n // 2, ex_n - ex_n // 2)
     if cap and cap > 0:
         full_n = int(cap * 0.005 // a) if a > 0 else 0
         full_n = min(full_n, int(cap * 0.25 // lvl))          # 单只最多占账户 25%（Lin 定的默认上限）
@@ -307,6 +312,21 @@ def main(data, params=None):
                 bo = _breakout(full, float(p.get("capital") or 0))
                 if bo:
                     out["第二种走法：突破（数不许改；和回踩那一套并排给）"] = bo
+        except Exception:
+            pass
+        try:                                      # v0.8：不管问的是什么，上下的台阶都带着；追问「涨到 / 突破 / 跌到 ×」时查这里
+            px_ = _px(full)
+            ups = sorted({r2(x[0]) for x in (_first(full, "上方阻力") or []) if x[0] > px_})[:6]
+            dns = sorted({r2(x[0]) for x in (_first(full, "下方支撑") or []) if x[0] < px_}, reverse=True)[:4]
+            a_ = float(full.get("ATR14") or 0)
+            ext = [r2((ups[-1] if ups else px_) + k * a_) for k in (2, 4)] if a_ > 0 else []
+            out["上下的台阶（价格越过某一档以后，下一个目标取再上面的一档；数不许改）"] = {
+                "上方阻力由近到远": ups, "下方支撑由近到远": dns,
+                "最上面一档再往上（一年内没有阻力了，按 2 倍、4 倍 ATR 量）": ext,
+                "中文": "上方由近到远：%s；这些都过了以后按 ATR 量：%s。下方由近到远：%s。价格已经越过其中一档，下一个目标就是再上面那一档。" % (
+                    "、".join(str(x) for x in ups) or "一年内没有", "、".join(str(x) for x in ext) or "没有", "、".join(str(x) for x in dns) or "一年内没有"),
+                "English": "Above, nearest first: %s; beyond those, by ATR: %s. Below, nearest first: %s. Once price clears one level, the next target is the level above it." % (
+                    ", ".join(str(x) for x in ups) or "none within a year", ", ".join(str(x) for x in ext) or "none", ", ".join(str(x) for x in dns) or "none within a year")}
         except Exception:
             pass
         try:
