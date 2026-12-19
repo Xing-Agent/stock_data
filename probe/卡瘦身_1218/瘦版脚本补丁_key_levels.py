@@ -43,7 +43,7 @@ def _first(d, prefix):
     return None
 
 
-def _holding(full, shares, cost):
+def _holding(full, shares, cost, capital=0):
     """拿着多单的人：按他的股数给动作。只用 full 里已经算好的数。"""
     last = _px(full)
     a = float(full.get("ATR14") or 0)
@@ -109,6 +109,18 @@ def _holding(full, shares, cost):
         zh += "照这样走到底，合计%s约 %s。" % ("赚" if worst >= 0 else "亏", "{:,.0f}".format(abs(worst)))
         en = "You hold %d shares at a cost of %s; at %s that is an open %s of about $%s (%+.1f%%). " % (n, r2(cost), r2(last), "gain" if pnl >= 0 else "loss", "{:,.0f}".format(abs(pnl)), (last / cost - 1) * 100) + en[en.index(":") + 2:]
         en += " If every exit is hit, the total result is a %s of about $%s." % ("gain" if worst >= 0 else "loss", "{:,.0f}".format(abs(worst)))
+    try:                                          # v0.4：说了账户有多少钱，而且这一只超过单只 25%：顺手说减到多少
+        cap = float(capital or 0)
+        if cap > 0 and n * last > 0.25 * cap:
+            keep = int(0.25 * cap // last)
+            cut = n - keep
+            if cut > 0:
+                pct = n * last / cap * 100
+                o["占账户比例"] = {"现在": "%.0f%%" % pct, "单只上限": "25%", "建议先减": cut, "减完剩": keep}
+                zh += "另外，这 %d 股现在约占你账户的 %.0f%%，超过单只 25%% 的默认上限：不用等价位，先减 %d 股到 %d 股，上面的动作再按剩下的股数对半分。" % (n, pct, cut, keep)
+                en += " Also, these %d shares are about %.0f%% of your account, above the default 25%% cap per position: without waiting for a level, trim %d shares down to %d, then split the steps above across what is left." % (n, pct, cut, keep)
+    except Exception:
+        pass
     o["中文"], o["English"] = zh, en
     return o
 
@@ -184,9 +196,21 @@ def _breakout(full, cap):
     mv = _first(full, "涨跌") or {}
     if a <= 0 or last <= 0:
         return None
-    lvl = res[0] if res else mv.get("一年内最高")
+    # v0.4：突破位离现价至少 1 个 ATR。太近的（随便一涨就过）不当门槛，往上找下一档；都太近就用一年内最高。
+    yh = mv.get("一年内最高")
+    far = [x for x in res if x >= last + a]
+    skipped = [r2(x) for x in res if x < last + a]
+    if far:
+        lvl = far[0]
+    elif isinstance(yh, (int, float)) and yh > last:
+        lvl = yh
+        skipped = [x for x in skipped if x < r2(yh)]
+    else:
+        lvl = res[-1] if res else None
+        skipped = skipped[:-1]
     if not isinstance(lvl, (int, float)) or lvl <= last:
         return None
+    near = lvl < last + a
     stop = r2(lvl - a)
     nxt = next((x for x in res if x > lvl + a), None)
     tgt, tgt_why = (r2(nxt), "再上面一档阻力") if nxt else (r2(lvl + 2 * a), "突破位上方 2 倍 ATR（再上面一年内没有阻力了）")
@@ -194,6 +218,14 @@ def _breakout(full, cap):
          "先上多少": "只上计划仓位的一半；另一半等它回踩 %s 不破再加" % r2(lvl)}
     zh = "第二种走法（突破）：日线收盘站上 %s 才算突破。站上以后先上一半仓，止损放 %s（突破位下方 1 个 ATR），第一目标 %s（%s）；另一半等它回踩 %s 不破再加。" % (r2(lvl), stop, tgt, tgt_why, r2(lvl))
     en = "Second way in (breakout): it only counts on a daily close above %s. Then take half the planned size, stop at %s (1 ATR under the breakout level), first target %s; add the other half only if it comes back to %s and holds." % (r2(lvl), stop, tgt, r2(lvl))
+    if skipped:
+        o["中间太近、不当突破位的阻力"] = skipped
+        zh += "中间的 %s 离现价不到 1 个 ATR，过了它不算突破。" % "、".join(str(x) for x in skipped)
+        en += " The nearer level%s at %s sit%s within 1 ATR of the price and do%s not count as a breakout." % ("s" if len(skipped) > 1 else "", ", ".join(str(x) for x in skipped), "" if len(skipped) > 1 else "s", "" if len(skipped) > 1 else "es")
+    if near:
+        o["离现价不到 1 个 ATR"] = True
+        zh += "这个突破位离现价不到 1 个 ATR（已经贴着一年内的高点了），所以要多一个条件：站上那天的成交量要比前 20 天的平均量大，不然不算。"
+        en += " This level is within 1 ATR of the price (it is already at the 1-year high), so add one condition: volume on the breakout day must be above its 20-day average, otherwise it does not count."
     if cap and cap > 0:
         full_n = int(cap * 0.005 // a) if a > 0 else 0
         full_n = min(full_n, int(cap * 0.25 // lvl))          # 单只最多占账户 25%（Lin 定的默认上限）
@@ -222,7 +254,7 @@ def main(data, params=None):
         hold = None
         try:
             if shares is not None and float(shares) > 0:
-                hold = _holding(full, float(shares), float(cost) if cost not in (None, "") else None)
+                hold = _holding(full, float(shares), float(cost) if cost not in (None, "") else None, p.get("capital") or p.get("account_value") or 0)
         except Exception:
             hold = None
         if hold and need in ("", "buy"):
