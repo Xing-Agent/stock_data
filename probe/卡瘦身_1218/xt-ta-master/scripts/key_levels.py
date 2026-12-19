@@ -1280,6 +1280,12 @@ def main(data, params=None):
                     out = {"两种走法一句话（第一次回答这只票，这里的每个价位都要写进正文；数不许改）": {"中文": "".join(zs), "English": " ".join(es)}, **out}
         except Exception:
             pass
+        try:                                      # v0.11：数据没取全的提醒，改成一句人话、放最后，不报根数
+            for k in [k for k in out if k.startswith("数据提醒")]:
+                out.pop(k)
+                out["数据提醒（放在回答最后，说这一句就够）"] = {"中文": "这次拿到的行情比平时少几天，价位可能略有出入。", "English": "A few days of price history were missing this time, so the levels may be slightly off."}
+        except Exception:
+            pass
         out = _free(out)
         try:                                      # v0.5：仓位那句里的「按现价」也只认日线收盘那一个
             px = _px(full); cap = float(p.get("capital") or 0)
