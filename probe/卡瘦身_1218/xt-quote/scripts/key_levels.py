@@ -1211,6 +1211,8 @@ def main(data, params=None):
         if need == "buy" and str(p.get("side", "")).lower() == "short":
             need = "short"
         full = _main(data, p)
+        if isinstance(full, dict) and "error" in full and str(full.get("error", "")).startswith("行情没取全") and not p.get("allow_short_data"):
+            full = _main(data, dict(p, allow_short_data=True))     # v0.12：行情少几天不拦着，自己按现有的算，最后带一句提醒
         if not isinstance(full, dict) or "error" in full:
             return full
         hold = None
