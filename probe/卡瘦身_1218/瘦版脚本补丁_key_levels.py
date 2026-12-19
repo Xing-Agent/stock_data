@@ -326,10 +326,18 @@ def main(data, params=None):
             dns = sorted({r2(x[0]) for x in (_first(full, "下方支撑") or []) if x[0] < px_}, reverse=True)[:4]
             a_ = float(full.get("ATR14") or 0)
             ext = [r2((ups[-1] if ups else px_) + k * a_) for k in (2, 4)] if a_ > 0 else []
+            lad = ups + [x for x in ext if not ups or x > ups[-1]]
+            passed = []                               # v0.13：每一档「站上以后」的下一个目标和新保护线，直接查表
+            for i_, u in enumerate(lad[:-1]):
+                nxt = lad[i_ + 1:i_ + 3]
+                prot = lad[i_ - 1] if i_ > 0 else (dns[0] if dns else None)
+                passed.append({"收盘站上": u, "下一个目标": nxt[0], "再上面": (nxt[1] if len(nxt) > 1 else None), "新的保护线（收盘跌回它下面就走）": u,
+                               "更宽一点的保护线": prot})
             out["上下的台阶（价格越过某一档以后，下一个目标取再上面的一档；数不许改）"] = {
+                "站上某一档以后怎么看（用户说的价落在两档之间，用下面那一档这行）": passed,
                 "上方阻力由近到远": ups, "下方支撑由近到远": dns,
                 "最上面一档再往上（一年内没有阻力了，按 2 倍、4 倍 ATR 量）": ext,
-                "中文": "上方由近到远：%s；这些都过了以后按 ATR 量：%s。下方由近到远：%s。价格已经越过其中一档，下一个目标就是再上面那一档。" % (
+                "中文": "上方由近到远：%s；这些都过了以后按 ATR 量：%s。下方由近到远：%s。价格已经越过其中一档，下一个目标就是再上面那一档，新的保护线就是刚越过的那一档（收盘跌回它下面就走）。" % (
                     "、".join(str(x) for x in ups) or "一年内没有", "、".join(str(x) for x in ext) or "没有", "、".join(str(x) for x in dns) or "一年内没有"),
                 "English": "Above, nearest first: %s; beyond those, by ATR: %s. Below, nearest first: %s. Once price clears one level, the next target is the level above it." % (
                     ", ".join(str(x) for x in ups) or "none within a year", ", ".join(str(x) for x in ext) or "none", ", ".join(str(x) for x in dns) or "none within a year")}
