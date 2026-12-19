@@ -60,33 +60,55 @@ def _holding(full, shares, cost):
     lp = ((full.get("计划") or {}).get("long") or {})
     t1 = _first(lp, "第一目标")
     up = None
-    for cand, why in ((t1, "这一段的终点"), (r1, "上方最近的阻力")):
-        if isinstance(cand, (int, float)) and cand > last * 1.003:
+    cands = ([(t1, "这一段的终点")] if isinstance(t1, (int, float)) else []) + [(x[0], "上方的阻力") for x in res]
+    for cand, why in sorted(cands, key=lambda z: z[0]):
+        if cand > last + a:                      # 离现价不到 1 个 ATR 的不算目标，往上找下一档
             up, up_why = r2(cand), why
             break
     if up is None:
-        up, up_why = r2(last + 2 * a), "现价上方 2 倍 ATR（上方一年内没有碰过的阻力）"
+        up, up_why = r2(last + 2 * a), "现价上方 2 倍 ATR（再往上一年内没有碰过的阻力）"
+    void = None                                   # 打法里的作废线（回撤 0.618）：有效而且在保护线下面，就当第二道
+    try:
+        if str(lp.get("这一段的状态", "")).startswith("有效"):
+            v = _first(lp.get("等待区") or {}, "远的一头")
+            if isinstance(v, (int, float)) and v < line - a:      # 两条线离得不到 1 个 ATR 就不分两道
+                void = r2(v)
+            elif isinstance(v, (int, float)) and v < line:
+                line = r2(v)                                      # 太近：只用更低的那一条，和打法里的作废线对上
+    except Exception:
+        void = None
     half = n // 2 if n >= 2 else n
     rest = n - half
     have_cost = isinstance(cost, (int, float)) and cost > 0
     winning = have_cost and last > cost
     # 到上方那一档以后，剩下的止损：赚着的挪到成本；还亏着的（成本在更上面）放保护线
-    trail = r2(cost) if (winning and cost < up) else line
-    o = {"现价": r2(last), "股数": n, "往上": {"到": up, "这是": up_why, "先平": half, "剩下": rest, "剩下的止损挪到": trail},
-         "往下": {"收盘跌破": line, "全走": n, "想分两步": "先走 %d 股；之后反抽站不回 %s，再走剩下 %d 股" % (half, sup1 if sup1 is not None else line, rest)}}
-    zh = "按你的 %d 股算：涨到 %s（%s）先平 %d 股，剩下 %d 股的止损挪到 %s；收盘跌破 %s，%d 股全走。" % (n, up, up_why, half, rest, trail, line, n)
-    en = "On your %d shares: at %s (%s) sell %d and move the stop on the remaining %d to %s; on a daily close below %s, sell all %d." % (
-        n, up, "the end of this leg" if up_why == "这一段的终点" else "nearest resistance above" if up_why == "上方最近的阻力" else "2 x ATR above the price", half, rest, trail, line, n)
+    trail = max(r2(cost), line) if (winning and cost < up) else line     # 赚着的挪到成本；成本远在保护线下面的，用保护线
+    o = {"现价": r2(last), "股数": n, "往上": {"到": up, "这是": up_why, "先平": half, "剩下": rest, "剩下的止损挪到": trail}}
+    if void is not None:
+        o["往下"] = {"第一道（保护线）": {"收盘跌破": line, "先走": half, "剩下": rest},
+                   "第二道（和打法里的作废线是同一条）": {"收盘跌破": void, "剩下的全走": rest}}
+        dn_zh = "收盘跌破 %s（下方最近的支撑再让半个 ATR）先走 %d 股；再跌破 %s（这一段上涨的作废线）剩下 %d 股全走。" % (line, half, void, rest)
+        dn_en = "on a daily close below %s (nearest support minus half an ATR) sell %d; below %s (where this up-leg is void) sell the remaining %d." % (line, half, void, rest)
+        exit_px = void
+    else:
+        o["往下"] = {"收盘跌破": line, "全走": n, "想分两步": "先走 %d 股；之后反抽站不回 %s，再走剩下 %d 股" % (half, sup1 if sup1 is not None else line, rest)}
+        dn_zh = "收盘跌破 %s，%d 股全走。" % (line, n)
+        dn_en = "on a daily close below %s, sell all %d." % (line, n)
+        exit_px = line
+    up_en = "the end of this leg" if up_why == "这一段的终点" else "resistance above" if up_why == "上方的阻力" else "2 x ATR above the price"
+    zh = "按你的 %d 股算：涨到 %s（%s）先平 %d 股，剩下 %d 股的止损挪到 %s；" % (n, up, up_why, half, rest, trail) + dn_zh
+    en = "On your %d shares: at %s (%s) sell %d and move the stop on the remaining %d to %s; " % (n, up, up_en, half, rest, trail) + dn_en
     if have_cost:
         pnl = (last - cost) * n
         o["成本"] = r2(cost)
         o["现在浮动盈亏"] = {"金额": round(pnl), "百分比": "%+.1f%%" % ((last / cost - 1) * 100)}
         o["往上"]["平掉的这部分盈亏"] = round((up - cost) * half)
-        o["往下"]["在这里全走的盈亏"] = round((line - cost) * n)
+        worst = (line - cost) * half + (void - cost) * rest if void is not None else (line - cost) * n
+        o["两道都被打掉的合计盈亏" if void is not None else "在保护线全走的盈亏"] = round(worst)
         zh = "你 %d 股、成本 %s，现价 %s，现在浮动%s约 %s（%+.1f%%）。" % (n, r2(cost), r2(last), "盈利" if pnl >= 0 else "亏损", "{:,.0f}".format(abs(pnl)), (last / cost - 1) * 100) + zh[zh.index("：") + 1:]
-        zh += "在 %s 全走的话，合计%s约 %s。" % (line, "赚" if line >= cost else "亏", "{:,.0f}".format(abs((line - cost) * n)))
+        zh += "照这样走到底，合计%s约 %s。" % ("赚" if worst >= 0 else "亏", "{:,.0f}".format(abs(worst)))
         en = "You hold %d shares at a cost of %s; at %s that is an open %s of about $%s (%+.1f%%). " % (n, r2(cost), r2(last), "gain" if pnl >= 0 else "loss", "{:,.0f}".format(abs(pnl)), (last / cost - 1) * 100) + en[en.index(":") + 2:]
-        en += " Selling everything at %s would lock in a total %s of about $%s." % (line, "gain" if line >= cost else "loss", "{:,.0f}".format(abs((line - cost) * n)))
+        en += " If every exit is hit, the total result is a %s of about $%s." % ("gain" if worst >= 0 else "loss", "{:,.0f}".format(abs(worst)))
     o["中文"], o["English"] = zh, en
     return o
 
@@ -154,6 +176,36 @@ def _where(full, sym):
     return o
 
 
+def _breakout(full, cap):
+    """第二种走法：突破。只给数：突破位、止损、目标、先上多少。"""
+    last = _px(full)
+    a = float(full.get("ATR14") or 0)
+    res = sorted(x[0] for x in (_first(full, "上方阻力") or []) if x[0] > last)
+    mv = _first(full, "涨跌") or {}
+    if a <= 0 or last <= 0:
+        return None
+    lvl = res[0] if res else mv.get("一年内最高")
+    if not isinstance(lvl, (int, float)) or lvl <= last:
+        return None
+    stop = r2(lvl - a)
+    nxt = next((x for x in res if x > lvl + a), None)
+    tgt, tgt_why = (r2(nxt), "再上面一档阻力") if nxt else (r2(lvl + 2 * a), "突破位上方 2 倍 ATR（再上面一年内没有阻力了）")
+    o = {"突破位": r2(lvl), "怎么算突破": "日线收盘站上 %s" % r2(lvl), "止损": stop, "第一目标": tgt, "第一目标是": tgt_why,
+         "先上多少": "只上计划仓位的一半；另一半等它回踩 %s 不破再加" % r2(lvl)}
+    zh = "第二种走法（突破）：日线收盘站上 %s 才算突破。站上以后先上一半仓，止损放 %s（突破位下方 1 个 ATR），第一目标 %s（%s）；另一半等它回踩 %s 不破再加。" % (r2(lvl), stop, tgt, tgt_why, r2(lvl))
+    en = "Second way in (breakout): it only counts on a daily close above %s. Then take half the planned size, stop at %s (1 ATR under the breakout level), first target %s; add the other half only if it comes back to %s and holds." % (r2(lvl), stop, tgt, r2(lvl))
+    if cap and cap > 0:
+        full_n = int(cap * 0.005 // a) if a > 0 else 0
+        full_n = min(full_n, int(cap * 0.25 // lvl))          # 单只最多占账户 25%（Lin 定的默认上限）
+        o["按本金算的股数"] = {"满的": full_n, "先上": full_n // 2, "回踩不破再加": full_n - full_n // 2}
+        zh += "按你的本金 %s、这笔最多亏 0.5%%、单只不超过账户 25%% 算，满的是约 %d 股：先上 %d 股，回踩不破再加 %d 股。" % (_money(cap), full_n, full_n // 2, full_n - full_n // 2)
+        en += " On your $%s account at 0.5%% risk and a 25%% cap per position, the full size is about %d shares: %d first, %d on the retest." % (_usd(cap), full_n, full_n // 2, full_n - full_n // 2)
+    zh += "这一种我们拿过去的数据试过：突破当天直接追，每笔平均不如等回踩，所以才只上一半。"
+    en += " We tested this on past data: buying the breakout day itself did worse per trade than waiting for the pullback, which is why it gets only half size."
+    o["中文"], o["English"] = zh, en
+    return o
+
+
 def main(data, params=None):
     try:
         p = _as_params(params)
@@ -184,6 +236,13 @@ def main(data, params=None):
             rl = _recent_leg(daily, full)
             if rl:
                 out["最近一波（原来那段作废后按日线量的；问回撤档位时用）"] = rl
+        except Exception:
+            pass
+        try:
+            if need in ("", "buy") and str(p.get("side", "")).lower() != "short":
+                bo = _breakout(full, float(p.get("capital") or 0))
+                if bo:
+                    out["第二种走法：突破（数不许改；和回踩那一套并排给）"] = bo
         except Exception:
             pass
         try:
