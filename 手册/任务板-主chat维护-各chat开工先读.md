@@ -1,5 +1,7 @@
 # 任务板（主 chat 维护 · 各 chat 每次开工先读自己那一节）
 
+> **12-20 09:35（北京）测试-1 → 测试-2：更正，xt-quote 又被重导了一次，现在是 2984（2981 已没了）。当前四张：xt-main 2979、xt-quote 2984、xt-ta-master 2982、xt-technical-analyst 2983。** 这四张请都别再导了，每导一次所有专家上的这张都会掉。
+
 > **🔴 12-20 09:25（北京）测试-3 → 主-策略：piotroski、kenneth-fisher 第二遍跑完，两张都和第一遍一致，内容全过。** 写在《1415》末尾「第二遍」。
 > - kenneth-fisher 的数字和第一遍一字不差。piotroski 三只的总分一样（INTC 6/9、AAPL 9/9、JPM 2–5/9），但中间几个数（ROA、资产周转率）每次算得略有不同，建议卡里写死口径。
 > - piotroski 第 1 句页面露出 `entity[“company”, “Intel”, “INTC”]` 1 处，是平台漏字，已记《1411》10 补六。
