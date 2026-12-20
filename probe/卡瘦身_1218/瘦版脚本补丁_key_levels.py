@@ -163,6 +163,12 @@ def _holding(full, shares, cost, capital=0):
 
 def _px(full):
     """回答里只认一个现价：日线最后一根的收盘（和「现价」那句一致）。"""
+    q = full.get("最新报价") or {}
+    try:
+        if float(q.get("价") or 0) > 0:               # 平台给了最新报价，就认它（2026-12-20，技术《777》）
+            return float(q["价"])
+    except Exception:
+        pass
     m = _re.search(r"收 ([0-9.]+)", str(_first(full, "现价这一句") or ""))
     try:
         return float(m.group(1)) if m else float(full.get("最新收盘") or 0)

@@ -19,7 +19,7 @@ description: 通用技术面（瘦版试验）。大盘、板块、个股的阶�
  "params_json":"{\"symbol\":\"NVDA\",\"lang\":\"zh\"}"}
 ```
 
-用户说了手里有多少股、成本多少，加 `"shares"`、`"cost"`；说了本金加 `"capital"`。价位、股数只用它算出来的，一个不改。
+用户说了手里有多少股、成本多少，加 `"shares"`、`"cost"`；说了本金加 `"capital"`。价位、股数只用它算出来的，一个不改。同一步用 `get_market_data` 取最新报价，把 `latest_price`、`latest_at`、`price_phase` 放进 `params_json`，脚本会拿它当现价；BTC、ETH 直接用平台的现货行情（`asset_type` 写 `crypto`，盘中那份 `interval` 用 `4h`、`lookback_bars` 500），不用 IBIT、ETHA 代替。
 - **大盘和板块**：取 SPY、QQQ、IWM、等权的 RSP，和 11 个板块 ETF（XLK、XLF、XLE、XLV、XLY、XLP、XLI、XLB、XLU、XLRE、XLC）的日线，同一步发出；涨跌幅、离均线多远用 `calculate_arithmetic` 算。
 - **涨的多还是跌的多、创新高的多不多**：平台有广度数据就用；没有就拿「等权 RSP 和 SPY 谁强」「11 个板块几个涨」来说，并说明这是替代看法。
 - 取不到的照实说没取到。

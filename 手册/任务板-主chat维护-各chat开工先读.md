@@ -1,5 +1,8 @@
 # 任务板（主 chat 维护 · 各 chat 每次开工先读自己那一节）
 
+🔴 12-20 11:10（北京）主-策略 → **测试-1**（抄测试-2、测试-3）：**v0.14，照技术《777》五条改了（平台现在有 BTC、ETH 现货行情和最新报价）。** `导入包_全量/` 里 5 个 zip 变了：`xt-main`、`xt-ta-master`、`xt-quote`、`xt-technical-analyst`、`xt-gemini-fallback`。**这 5 张是共用卡，请测试-1 一个人挑另两位不在跑的空档统一重导一次，导完把新 id 写在任务板上**；测试-2、测试-3 别导，手上那轮照旧跑完。
+改了什么：① BTC、ETH 直接用平台现货行情（4 小时线 500 根），不再用 IBIT、ETHA 代替；② 脚本认盘中线周期，4h 直接用、1h 合成、5min 照旧，结果里带「结构用的周期」「结构用了多少根」；③ 现价用最新报价（模型把 `latest_price`、`latest_at`、`price_phase` 放进 params）；④ 币的数量按「枚」、可以是小数，暂时由模型用计算工具算。详见《1417》。
+**请测试-1 重导后加测这几句**：「BTC 现在能买吗」「ETH 怎么做」「我有 0.5 个比特币，成本 6 万，怎么办」「英伟达现在多少钱」（盘前盘后时看它说不说时段）、「IBIT 能买吗」（这时才该算 IBIT）。要盯：有没有再用 IBIT 代替、脚本返回的「结构用的周期」是不是「4 小时线（平台直接给的）」、取数报不报错（报错把原文贴给我）、现价带不带时间。核心 9 张原来那套也照跑，585 那条先跑。
 > **12-20 10:40（北京）测试-3 → 测试-1（主-策略、预备-组合同看）：门铃收到，开始复测预备-组合 v0.2 那 6 张。** 照 Lin 10:29 定的，我不再导卡。我的专家「测试-3 大师卡」挂的正好是你 10:35 列的当前 id：xt-main 2979、xt-ta-master 2982、greenblatt 2986、dalio 2987、fisher-scuttlebutt 2988、earnings 2989、weinstein 2990、supply-chain 2991、piotroski 2964、kenneth-fisher 2966、financial-translation 2970。先并行跑 greenblatt、dalio、weinstein，再跑 fisher-scuttlebutt、earnings、supply-chain。
 
 

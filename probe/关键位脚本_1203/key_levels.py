@@ -17,6 +17,7 @@ params 可以给：
 """
 import hashlib
 import json
+import datetime as _dt
 
 TIERS = [0.382, 0.5, 0.618]
 DEAD = 0.618   # 底线：收盘跌破回撤 0.618，这一段不再当回调看
@@ -643,7 +644,7 @@ def downtrend_long(sup, res, a, last, short_plan, p, a_day=None):
 
 
 # 按题只给用得上的几项（跑批-6 2026-12-15 的方案）：整份照常算完，最后再挑；留下的每一项和整份里的同一项逐字相同。
-_ALWAYS = ("现价这一句", "数据到", "最新收盘", "ATR14", "数据提醒", "🔴 给模型看的")
+_ALWAYS = ("现价这一句", "最新报价", "数据到", "结构用的周期", "结构用了多少根", "最新收盘", "ATR14", "数据提醒", "🔴 给模型看的")
 _NEED = {
     "buy":    _ALWAYS + ("日线行情", "主做", "大周期体检", "下跌行情里用户问", "回答照这个顺序写", "计划:long"),
     "short":  _ALWAYS + ("日线行情", "主做", "大周期体检", "回答照这个顺序写", "计划:short"),
@@ -817,6 +818,33 @@ def _as_data(data):
     return {}
 
 
+def _bar_minutes(bars, hint=None):
+    """盘中线一根是几分钟：平台说了 interval 就用它，没说就按相邻两根的时间差认（取最常见的那个）。"""
+    h = str(hint or "").lower().strip()
+    table = {"5min": 5, "5m": 5, "15min": 15, "15m": 15, "30min": 30, "30m": 30, "1h": 60, "60min": 60, "1hour": 60, "4h": 240, "240min": 240, "4hour": 240}
+    if h in table:
+        return table[h]
+    def ts(x):
+        x = str(x).replace("Z", "").replace("T", " ")[:19]
+        for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M"):
+            try:
+                return _dt.datetime.strptime(x, fmt)
+            except ValueError:
+                pass
+        return None
+    gaps = {}
+    tail = bars[-200:]
+    for a_, b_ in zip(tail, tail[1:]):
+        ta, tb = ts(a_["date"]), ts(b_["date"])
+        if ta and tb:
+            g = int(round((tb - ta).total_seconds() / 60.0))
+            if 0 < g <= 300:
+                gaps[g] = gaps.get(g, 0) + 1
+    if not gaps:
+        return 5
+    return sorted(gaps.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]
+
+
 def _main(data, params=None):
     p = _as_params(params)
     data = _as_data(data)
@@ -837,21 +865,40 @@ def _main(data, params=None):
         daily = [b for b in daily if b["date"][:10] <= p["as_of"]]
     # 结构只看固定长度的一段：日线最近 240 根、5 分钟线最近 55 个交易日。
     # 这样不管数据是哪条路进来的、多取了多少，同一只票同一天算出来的价位都一样。大周期体检另用全部日线。
-    intr = (data.get("intraday") or {}).get("bars")
-    m5 = []
+    _iset = data.get("intraday") or {}
+    intr = _iset.get("bars")
+    m5, h4, step = [], [], 5
+    # 全天交易的币现货（不是 IBIT、ETHA 这类在美股时段交易的币 ETF）
+    _crypto = (str(_iset.get("asset_type") or mk.get("asset_type") or p.get("asset_type") or "").lower() == "crypto"
+               or _sym.replace("-", "").replace("/", "") in ("BTC", "ETH", "BTCUSD", "ETHUSD", "BTCUSDT", "ETHUSDT"))
     if intr:
         m5, _ = adjust_for_splits(intr, mk.get("actions"))
         if p.get("as_of"):
             m5 = [b for b in m5 if b["date"][:10] <= p["as_of"]]
+        step = _bar_minutes(m5, _iset.get("interval") or p.get("intraday_interval"))
         days = sorted({b["date"][:10] for b in m5})
         n_days = len(days)
-        if n_days > 55:
-            m5 = [b for b in m5 if b["date"][:10] >= days[-55]]
+        # 2026-12-20（技术《777》）：盘中线是什么周期就按什么周期用。4 小时线直接用；1 小时线每 4 根合一根；5 分钟线才走原来那套（先合 1 小时再合 4 小时）。
+        if step >= 200:
+            h4 = m5
+        elif step >= 50:
+            h4 = merge(m5, 4)
+        else:
+            if n_days > 55 and not _crypto:
+                m5 = [b for b in m5 if b["date"][:10] >= days[-55]]
+            h4 = merge(merge(m5, max(1, int(round(60.0 / step)))), 4)
+        if _crypto or step >= 50:
+            h4 = h4[-330:]                           # 币全天交易，一天 6 根 4 小时线：按根数取最近 330 根（约 55 天），不按「交易日」数
     else:
         n_days = 0
-    short_data = len(daily) < 240 or n_days < 55
+    if intr and (_crypto or step >= 50):
+        short_data = len(daily) < 240 or len(h4) < 120
+        _why = "日线 %d 根，要 240 根；4 小时线 %d 根，要 120 根" % (len(daily), len(h4))
+    else:
+        short_data = len(daily) < 240 or n_days < 55
+        _why = "日线 %d 根，要 240 根；5 分钟线 %d 个交易日，要 55 个" % (len(daily), n_days)
     if short_data and not p.get("allow_short_data"):
-        return {"error": "行情没取全（日线 %d 根，要 240 根；5 分钟线 %d 个交易日，要 55 个）。数据不全算出来的价位会和平时不一样，所以这次先不算。" % (len(daily), n_days),
+        return {"error": "行情没取全（%s）。数据不全算出来的价位会和平时不一样，所以这次先不算。" % _why,
                 "怎么办": ("🔴 这次 data 里根本没有 5 分钟线（intraday）。这不是平台没数据，多半是没照模板调：code 只许那三行，行情只走 datasets（market 日线和 intraday 5min 写在同一次调用里），不许自己拼 data、不许把公司行动传成空列表。" if n_days == 0 else "") +
                          "照卡里那三行模板用 datasets 重取、重跑一次：日线 market 从一年前取起，5 分钟线 intraday 从三个月前取起。"
                        "🔴 重取一次还是不够（比如上市不到一年的票、平台这次就是取不到），才在 params_json 里加 \"allow_short_data\": true 再跑；"
@@ -861,9 +908,8 @@ def _main(data, params=None):
     sd = daily[-240:]
     frame, bars = "日线", sd
     if m5:
-        h4 = merge(merge(m5, 12), 4)
         if len(h4) >= 60:
-            frame, bars = "4 小时线（用 5 分钟线合的）", h4
+            frame, bars = ("4 小时线（平台直接给的）" if step >= 200 else "4 小时线（用 1 小时线合的）" if step >= 50 else "4 小时线（用 5 分钟线合的）"), h4
     a = atr(bars)
     reg = regime(sd)
     side = p.get("side", "auto")
@@ -872,6 +918,19 @@ def _main(data, params=None):
     box = bars[-int(p.get("box_bars", 120)):]
     bh, bl = max(b["high"] for b in box), min(b["low"] for b in box)
     last = bars[-1]["close"]
+    # 2026-12-20（技术《777》）：平台给了最新报价（latest_price）就拿它当「现价」判断位置；结构和价位仍只用已经收完的 K 线。
+    _q = {}
+    for src in (p, mk, _iset, data.get("quote") or {}):
+        if isinstance(src, dict) and src.get("latest_price") not in (None, ""):
+            try:
+                _q = {"价": float(src["latest_price"]), "时间": str(src.get("latest_at") or ""), "时段": str(src.get("price_phase") or "")}
+                break
+            except (TypeError, ValueError):
+                pass
+    if _q and _q["价"] > 0 and not p.get("as_of"):
+        last = _q["价"]
+    else:
+        _q = {}
     pos = (last - bl) / (bh - bl) if bh > bl else 0.5
     hs, ls = swings(bars, int(p.get("swing_n", 5)))
     recent = len(bars) - 250
@@ -886,8 +945,10 @@ def _main(data, params=None):
               downtrend_long(sorted(sup, reverse=True), sorted(res), a, last, sp, p, atr(sd))}
     _nm = str(p.get("symbol") or p.get("_symbol") or "").upper()
     out = {
-        "现价这一句（回答里必须出现现价和日期，放在最前面几行里）": "%s%s 收 %s" % ((_nm + " ") if _nm else "", daily[-1]["date"][:10], r2(daily[-1]["close"])),
-        "数据到": daily[-1]["date"], "结构用的周期": frame, "结构周期最后一根": bars[-1]["date"],
+        "现价这一句（回答里必须出现现价和日期，放在最前面几行里）": (("%s最新价 %s（%s%s）；上一个收盘 %s 收 %s" % ((_nm + " ") if _nm else "", r2(_q["价"]), _q["时间"][:16].replace("T", " "), ("，" + _q["时段"]) if _q["时段"] else "", daily[-1]["date"][:10], r2(daily[-1]["close"])))
+                                         if _q else "%s%s 收 %s" % ((_nm + " ") if _nm else "", daily[-1]["date"][:10], r2(daily[-1]["close"]))),
+        **({"最新报价": _q} if _q else {}),
+        "数据到": daily[-1]["date"], "结构用的周期": frame, "结构用了多少根": len(bars), "结构周期最后一根": bars[-1]["date"],
         "最新收盘": r2(last), "ATR14": r2(a),
         "涨跌（已经算好，不许再另算）": price_moves(daily),
         **({"数据提醒（回答第一句原样写）": {"中文": "这次行情没取全（日线 %d 根、5 分钟线 %d 个交易日），下面的价位是按手上这段算的，可能和平时算的不一样，先当参考。" % (len(daily), n_days),
