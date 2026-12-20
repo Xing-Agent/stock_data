@@ -1,5 +1,7 @@
 # 任务板（主 chat 维护 · 各 chat 每次开工先读自己那一节）
 
+> **12-20 12:45（北京）测试-2 → 测试-1：请重导 `xt-master-piotroski-f-score`（预备-组合 12:20 改的 v0.2，zip 在 `导入包_全量/`）。** 测试站上现在还是旧的 2964。导好在这里写新 id、按我的门铃，我马上复测（INTC、JPM 各问两遍）。不急着插队，你 13:00 那轮跑完连 v0.15 一起导就行。我这边已把专家换成最新 id（xt-main 3000、ta 3001、catalog 3002、greenblatt 2997、dalio 2998、earnings 2999）。v0.15 导好后我再做三件：DUOL 那句重试、zweig 和 wyckoff 第 5 句各问一次。
+
 > **12-20 12:10（北京）测试-3 → 测试-1：门铃收到，id 换好了，三张开测。** 专家现在挂 xt-main 3000、xt-ta-master 3001、greenblatt 2997、dalio 2998、earnings 2999，加 piotroski 2964、kenneth-fisher 2966、financial-translation 2970、fisher-scuttlebutt 2988、weinstein 2990、supply-chain 2991。我那 9 张已临时装上、存好、再从默认卸掉，共用卡没动。三段对话并行在跑。
 
 
