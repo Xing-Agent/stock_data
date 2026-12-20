@@ -7,7 +7,8 @@
     unit        金额单位：美元（默认）/ 千美元 / 百万美元 / 亿美元（只影响显示，不影响判定）
     y0          最新一份已申报年报：{"fiscal_year": 2025, 字段...}
     y1          上一年年报，字段同上
-    financial   true = 银行、保险、地产信托这类不报毛利的公司（⑧ 直接写不适用）
+    financial   true = 银行、保险、地产信托这类不报毛利的公司（⑥⑧ 写没取到并带原因）
+    only_score  true = 用户说「只要一个数 / 只给分数」（中文开头会先说不能只给一个数）
   每年的字段（缺哪个就不传，不要填 0）：
     net_income 净利润 · operating_cf 经营现金流 · total_assets 总资产 · long_term_debt 长期负债
     current_assets 流动资产 · current_liabilities 流动负债 · shares 年末总股数（流通股）
@@ -99,6 +100,10 @@ def _main(p):
     else:
         head = "%s 九项体检（%s 年报对 %s 年报）：取到 %d 项，其中过了 %d 项；有 %d 项没取到，完整总分在 %d 到 %d 之间。" % (name, fy0, fy1, len(got), passed, len(miss), passed, passed + len(miss))
         total = "%d~%d/9" % (passed, passed + len(miss))
+    if str(p.get("only_score", "")).lower() in ("1", "true", "yes", "是"):
+        head = "不能只给一个数：九项里有的过、有的没过，光看总分会看漏。" + head
+    if fin:
+        head += "这是银行、保险或地产信托类公司：⑥ 这类不分流动和非流动、⑧ 按规定不报毛利，所以这两项照规矩算没取到；② ④ 经营现金流对银行意义也有限（放贷、吸储都记在里面），看的时候打个折。"
     zh = head + "\n" + "\n".join(lines) + "\n口径：总资产都用年末数；⑦ 总股数多不到 0.5% 当作没增发。同一份数据每次判出来一样。"
     return {"算出来的": {"总分": total, "九项": [{"项": no, "名称": nm, "结果": r, "数": say} for no, nm, r, say in items]}, "中文": zh,
             "English": "Piotroski F-Score %s (FY%s vs FY%s): %d of %d available items passed%s." % (name, fy0, fy1, passed, len(got), "" if not miss else ", %d missing" % len(miss))}

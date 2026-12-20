@@ -104,7 +104,7 @@ def main(data, params=None):
             rsm = sum(rs[-52:]) / 52; rsv = (rs[-1] / rsm - 1) * 100
             num["相对大盘强弱（和自己 52 周平均比）"] = "%+.1f%%" % rsv
             zh += "和大盘（SPY）比，现在的相对强弱比它自己过去一年的平均%s %.1f%%。" % ("强" if rsv >= 0 else "弱", abs(rsv))
-    zh += "「横盘」「均线上翘」到底算多少，原著没给数，这里只报看到的方向和距离，不定门槛。"
+    zh += "放量的参考：温斯坦给过突破那一周的量大约是前几周平均的 2 倍（这个数还在核原文，不是唯一条件）。「横盘」「均线上翘」算多少他没给数，这里只报方向和距离。"
     en = ("Week ending %s: close %s, 30-week MA %s (%+.2f%% over 4 weeks), price %+.1f%% from the MA. Last three weekly highs: %s; lows: %s. "
           "Weinstein gave no numeric thresholds for 'flat' or 'rising', so only directions and distances are reported.") % (
         ws[-1][0], _r2(c[-1]), _r2(m), slope, dist, _seq(hs), _seq(ls))
