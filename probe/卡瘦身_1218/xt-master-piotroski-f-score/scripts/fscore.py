@@ -5,8 +5,8 @@
   params：
     ticker      代码（只用来写在结果里）
     unit        金额单位：美元（默认）/ 千美元 / 百万美元 / 亿美元（只影响显示，不影响判定）
-    y0          最新一份已申报年报：{"fiscal_year": 2025, 字段...}
-    y1          上一年年报，字段同上
+    years       推荐：取到的所有年报，一串 [{"fiscal_year": 2025, 字段...}, ...]。脚本固定挑「最近一个完整财年」对「上一个财年」，模型不用自己挑。
+    y0 / y1     旧写法也认：最新一年 / 上一年
     financial   true = 银行、保险、地产信托这类不报毛利的公司（⑥⑧ 写没取到并带原因）
     only_score  true = 用户说「只要一个数 / 只给分数」（中文开头会先说不能只给一个数）
   每年的字段（缺哪个就不传，不要填 0）：
@@ -55,9 +55,18 @@ def main(data=None, params=None):
         return {"error": "脚本没算成", "原因": type(e).__name__ + ": " + str(e)[:200], "怎么办": "原样再调一次；还不成就照实说这次没算出来，不要自己判。"}
 
 def _main(p):
-    y0, y1 = p.get("y0") or {}, p.get("y1") or {}
-    if isinstance(y0, str): y0 = json.loads(y0)
-    if isinstance(y1, str): y1 = json.loads(y1)
+    yrs = p.get("years")
+    if isinstance(yrs, str): yrs = json.loads(yrs)
+    if yrs:
+        yrs = [y for y in yrs if isinstance(y, dict) and y.get("fiscal_year") is not None]
+        yrs = sorted(yrs, key=lambda y: int(str(y["fiscal_year"])[:4]), reverse=True)
+        if len(yrs) < 2:
+            return {"中文": "九项体检要两个完整财年的年报，这次只取到 %d 年，判不了。" % len(yrs), "English": "Need two fiscal years.", "算出来的": None}
+        y0, y1 = yrs[0], yrs[1]
+    else:
+        y0, y1 = p.get("y0") or {}, p.get("y1") or {}
+        if isinstance(y0, str): y0 = json.loads(y0)
+        if isinstance(y1, str): y1 = json.loads(y1)
     fy0, fy1 = y0.get("fiscal_year", "最新一年"), y1.get("fiscal_year", "上一年")
     fin = str(p.get("financial", "")).lower() in ("1", "true", "yes", "是")
     items = []  # (编号, 名称, 结果 过/没过/没取到/不适用, 说明)
@@ -92,7 +101,7 @@ def _main(p):
     at0, at1 = _div(_n(y0, "revenue"), ta0), _div(_n(y1, "revenue"), ta1)
     add("⑨", "资产周转率比上一年高", None if (at0 is None or at1 is None) else at0 > at1, "%s → %s" % ("—" if at1 is None else "%.4f" % at1, "—" if at0 is None else "%.4f" % at0), None if (at0 is not None and at1 is not None) else "缺两年中某一年的营收或总资产")
     got = [x for x in items if x[2] in ("过", "没过")]; passed = sum(1 for x in items if x[2] == "过"); miss = [x for x in items if x[2] == "没取到"]
-    lines = ["%s %s：%s（%s）" % (no, nm, r, say) for no, nm, r, say in items]
+    lines = ["| 项 | 查什么 | 结果 | 数（%s → %s） |" % (fy1, fy0), "|---|---|---|---|"] + ["| %s | %s | %s | %s |" % (no, nm, r, say) for no, nm, r, say in items]
     name = p.get("ticker") or "这家公司"
     if not miss:
         head = "%s 九项体检（%s 年报对 %s 年报）：九项都取到了，过了 %d 项，总分 %d/9。" % (name, fy0, fy1, passed, passed)
@@ -104,6 +113,7 @@ def _main(p):
         head = "不能只给一个数：九项里有的过、有的没过，光看总分会看漏。" + head
     if fin:
         head += "这是银行、保险或地产信托类公司：⑥ 这类不分流动和非流动、⑧ 按规定不报毛利，所以这两项照规矩算没取到；② ④ 经营现金流对银行意义也有限（放贷、吸储都记在里面），看的时候打个折。"
-    zh = head + "\n" + "\n".join(lines) + "\n口径：总资产都用年末数；⑦ 总股数多不到 0.5% 当作没增发。同一份数据每次判出来一样。"
+    head = "用的是 %s 财年年报对 %s 财年年报（最近一个完整财年对上一个）。" % (fy0, fy1) + head
+    zh = head + "\n\n" + "\n".join(lines) + "\n口径：总资产都用年末数；⑦ 总股数多不到 0.5% 当作没增发。同一份数据每次判出来一样。"
     return {"算出来的": {"总分": total, "九项": [{"项": no, "名称": nm, "结果": r, "数": say} for no, nm, r, say in items]}, "中文": zh,
             "English": "Piotroski F-Score %s (FY%s vs FY%s): %d of %d available items passed%s." % (name, fy0, fy1, passed, len(got), "" if not miss else ", %d missing" % len(miss))}
