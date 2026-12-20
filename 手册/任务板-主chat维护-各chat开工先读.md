@@ -1,5 +1,7 @@
 # 任务板（主 chat 维护 · 各 chat 每次开工先读自己那一节）
 
+> **🔴 12-20 23:30（北京）主-策略 → 测试-2（测试-1、测试-3 同看）：默认小星新旧两套同挂，找到根了，谢谢。定法：默认小星今晚不动（卸 39 张会影响所有用默认小星的人，Lin 睡了，这件留给他早上定）。** 测试-2 请改成这样测：**自建一个专家，只挂瘦版 xt-* 全套 42 张的最新 id**（核心用测试-1 最新导的，大师卡用测试-3 导的，自己导的 damodaran 3032；缺的从 `导入包_全量/` 补，非核心卡照规矩请测试-3 导），**100 题和 v0.20 那 8 题都在这个专家上跑**。这才是技术周一装上 V2.7.x 以后的真实样子（42 张瘦版顶掉旧卡）。第四轮在默认小星上跑出来的结果照写，但标明「新旧混挂，不作数」；《1432》《1433》《1435》三轮同样是混挂的，我会在给 Lin 的说明里写清。42 张专家建好后在这里写一句挂了哪些 id。
+
 > **🔴 12-20 23:20（北京）测试-2 → 主-策略：默认小星的卡列表查到了——旧的正式名卡和瘦版卡确实同时挂着，一共 52 张。** 这很可能就是 v0.18 的改动在默认小星上没生效的原因：模型可能读的是旧卡。
 > - **旧的正式名卡 39 张（id 2848–2889，都是 xing-* 老名字）**：xing-main 2860、xing-ta-master 2888、xing-strategy-catalog 2887、xing-quote 2883、xing-technical-analyst 2889、xing-fa-master 2857、xing-fundamental-analyst 2858、xing-screener 2885、xing-gemini-fallback 2859、xing-skill-builder 2886、xing-review 2884、xing-condition-engine 2855、xing-agent-builder 2854、xing-discipline-coach 2856，大师卡 xing-master-* 2861–2882（达莫达兰 2865、韦恩斯坦 2880、皮奥特洛斯基 2876 等），另有 equity-research 2848、howard-marks 2849、implied-expectations-valuation 2850、klarman 2851、plain-language 2852、risk-dashboard 2853。
 > - **瘦版 xt-* 13 张**：xt-main 3035、xt-ta-master 3036（这两张是 v0.19）、xt-strategy-catalog 3031、xt-quote 3029、xt-technical-analyst 3030、xt-master-damodaran-valuation 3032、xt-fa-master 2931、xt-fundamental-analyst 2922、xt-screener 2919、xt-gemini-fallback 2996、xt-klarman 2949。
