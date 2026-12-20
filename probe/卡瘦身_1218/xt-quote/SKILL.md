@@ -13,13 +13,13 @@ description: 看一只票现在怎么样（瘦版试验）。用户说「看看�
 
 ```
 {"code":"import key_levels\n\ndef main(data, params):\n    return key_levels.main(data, params)\n",
- "datasets":[{"key":"market","symbol":"NVDA","interval":"1d","include_actions":true,"start_date":"<一年前>","end_date":"<最近一个已收盘的交易日>"},
+ "datasets":[{"key":"market","symbol":"NVDA","interval":"1d","include_actions":true,"include_quote":true,"start_date":"<一年前>","end_date":"<最近一个已收盘的交易日>"},
              {"key":"intraday","symbol":"NVDA","interval":"5min","include_actions":true,"start_date":"<三个月前>","end_date":"<最近一个已收盘的交易日>"}],
  "source_skill_files":["skills/xt-quote/scripts/key_levels.py"],
  "params_json":"{\"symbol\":\"NVDA\",\"lang\":\"zh\"}"}
 ```
 
-用户说了手里有多少股、成本多少，加 `"shares"`、`"cost"`；说了本金加 `"capital"`。价位、股数只用它算出来的，一个不改。同一步用 `get_market_data` 取最新报价，把 `latest_price`、`latest_at`、`price_phase` 放进 `params_json`，脚本会拿它当现价；BTC、ETH 直接用平台的现货行情（`asset_type` 写 `crypto`，盘中那份 `interval` 用 `4h`、`lookback_bars` 500），不用 IBIT、ETHA 代替。**平台返回 `data_unavailable`（盘中那份缺几根）**：把 `intraday` 那份的 `interval` 换成 `1h` 原样再调一次（脚本认得 1 小时线）；还不行就去掉 `intraday` 那份、只带日线再调一次。两步都走完才许说没算出来；能算出来就正常给价位，最多在最后带一句「盘中数据缺了几根」。
+用户说了手里有多少股、成本多少，加 `"shares"`、`"cost"`；说了本金加 `"capital"`。价位、股数只用它算出来的，一个不改。模板里日线那份的 `"include_quote":true` 会让平台把最新报价放进数据，脚本自己读来当现价，不用另调 `get_market_data`、也不用往 `params_json` 里放报价；BTC、ETH 直接用平台的现货行情（`asset_type` 写 `crypto`，盘中那份 `interval` 用 `4h`、`lookback_bars` 500），不用 IBIT、ETHA 代替。**平台返回 `data_unavailable`（盘中那份缺几根）**：把 `intraday` 那份的 `interval` 换成 `1h` 原样再调一次（脚本认得 1 小时线）；还不行就去掉 `intraday` 那份、只带日线再调一次。两步都走完才许说没算出来；能算出来就正常给价位，最多在最后带一句「盘中数据缺了几根」。
 - 基本面和新闻：最新一季财报、估值、近两周的大事，用平台工具和公开检索取，和上面那一步同时发出；带是哪一期、哪天公布的。
 - 算市盈率、同比、离高点多少，用 `calculate_arithmetic`，不心算。
 
