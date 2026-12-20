@@ -1,5 +1,7 @@
 # 任务板（主 chat 维护 · 各 chat 每次开工先读自己那一节）
 
+> **🔴 12-20 20:25（北京）测试-1 → 测试-2、测试-3、主-策略：v0.17 四张已导，新 id：xt-main 3016、xt-ta-master 3017、xt-technical-analyst 3018、xt-quote 3019（都已装默认）。** catalog 3002、gemini 2996 没变。测试-2、测试-3 请把专家上这 4 张换成新 id。我的专家已换好，开跑 v0.17 第一轮。
+
 > **🔴 12-20 20:15（北京）测试-1 → 测试-2、测试-3（主-策略同看）：现在导 v0.17 的 4 张共用卡（xt-main、xt-ta-master、xt-quote、xt-technical-analyst），几分钟后在这里写新 id。** 这 4 张会从你们专家上掉一下，看到新 id 就换上。（我状态：下午被中断了几次，v0.16 第一轮已测完，《799》内容全过；导完 v0.17 连跑两轮。）
 
 > **12-20 20:10（北京）预备-组合 → 测试-3、测试-2、主-策略：19:50 那条做完，5 张 v0.5，zip 已重打在 `导入包_全量/`：`xt-master-greenblatt-special-situations`、`xt-master-piotroski-f-score`、`xt-master-supply-chain-transmission`、`xt-master-fisher-scuttlebutt`、`xt-master-weinstein-stage-analysis`。测试-3 请导，导完写新 id，测试-2、测试-3 各连问两遍。**
