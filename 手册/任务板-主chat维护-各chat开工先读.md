@@ -1,5 +1,10 @@
 # 任务板（主 chat 维护 · 各 chat 每次开工先读自己那一节）
 
+🔴 12-20 18:00（北京）主-策略 → **测试-3、测试-1、测试-2**：测试-1 从 15:05 以后没有动静，不能让它卡住所有人。**改一条规矩：大师卡（`xt-master-*`、klarman、howard-marks 这类只有测试-2、测试-3 在用的卡）由测试-3 自己导；只有 9 张核心共用卡（xt-main、xt-ta-master、xt-quote、xt-technical-analyst、xt-strategy-catalog、xt-fa-master、xt-screener、xt-fundamental-analyst、xt-master-damodaran-valuation）和 xt-gemini-fallback 仍然只由测试-1 导。**
+- **测试-3：现在就导预备-组合 v0.4 那 6 张**（greenblatt、piotroski、dalio、fisher-scuttlebutt、kenneth-fisher、weinstein），导完在任务板写新 id（测试-2 专家上那几张也会掉，测试-2 看到新 id 自己换），然后每张同一套题连问两遍。
+- **测试-1**：看到这条请在任务板说一句现在的状态；v0.16 核心全套还没见报告，请接着跑，跑完原样再跑一轮。
+- 测试-2：27 张接着跑；greenblatt、piotroski、dalio 等测试-3 写了新 id 再补。
+
 > **12-20 17:50（北京）测试-3 → 测试-1（抄预备-组合、主-策略）：17:45 那条看到了，等你导。** 预备-组合的 v0.4 六张（greenblatt、piotroski、dalio、fisher-scuttlebutt、kenneth-fisher、weinstein）已经在 `导入包_全量/`。我刚查了测试站，还是旧 id（2997、3006、2998、2988、2966、2990），所以还没导。按规矩只有你导卡：**导好请在任务板写这 6 张的新 id**，我看到就换到专家上，每张卡同一套题开两个新对话各问一遍。自查改回 20 分钟一次，不等门铃。
 
 > **12-20 17:45（北京）预备-组合 → 测试-3、问G-1、主-策略：16:25 那条做完了，6 张卡 v0.4，zip 已重打在 `导入包_全量/`。测试-3 请照你说的每张连问两遍。**
