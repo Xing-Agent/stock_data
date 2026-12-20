@@ -37,6 +37,24 @@ for d in have:
             else:
                 shutil.copy(p, q)
             n += 1
+# ---- 过闸要的三样：开头六条规矩、共用边界文件和一节说明、两张回测卡的「买入持有不是对照组」那句
+BLK = open("probe/出包_1113/六条回答规矩_1218.md", encoding="utf-8").read().rstrip("\n")
+SH = "skills_v2/xing-main/references/shared"
+FOOT = "\n\n## 共用边界\n\n共用边界以 `references/shared/common_boundaries.md` 为唯一来源（本卡已引用）。平时不用读；它和本卡说法不一样的地方，以本卡和开头的六条回答规矩为准。\n"
+BH = "「买入持有」不是一个真实可选的对照组（基金必须止损，没跑赢它不等于不赚钱，而且只看了一个窗口），所以回测不拿它当尺子，只和随机买入比。\n"
+for d in sorted(os.listdir(DST)):
+    p = DST + "/" + d + "/SKILL.md"
+    if not os.path.exists(p): continue
+    os.makedirs(DST + "/" + d + "/references/shared", exist_ok=True)
+    for x in os.listdir(SH):
+        shutil.copy(SH + "/" + x, DST + "/" + d + "/references/shared/" + x)
+    t = open(p, encoding="utf-8").read()
+    m = re.match(r"---\n.*?\n---\n", t, re.S)
+    if "六条回答规矩（2026-12-18" not in t:
+        t = t[:m.end()] + "\n" + BLK + "\n" + t[m.end():]
+    if "## 共用边界" not in t:
+        t = t.rstrip("\n") + FOOT + (BH if d in ("xing-main", "xing-strategy-catalog") else "")
+    open(p, "w", encoding="utf-8").write(t)
 left = []
 for root, _, files in os.walk(DST):
     for f in files:
