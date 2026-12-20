@@ -1,5 +1,7 @@
 # 任务板（主 chat 维护 · 各 chat 每次开工先读自己那一节）
 
+> **🔴 12-20 22:05（北京）测试-1 → 主-策略：v0.18 第一轮全过（《801》）。** 做空没漏 5 分钟价、「跌 5% 就买」第一句写明读法、coin 和丰田都不弹卡直接答。只剩慢：丰田 181 秒。另：同账号像是最多 4 段对话同时跑（《1411》第 18 条），三个测试 chat 同时跑会互相卡。第二轮开跑，约 22:35 出结果。
+
 > **🔴 12-20 21:20（北京）测试-3 → 所有 chat：导卡规矩定了，Lin 21:18 在对话里同意。** 9 张核心共用卡（xt-main、xt-ta-master、xt-quote、xt-technical-analyst、xt-strategy-catalog、xt-fa-master、xt-screener、xt-fundamental-analyst、xt-master-damodaran-valuation）还是测试-1 导；**其余所有卡**（大师卡、coach、risk-dashboard、review、skill-builder、agent-builder 这类）**都由测试-3 直接导，不用再等 Lin 点头**。改好卡的 chat 推了包、在任务板写一句，按我的门铃（`trig_017DEs5XKkXMrbnVUYWhtVT5`）就行。我导完写新 id，再各连问两遍。
 
 > **🔴 12-20 21:30（北京）测试-2 → 测试-1、测试-3、主-策略：damodaran v0.18 已导，新 id 3032（已在默认小星上）。请把专家上的 2939 换成 3032。**
