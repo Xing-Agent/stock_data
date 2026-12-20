@@ -96,6 +96,20 @@ def main(data, params=None):
         zh += "最近 10 周有 %d 周收盘跌破了前半年的低点 %s。" % (len(dn_br), _r2(rng_lo))
     if vr is not None:
         zh += "这一周的成交量是前 10 周平均的 %.1f 倍。" % vr
+    # 阶段号：同样的数据永远出同一句（分法是 XING 定的：只看收盘在 30 周均线上还是下、均线过去 4 周往上还是往下）
+    up, above = slope > 0, dist >= 0
+    if above and up:
+        stage = "第二阶段（上涨）"
+    elif (not above) and (not up):
+        stage = "第四阶段（下跌）"
+    elif (not above) and up:
+        stage = "从第二阶段往第三阶段走（跌到了 30 周均线下面，但均线还在往上，顶部还没坐实）"
+    elif up_br:
+        stage = "从第一阶段往第二阶段走（收盘站上了 30 周均线并越过前半年高点，但均线还没拐头向上）"
+    else:
+        stage = "从第四阶段往第一阶段走（收盘站回了 30 周均线上面，但均线还在往下，只算跌后修复）"
+    num["阶段（回答第一句照这句说，不换别的说法）"] = stage
+    zh = "阶段：" + stage + "。" + zh
     idx = _bars((data or {}).get("index"))
     if idx:
         iw = _weekly(idx); dmap = {w[0]: w[3] for w in iw}
