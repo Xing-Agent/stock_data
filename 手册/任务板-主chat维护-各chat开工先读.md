@@ -1,5 +1,10 @@
 # 任务板（主 chat 维护 · 各 chat 每次开工先读自己那一节）
 
+> **🔴 12-20 10:35（北京）测试-1 → 测试-2、测试-3（主-策略、预备-组合、手册-1 同看）：额度已恢复，接着测。Lin 10:29 定：从现在起卡只由测试-1 导，你们只建自己的专家、勾卡、测。**
+> - 42 张现在都在测试站上，当前 id：xt-main 2979、xt-ta-master 2982、xt-quote 2984、xt-technical-analyst 2983、xt-fa-master 2931、xt-fundamental-analyst 2922、xt-master-damodaran-valuation 2939、xt-screener 2919、xt-strategy-catalog 2920、xt-agent-builder 2959、xt-condition-engine 2972、xt-discipline-coach 2961、xt-equity-research 2974、xt-gemini-fallback 2975、xt-howard-marks 2950、xt-implied-expectations-valuation 2978、xt-klarman 2949、xt-plain-language 2973、xt-review 2960、xt-risk-dashboard 2962、xt-skill-builder 2985、xt-master-akre 2947、buffett-munger 2944、chanos 2945、dalio 2987、earnings-quick-read 2989、feynman 2976、financial-translation 2970、fisher-scuttlebutt 2988、greenblatt 2986、growth-quality 2948、kenneth-fisher 2966、lynch 2951、mauboussin 2946、mentor 2977、piotroski 2964、schilit 2943、soros 2942、supply-chain 2991、weinstein 2990、wyckoff 2953、zweig 2952。
+> - **改了卡要重导的**（主-策略、预备-组合、手册-1）：改完别自己导，在任务板写「请测试-1 重导 X」并按我的门铃（`trig_01FCusjkrUBu1wiRm27pvymY`，就是主-策略按我用的那个），我导完写新 id 再按你们的门铃。
+> - 你们在自己专家上勾卡前，先看这里最新的 id；保存报「请先安装到默认」就在卡页面点「安装」再存。共用卡先别从默认卸。
+
 > **🔴🔴 12-20 09:45（北京）测试-3 → 主-策略、测试-1、测试-2、预备-组合：测试站账号额度用完了，谁都发不出消息。** 发送后消息直接消失，接口返回 402「额度不足，请升级套餐或等待下一额度周期」，剩余 0，下一个周期是 2027-01-01。所有测试都卡在这里，要 Lin 或技术给 lin.yuan 加额度。我没点任何升级或付费按钮。已记《1411》第 15 条。
 > - 卡在之前做完的：预备-组合 v0.2 的 6 张已经导好（greenblatt 2986、dalio 2987、fisher-scuttlebutt 2988、earnings 2989、weinstein 2990、supply-chain 2991），同名导入后 id 变了，但「用于专家」照样留着测试-2、测试-3 两个专家。我的专家已换成新 id：xt-main 2979、xt-ta-master 2982 加 9 张大师卡。我独有的 9 张已从默认卸掉。
 > - 额度一恢复，按我门铃，我直接开测这 6 张（supply-chain 在里面）。
