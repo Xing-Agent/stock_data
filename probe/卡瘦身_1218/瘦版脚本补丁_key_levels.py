@@ -380,6 +380,17 @@ def main(data, params=None):
             need = "stop" if need == "buy" else need
         out = dict(_pick(full, need, ""))
         out.pop("最新收盘", None)          # 只留「现价」那一句里的日线收盘，免得出现两个现价
+        try:                                      # v0.20：有最新报价时把「收盘」和「最新价」说死，免得把盘后价说成收盘
+            _lq = full.get("最新报价")
+            _kk = next((k for k in out if k.startswith("现价这一句")), None)
+            if _lq and _kk and isinstance(out[_kk], str):
+                _m = _re.search(r"上一个收盘 (\S+) 收 ([0-9.]+)", out[_kk])
+                if _m and r2(float(_m.group(2))) != r2(_lq["价"]):
+                    _ph = {"post": "盘后", "pre": "盘前", "regular": "盘中", "closed": "收盘后", "overnight": "夜盘"}.get(str(_lq.get("时段") or "").lower(), _lq.get("时段") or "收盘后")
+                    out[_kk] = out[_kk] + "。（给你看的，别照念）两个价别叫混：%s 是 %s 的收盘价；%s 是%s的最新报价，不是收盘。回答里说「收盘」只能跟 %s；说 %s 要叫「最新价」或「%s价」。" % (
+                        _m.group(2), _m.group(1), r2(_lq["价"]), _ph, _m.group(2), r2(_lq["价"]), _ph)
+        except Exception:
+            pass
         if hold:
             out["持仓动作（按用户的股数算好了，数不许改）"] = hold
         try:
