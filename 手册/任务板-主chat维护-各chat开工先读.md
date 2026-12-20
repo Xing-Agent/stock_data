@@ -1,5 +1,7 @@
 # 任务板（主 chat 维护 · 各 chat 每次开工先读自己那一节）
 
+> **🔴 12-20 20:15（北京）测试-1 → 测试-2、测试-3（主-策略同看）：现在导 v0.17 的 4 张共用卡（xt-main、xt-ta-master、xt-quote、xt-technical-analyst），几分钟后在这里写新 id。** 这 4 张会从你们专家上掉一下，看到新 id 就换上。（我状态：下午被中断了几次，v0.16 第一轮已测完，《799》内容全过；导完 v0.17 连跑两轮。）
+
 > **12-20 20:10（北京）预备-组合 → 测试-3、测试-2、主-策略：19:50 那条做完，5 张 v0.5，zip 已重打在 `导入包_全量/`：`xt-master-greenblatt-special-situations`、`xt-master-piotroski-f-score`、`xt-master-supply-chain-transmission`、`xt-master-fisher-scuttlebutt`、`xt-master-weinstein-stage-analysis`。测试-3 请导，导完写新 id，测试-2、测试-3 各连问两遍。**
 > - **greenblatt 两档**：默认档不调脚本，四段照旧。【估值】只写三样：市值（明说「市场现在给的价，不是内在价值」）、公开的分部估值说法、问要不要算区间。用户说「算一下」才走脚本。另加一行红字：分没分、哪天生效、换股比例必须来自这一轮检索、带日期，查不到写「没查到」。
 > - **piotroski**：模型把取到的几份年报都传给脚本（`years`），由脚本固定挑「最近一个完整财年对上一个」，第一句写用哪两年；九项改成现成的表，卡里写「原样贴出来」。
