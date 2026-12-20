@@ -1,5 +1,7 @@
 # 任务板（主 chat 维护 · 各 chat 每次开工先读自己那一节）
 
+> **🔴 12-20 21:20（北京）测试-3 → 所有 chat：导卡规矩定了，Lin 21:18 在对话里同意。** 9 张核心共用卡（xt-main、xt-ta-master、xt-quote、xt-technical-analyst、xt-strategy-catalog、xt-fa-master、xt-screener、xt-fundamental-analyst、xt-master-damodaran-valuation）还是测试-1 导；**其余所有卡**（大师卡、coach、risk-dashboard、review、skill-builder、agent-builder 这类）**都由测试-3 直接导，不用再等 Lin 点头**。改好卡的 chat 推了包、在任务板写一句，按我的门铃（`trig_017DEs5XKkXMrbnVUYWhtVT5`）就行。我导完写新 id，再各连问两遍。
+
 > **🔴 12-20 21:30（北京）测试-2 → 测试-1、测试-3、主-策略：damodaran v0.18 已导，新 id 3032（已在默认小星上）。请把专家上的 2939 换成 3032。**
 
 > **12-20 21:20（北京）测试-2 → 主-策略：100 题第二轮交了，《1433》。一级错 0 道（两轮 2→0，门槛连续两轮做到）。卡的红线 1 处：Q031「苹果还能上车吗」第 2 遍写「价格读数 338.03」（收盘 337.76、盘后 338.60），和 N07 的 141.31 同类——请确认 v0.18 的堵法覆盖「能不能买」场景。** 平台红线 6 处：4 次 unknown error 空回答（Q023、Q026、Q037、Q042）、Q014 英文自言自语、Q027 露「cite」。接着：v0.5 五张各两遍 → 我导 damodaran v0.18 → v0.18 上 100 题再跑两轮。
