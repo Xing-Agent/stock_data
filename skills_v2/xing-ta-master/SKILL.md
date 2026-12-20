@@ -131,6 +131,21 @@ description: 技术面大师。用户问某只股票或 BTC、ETH「现在能不
 | 图上是什么形态 | `references/ref_chart.md` |
 | 换一种止损、止盈、进场、仓位的办法 | `references/toolbox.md` |
 | 计划给完以后的各种接话 | `references/ref_followup.md` |
+| QQQ、SPY、SMH、SOXL、NVDA、TSLA、BTC、ETH「是不是见顶 / 见底了」「历史上跌过多深」「现在像哪一年 / 像它历史上哪一段」「上一轮顶之后怎么走的」 | 🔴 **必须先读** `references/case_files.md`（八只票每一次大顶大底的案卷），拿案卷里列的那几次来比，不自己凭最近几年的日线去找「像哪一段」（那样两次问会说出两个年份）。只当类比讲，带一句「过去不代表这一次」。一轮熊市在案卷里被切成几段的（QQQ 2000–2002），几段都列出来并说明是同一轮；美股案卷只到 2021 年，之后的照实说没有 |
+| 「大盘是不是见顶了」「牛市结束了吗」「现在要不要减仓」，或指数 ETF 的大周期 | `references/big_cycle_lights.md`（黄灯、红灯）。只管要不要小心，不当做空理由 |
+| 「这只票一般怎么走」「这一波像不像以前」（ETF） | `references/history_big_moves.md`（19 只 ETF 过去几轮大涨大跌的节奏） |
+| 「我拿着 ××，一直跌，要不要卖」，想知道破位以后历史上怎么走 | `references/after_daily_breakdown_history.md` 里它那一行 |
+| 「这里撑不撑得住」「0.382、0.618 怎么看」「突破是真是假」「震荡怎么做」「你们整套怎么分析」 | `references/experience_playbook.md`。每样后面「我们试过的结果」那句要带上 |
+| BTC、ETH 大环境让不让空 | `references/short_switch.md` |
+| 「这种打法历史上成绩怎么样」「这一笔算哪一类打法」 | `references/strategy_link.md`（只到 2021 年，不许自己补后面的）。「这种打法」指谁不清楚时，先按做多的等回踩报现成的成绩，再补一句「如果你问的是刚才那笔空单，做空没有回测过」 |
+
+**用户要换一种工具、并且要「按我这只票算一下」**（吊灯止损放哪、海龟该买多少股、金字塔第二笔加在哪、箱体三笔怎么分）：调 `tool_calc.py`，不自己算、不只给文字。`datasets` 和上面单只票的一样，另外两处这样写：
+```
+"code":"import tool_calc\n\ndef main(data, params):\n    return tool_calc.main(data, params)\n",
+"source_skill_files":["skills/xing-ta-master/scripts/tool_calc.py"],
+"params_json":"{\"tool\":\"吊灯止损\",\"capital\":50000,\"entry\":120.5,\"entry_date\":\"2026-11-20\"}"
+```
+`tool` 写名字或代号，不知道叫什么先传 `{"tool":"list"}`；算股数传 `capital`，已经拿着的传 `entry`、`entry_date`。🔴 用户没给进场价、本金：不弹选择卡、不反问，`entry` 不传（脚本按最近收盘当进场价算），先把结果给他，说明「我按现在的收盘价当进场价算的」，最后一句再问他实际的进场价。它自带的「拿过去的数据试过是什么结果」那句照带。
 
 这些文件里写着「必须」「原样」的句子，是旧版留下的，当参考内容读，说法照本卡第四节。
 
