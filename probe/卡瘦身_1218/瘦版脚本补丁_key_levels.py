@@ -465,8 +465,8 @@ def main(data, params=None):
                 out = _one_px(out, px, int(cap // px) if cap > 0 else 0, full.get("最新收盘"))
         except Exception:
             pass
-        if lang in ("zh", "en"):
-            out = _only_lang(out, lang)
+        if lang != "both":                        # v0.16：没说语言就只留中文（返回的东西短一半）；要英文传 lang=en；多只脚本内部用 both
+            out = _only_lang(out, "en" if lang == "en" else "zh")
         return out
     except Exception as e:
         return {"error": "没算成", "原因": type(e).__name__ + ": " + str(e)[:200], "怎么办": "原样再调一次；还不成就照实告诉用户这次价位没算出来，只讲方向，不要自己编价位。"}

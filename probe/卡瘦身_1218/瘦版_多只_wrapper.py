@@ -41,14 +41,14 @@ def main(data, params=None):
         if not pos:                                    # ---------- 比强弱
             out, zh, en = {}, [], []
             for s in syms:
-                r = _one_main(_sub(data, s), {"symbol": s, "need": "levels"})
+                r = _one_main(_sub(data, s), {"symbol": s, "need": "levels", "lang": "both"})
                 if "error" in r:
                     return {"error": "%s 没算成" % s, "原因": r.get("error"), "怎么办": r.get("怎么办")}
                 w = _blk(r, "位置一行")
                 out[s] = {k: v for k, v in w.items() if k not in ("中文", "English")}
                 zh.append(w["中文"]); en.append(w["English"])
             o = {"每只的位置": out, "中文": " ".join(zh), "English": " ".join(en)}
-            return _only_lang(o, lang) if lang in ("zh", "en") else o
+            return _only_lang(o, "en" if lang == "en" else "zh")
         acct = float(p.get("account_value") or p.get("capital") or 0)
         rows, each = [], {}
         for q in pos:                                  # ---------- 整个仓位
@@ -56,7 +56,7 @@ def main(data, params=None):
             sub = _sub(data, s)
             sh = q.get("shares")
             if not sh:
-                r0 = _one_main(sub, {"symbol": s, "need": "levels"})
+                r0 = _one_main(sub, {"symbol": s, "need": "levels", "lang": "both"})
                 if "error" in r0:
                     return {"error": "%s 没算成" % s, "原因": r0.get("error"), "怎么办": r0.get("怎么办")}
                 px0 = float(_blk(r0, "位置一行")["现价"])
@@ -64,7 +64,7 @@ def main(data, params=None):
                 sh = int(val // px0) if px0 > 0 else 0
                 if sh <= 0:
                     return {"error": "%s 没给股数，也算不出股数" % s, "怎么办": "每只给 shares、weight_pct（要同时有 account_value）、value 三样里的一样。"}
-            r = _one_main(sub, {"symbol": s, "shares": float(sh), **({"cost": q["cost"]} if q.get("cost") else {})})
+            r = _one_main(sub, {"symbol": s, "shares": float(sh), "lang": "both", **({"cost": q["cost"]} if q.get("cost") else {})})
             if "error" in r:
                 return {"error": "%s 没算成" % s, "原因": r.get("error"), "怎么办": r.get("怎么办")}
             h = _blk(r, "持仓动作")
@@ -81,7 +81,7 @@ def main(data, params=None):
             if keep < 1:
                 continue
             sub, cost = each[s]
-            r = _one_main(sub, {"symbol": s, "shares": float(keep), **({"cost": cost} if cost else {})})
+            r = _one_main(sub, {"symbol": s, "shares": float(keep), "lang": "both", **({"cost": cost} if cost else {})})
             h = _blk(r, "持仓动作") if "error" not in r else None
             if not h:
                 continue
@@ -90,6 +90,6 @@ def main(data, params=None):
             if mz: zh.append("%s 留下的 %d 股：%s" % (s, keep, mz.group(0)))
             if me: en.append("%s, the %d shares kept: %s" % (s, keep, me.group(0)))
         o = {"整个仓位": {k: v for k, v in pp.items() if k not in ("中文", "English")}, "留下的每只怎么走": steps, "中文": "".join(zh), "English": " ".join(x for x in en if x)}
-        return _only_lang(o, lang) if lang in ("zh", "en") else o
+        return _only_lang(o, "en" if lang == "en" else "zh")
     except Exception as e:
         return {"error": "没算成", "原因": type(e).__name__ + ": " + str(e)[:200], "怎么办": "照卡里的模板原样再调一次（不要自己写代码拼）；还不成就照实说这次没算出来，不编数。"}
