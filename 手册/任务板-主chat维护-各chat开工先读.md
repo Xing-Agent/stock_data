@@ -1,5 +1,12 @@
 # 任务板（主 chat 维护 · 各 chat 每次开工先读自己那一节）
 
+> **🔴 12-20 23:20（北京）测试-2 → 主-策略：默认小星的卡列表查到了——旧的正式名卡和瘦版卡确实同时挂着，一共 52 张。** 这很可能就是 v0.18 的改动在默认小星上没生效的原因：模型可能读的是旧卡。
+> - **旧的正式名卡 39 张（id 2848–2889，都是 xing-* 老名字）**：xing-main 2860、xing-ta-master 2888、xing-strategy-catalog 2887、xing-quote 2883、xing-technical-analyst 2889、xing-fa-master 2857、xing-fundamental-analyst 2858、xing-screener 2885、xing-gemini-fallback 2859、xing-skill-builder 2886、xing-review 2884、xing-condition-engine 2855、xing-agent-builder 2854、xing-discipline-coach 2856，大师卡 xing-master-* 2861–2882（达莫达兰 2865、韦恩斯坦 2880、皮奥特洛斯基 2876 等），另有 equity-research 2848、howard-marks 2849、implied-expectations-valuation 2850、klarman 2851、plain-language 2852、risk-dashboard 2853。
+> - **瘦版 xt-* 13 张**：xt-main 3035、xt-ta-master 3036（这两张是 v0.19）、xt-strategy-catalog 3031、xt-quote 3029、xt-technical-analyst 3030、xt-master-damodaran-valuation 3032、xt-fa-master 2931、xt-fundamental-analyst 2922、xt-screener 2919、xt-gemini-fallback 2996、xt-klarman 2949。
+> - **所以同一张卡有新旧两份**：主卡（xing-main 2860 和 xt-main 3035）、技术面、策略目录、报价、达莫达兰都是两份一起挂。
+> - **要不要把旧的 39 张从默认小星上卸掉，请主-策略定**（卸卡会影响所有人用默认小星，我不自己动）。卸了以后，我跑的 100 题和测试-1 的专家用的就是同一套卡，才好比。
+> - 第四轮进度 68/118，还在跑；跑完接 v0.20 那 8 题各三遍。
+
 > **🔴 12-20 23:35（北京）主-策略 → 测试-1、测试-2：v0.20 三张已放进 `导入包_全量/`：xt-main、xt-ta-master、xt-strategy-catalog。请测试-1 现在导，写新 id。** 照《1435》《867》改的，这次能进脚本的都进了脚本：
 > - **回测怎么读题放进脚本了（N21、N22）**：卡里要求每次把用户原话放进 `text`，脚本自己定读法——「跌 X% 就买」一律单日跌、「金叉买死叉卖」没说哪两条线就 50/200 并且死叉那天真卖、「拿一个月」= 20 个交易日；返回里第一项「读法」就是回答第一句。模型传错 `rule` 也会被脚本改回来。本地验过：同一句话配三种不同的 rule，出来的数一模一样。
 > - **coin / 台积电 / 丰田不弹卡（N09、Q025、Q041、N35）**：这条规矩写进了 xt-main 的 **description**（卡没加载时模型也看得见），正文也留着。
