@@ -1018,6 +1018,67 @@ def _free(x):
     return x
 
 
+def _q4(x):
+    return float("%.4f" % x) if x < 10 else float("%.2f" % x)
+
+
+def _coin_block(full, out, capital, coins, cost):
+    """BTC、ETH 这类一枚很贵的：数量按枚、带小数。只用已经算好的价位，这里只做除法。"""
+    o, zh, en = {}, [], []
+    px = _px(full)
+    try:
+        cap = float(capital or 0)
+    except Exception:
+        cap = 0.0
+    lp = ((full.get("计划") or {}).get("long") or {})
+    six = _first(lp, "照这六行排")
+    bo = _first(out, "第二种走法")
+    if cap > 0:
+        o["现金上限"] = _q4(cap / px) if px > 0 else None
+        zh.append("本金 %s，按现价 %s 最多买得起约 %s 枚，这只是上限。" % (_money(cap), r2(px), o["现金上限"]))
+        en.append("With %s at %s, cash alone buys about %s coins; that is only the ceiling." % (_usd(cap), r2(px), o["现金上限"]))
+        if isinstance(six, dict):
+            zone = [float(x) for x in _re.findall(r"[0-9]+(?:\.[0-9]+)?", str(six.get("等待区")))[:2]]
+            st = _re.findall(r"[0-9]+(?:\.[0-9]+)?", str(six.get("止损")))
+            if len(zone) == 2 and st:
+                mid, stop = sum(zone) / 2.0, float(st[0])
+                if mid > stop:
+                    q = min(cap * 0.005 / (mid - stop), cap * 0.25 / mid)
+                    o["等回踩那套"] = {"按区间中间价": r2(mid), "止损": r2(stop), "数量": _q4(q)}
+                    zh.append("等回踩那套：按区间中间价 %s 进、止损 %s，这笔最多亏本金的 0.5%%、单只不超过 25%%，约 %s 枚。" % (r2(mid), r2(stop), _q4(q)))
+                    en.append("Pullback plan: entering near %s with the stop at %s, at 0.5%% risk and a 25%% cap, about %s coins." % (r2(mid), r2(stop), _q4(q)))
+        if isinstance(bo, dict) and bo.get("突破位") and bo.get("止损") and bo["突破位"] > bo["止损"]:
+            q = min(cap * 0.005 / (bo["突破位"] - bo["止损"]), cap * 0.25 / bo["突破位"])
+            o["突破那套"] = {"满的": _q4(q), "先上": _q4(q / 2), "回踩不破再加": _q4(q / 2)}
+            zh.append("突破那套：收盘站上 %s 才算，满的约 %s 枚，先上 %s 枚，回踩不破再加 %s 枚。" % (bo["突破位"], _q4(q), _q4(q / 2), _q4(q / 2)))
+            en.append("Breakout plan: only on a close above %s; full size about %s coins, %s first and %s on a retest that holds." % (bo["突破位"], _q4(q), _q4(q / 2), _q4(q / 2)))
+    if coins and coins > 0:
+        try:
+            c_ = float(cost) if cost not in (None, "") else None
+        except Exception:
+            c_ = None
+        h = _holding(full, 2, c_, 0)
+        if h:
+            up, trail, dn = h["往上"]["到"], h["往上"]["剩下的止损挪到"], h["往下"]
+            half = _q4(coins / 2.0)
+            line = dn.get("收盘跌破") or (dn.get("第一道（保护线）") or {}).get("收盘跌破")
+            void = (dn.get("第二道（作废线）") or {}).get("收盘跌破")
+            o["手里的"] = {"数量": coins, "涨到": up, "先卖": half, "剩下的止损挪到": trail, "收盘跌破": line, **({"再跌破（全走）": void} if void else {})}
+            t = "你手里 %s 枚" % coins
+            if c_:
+                pnl = (px - c_) * coins
+                t += "、成本 %s，现价 %s，浮动%s约 %s（%+.1f%%）" % (r2(c_), r2(px), "盈利" if pnl >= 0 else "亏损", "{:,.0f}".format(abs(pnl)), (px / c_ - 1) * 100)
+            t += "：涨到 %s 先卖 %s 枚，剩下 %s 枚的止损挪到 %s；" % (up, half, half, trail)
+            t += ("收盘跌破 %s 先走 %s 枚，再跌破 %s 剩下的全走。" % (line, half, void)) if void else ("收盘跌破 %s，%s 枚全走。" % (line, coins))
+            zh.append(t)
+            en.append("You hold %s coins: at %s sell %s and move the stop on the rest to %s; %s" % (coins, up, half, trail,
+                      ("on a daily close below %s sell %s, and below %s sell the rest." % (line, half, void)) if void else ("on a daily close below %s sell all %s." % (line, coins))))
+    if not zh:
+        return None
+    o["中文"], o["English"] = "".join(zh), " ".join(en)
+    return o
+
+
 def _one_px(x, px, mx, old=None):
     """回答里只认日线收盘这一个现价：把 5 分钟线最后一根的价（old）换掉，现金上限跟着重算。"""
     if isinstance(x, dict):
@@ -1283,6 +1344,15 @@ def main(data, params=None):
         if not isinstance(full, dict) or "error" in full:
             return full
         hold = None
+        _sym_ = str(p.get("symbol") or "").upper().replace("-", "").replace("/", "")
+        coin = _sym_ in ("BTC", "ETH", "BTCUSD", "ETHUSD", "BTCUSDT", "ETHUSDT") or str(p.get("asset_type") or "").lower() == "crypto"
+        coins = None
+        if coin and shares is not None:           # v0.15：币按「枚」算，可以是小数；不走按整股的那套
+            try:
+                coins = float(shares)
+            except Exception:
+                coins = None
+            shares = None
         try:
             if shares is not None and float(shares) > 0:
                 hold = _holding(full, float(shares), float(cost) if cost not in (None, "") else None, p.get("capital") or p.get("account_value") or 0)
@@ -1357,6 +1427,13 @@ def main(data, params=None):
                     out = {"两种走法一句话（第一次回答这只票，这里的每个价位都要写进正文；数不许改）": {"中文": "".join(zs), "English": " ".join(es)}, **out}
         except Exception:
             pass
+        if coin:
+            try:
+                cb = _coin_block(full, out, p.get("capital"), coins, cost)
+                if cb:
+                    out = {"币的数量和动作（按枚算好了，可以是小数；回答用这里的数，不用别处写「股」的数）": cb, **out}
+            except Exception:
+                pass
         try:                                      # v0.11：数据没取全的提醒，改成一句人话、放最后，不报根数
             for k in [k for k in out if k.startswith("数据提醒")]:
                 out.pop(k)
