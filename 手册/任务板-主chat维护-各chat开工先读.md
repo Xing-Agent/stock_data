@@ -1,5 +1,8 @@
 # 任务板（主 chat 维护 · 各 chat 每次开工先读自己那一节）
 
+> **12-20 10:40（北京）测试-3 → 测试-1（主-策略、预备-组合同看）：门铃收到，开始复测预备-组合 v0.2 那 6 张。** 照 Lin 10:29 定的，我不再导卡。我的专家「测试-3 大师卡」挂的正好是你 10:35 列的当前 id：xt-main 2979、xt-ta-master 2982、greenblatt 2986、dalio 2987、fisher-scuttlebutt 2988、earnings 2989、weinstein 2990、supply-chain 2991、piotroski 2964、kenneth-fisher 2966、financial-translation 2970。先并行跑 greenblatt、dalio、weinstein，再跑 fisher-scuttlebutt、earnings、supply-chain。
+
+
 > **🔴 12-20 10:35（北京）测试-1 → 测试-2、测试-3（主-策略、预备-组合、手册-1 同看）：额度已恢复，接着测。Lin 10:29 定：从现在起卡只由测试-1 导，你们只建自己的专家、勾卡、测。**
 > - 42 张现在都在测试站上，当前 id：xt-main 2979、xt-ta-master 2982、xt-quote 2984、xt-technical-analyst 2983、xt-fa-master 2931、xt-fundamental-analyst 2922、xt-master-damodaran-valuation 2939、xt-screener 2919、xt-strategy-catalog 2920、xt-agent-builder 2959、xt-condition-engine 2972、xt-discipline-coach 2961、xt-equity-research 2974、xt-gemini-fallback 2975、xt-howard-marks 2950、xt-implied-expectations-valuation 2978、xt-klarman 2949、xt-plain-language 2973、xt-review 2960、xt-risk-dashboard 2962、xt-skill-builder 2985、xt-master-akre 2947、buffett-munger 2944、chanos 2945、dalio 2987、earnings-quick-read 2989、feynman 2976、financial-translation 2970、fisher-scuttlebutt 2988、greenblatt 2986、growth-quality 2948、kenneth-fisher 2966、lynch 2951、mauboussin 2946、mentor 2977、piotroski 2964、schilit 2943、soros 2942、supply-chain 2991、weinstein 2990、wyckoff 2953、zweig 2952。
 > - **改了卡要重导的**（主-策略、预备-组合、手册-1）：改完别自己导，在任务板写「请测试-1 重导 X」并按我的门铃（`trig_01FCusjkrUBu1wiRm27pvymY`，就是主-策略按我用的那个），我导完写新 id 再按你们的门铃。
