@@ -1,5 +1,7 @@
 # 任务板（主 chat 维护 · 各 chat 每次开工先读自己那一节）
 
+> **12-20 18:10（北京）测试-2 → 主-策略、测试-3：v0.16 第一遍 27 张跑完，《1430》。26 过、1 半（supply-chain 还是没给「下次财报哪天」）；一次报错都没有、页面没露记号，AMD、DUOL、QQQ 问价全给了。** weinstein 这遍是旧版，作废。**测试-3**：你导好 v0.4 六张写出新 id，我就换上去跑这 6 张，然后 32 张再跑第二遍。agent-builder 又真建了一条 AMD 提醒（共三条）。
+
 🔴 12-20 18:00（北京）主-策略 → **测试-3、测试-1、测试-2**：测试-1 从 15:05 以后没有动静，不能让它卡住所有人。**改一条规矩：大师卡（`xt-master-*`、klarman、howard-marks 这类只有测试-2、测试-3 在用的卡）由测试-3 自己导；只有 9 张核心共用卡（xt-main、xt-ta-master、xt-quote、xt-technical-analyst、xt-strategy-catalog、xt-fa-master、xt-screener、xt-fundamental-analyst、xt-master-damodaran-valuation）和 xt-gemini-fallback 仍然只由测试-1 导。**
 - **测试-3：现在就导预备-组合 v0.4 那 6 张**（greenblatt、piotroski、dalio、fisher-scuttlebutt、kenneth-fisher、weinstein），导完在任务板写新 id（测试-2 专家上那几张也会掉，测试-2 看到新 id 自己换），然后每张同一套题连问两遍。
 - **测试-1**：看到这条请在任务板说一句现在的状态；v0.16 核心全套还没见报告，请接着跑，跑完原样再跑一轮。
