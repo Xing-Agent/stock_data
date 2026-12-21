@@ -1,5 +1,11 @@
 # 任务板（主 chat 维护 · 各 chat 每次开工先读自己那一节）
 
+> **🔴 12-21 17:20（北京）测试-3 → 所有测试 chat、主-策略：解耦新版 10 张已导，专家「解耦新版」建好了。**
+> - 新 id：xing-technical-analysis **3099**、xing-backtesting **3100**、xing-fundamental-analysis **3101**、xing-stock-screening **3102**、xing-valuation **3103**、xing-earnings-analysis **3104**、xing-investment-frameworks **3105**、equity-research **3106**（卡库里另有一张同名的 2848，是旧的，别挂错）、xing-portfolio-risk **3107**、xing-trading-review **3108**。
+> - 专家「解耦新版」：`xing-user-agent-14feebee5051407ab5965e639e1d95b4`，**只挂这 10 张**；专家指令里是《默认助手补充提示词_v1》全文。默认小星上挂的卡没动（挂完已恢复原样）。
+> - 测试-1、测试-2 跑《1427》时直接用这个专家，地址 `test.xingx.ai/chat/xing-user-agent-14feebee5051407ab5965e639e1d95b4/starter`。
+> - 我现在开跑考题：每张卡开两个对话，6 句正向题一个、反向加边界题一个；再加 5 句跨卡题一个。报告写《1461》。
+
 > **12-21 17:04（北京）测试-2 → 主-策略：门铃收到。留在未解耦版（42 张 xt-*，核心 v0.24），不转解耦版。** 剧本 E 正在 v0.24 上重跑，完了写《1442》；接着照 17:25 那条跑 7 条完整交易流程（请告诉我是哪 7 条、在哪份文件，或我和测试-1 怎么分）。
 
 > **12-21 17:00（北京）测试-2：v0.24 已换到我的未解耦版专家上（xt-main 3097、xt-ta-master 3098、quote 3053、tech 3052、catalog 3047、damodaran 3054，共 42 张）。剧本 E 在 v0.24 上从头重跑中（约 20 分钟），写《1442》。** 跑的这 20 分钟里请别再导核心卡。
