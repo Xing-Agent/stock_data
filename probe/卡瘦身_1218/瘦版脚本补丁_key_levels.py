@@ -121,6 +121,61 @@ def _first(d, prefix):
     return None
 
 
+def _plan_buy(full, n, cost, last):
+    """用户的买入价落在回踩那套的等待区里、或贴着突破位：止损、目标、分步全用那一套自己的，不按现价重算。"""
+    lp = ((full.get("计划") or {}).get("long") or {})
+    which = None
+    try:
+        if str(lp.get("这一段的状态", "")).startswith("有效"):
+            wz = lp.get("等待区") or {}
+            near = _first(wz, "近的一头")
+            far = _first(wz, "远的一头")
+            if isinstance(near, (int, float)) and isinstance(far, (int, float)) and far * 0.997 <= cost <= near * 1.003:
+                which = ("回踩", "the pullback plan", lp.get("暂定止损"), _first(lp, "第一目标"))
+        bo = _first(full, "第二种走法：突破") or _breakout(full, 0) or {}
+        bp = bo.get("突破位")
+        if which is None and isinstance(bp, (int, float)) and abs(cost / bp - 1) <= 0.005:
+            which = ("突破", "the breakout plan", bo.get("止损"), bo.get("第一目标"))
+    except Exception:
+        which = None
+    if not which or not isinstance(which[2], (int, float)) or not isinstance(which[3], (int, float)):
+        return None
+    nm, nm_en, stop, tgt = which[0], which[1], r2(which[2]), r2(which[3])
+    if not (stop < cost < tgt):
+        return None
+    half = int(n) // 2 if n >= 2 else int(n)
+    rest = int(n) - half
+    pct_t = (tgt / cost - 1) * 100
+    pct_s = (stop / cost - 1) * 100
+    loss = (stop - cost) * n
+    gain = (tgt - cost) * half
+    st = ""
+    st_en = ""
+    if last > 0 and ((nm == "回踩" and last > cost * 1.003 and last < tgt) or (nm == "突破" and last < cost * 0.997)):
+        st = "（数据里的最新价是 %s，和你的买入价对不上：上面是按你在 %s 成交以后算的；以你账户里的实际成交价为准。）" % (r2(last), r2(cost))
+        st_en = "(The latest price in the data is %s, which does not match your fill; the numbers above assume you were filled at %s. Use your actual fill.)" % (r2(last), r2(cost))
+    elif last > 0 and last >= tgt:
+        st = "现价 %s 已经到了第一目标：先平 %d 股，剩下 %d 股止损挪到你的买入价 %s。" % (r2(last), half, rest, r2(cost))
+        st_en = "The price %s is already at or past the first target: sell %d now and move the stop on the other %d to your entry %s. " % (r2(last), half, rest, r2(cost))
+    elif last > 0 and last <= stop:
+        st = "现价 %s 已经在止损 %s 下面，这笔按计划该走。" % (r2(last), stop)
+        st_en = "The price %s is already below the stop %s, so by the plan this trade is closed. " % (r2(last), stop)
+    zh = ("你是按%s那一套的价 %s 买的 %d 股，止损、目标全用那一套的（不按现价重算）：止损 %s（在你买入价下方 %.1f%%，打到全走，约亏 %s）；"
+          "第一目标 %s（从你的买入价算要涨 %.1f%%），到了先平 %d 股、约赚 %s，剩下 %d 股止损挪到你的买入价 %s，之后日线收盘跌破 20 日均线全走。"
+          "从你的买入价算：涨 5%% 是 %s，涨 8%% 是 %s，涨 10%% 是 %s。%s"
+          % (nm, r2(cost), n, stop, abs(pct_s), "{:,.0f}".format(abs(loss)), tgt, pct_t, half, "{:,.0f}".format(gain), rest, r2(cost),
+             r2(cost * 1.05), r2(cost * 1.08), r2(cost * 1.10), st))
+    en = ("You bought %d shares at %s, the price from %s, so use that plan's own stop and target (not a new plan from today's price): stop %s (%.1f%% below your entry; exit all, a loss of about $%s); "
+          "first target %s (%.1f%% above your entry): sell %d there (about $%s gain) and move the stop on the other %d to your entry %s, then exit on a daily close below the 20-day average. "
+          "Any \"it's up X%%\" is measured from your entry %s (+5%% = %s, +8%% = %s, +10%% = %s). %s"
+          % (n, r2(cost), nm_en, stop, abs(pct_s), "{:,.0f}".format(abs(loss)), tgt, pct_t, half, "{:,.0f}".format(gain), rest, r2(cost),
+             r2(cost), r2(cost * 1.05), r2(cost * 1.08), r2(cost * 1.10), st_en))
+    return {"按哪一套": nm, "买入价": r2(cost), "股数": n, "现价": r2(last), "止损（那一套的）": stop, "第一目标（那一套的）": tgt,
+            "往上": {"到": tgt, "先平": half, "剩下": rest, "剩下的止损挪到": r2(cost)}, "往下": {"跌到": stop, "全走": n},
+            "给你看的（别照念）": "之后用户说「涨了 X%」，一律从买入价算，再对一下离第一目标还差多少；不要拿最新价重新出一套持仓线", "从买入价算": {"涨5%": r2(cost * 1.05), "涨8%": r2(cost * 1.08), "涨10%": r2(cost * 1.10)},
+            "中文": zh.strip(), "English": en.strip()}
+
+
 def _holding(full, shares, cost, capital=0):
     """拿着多单的人：按他的股数给动作。只用 full 里已经算好的数。"""
     last = _px(full)
@@ -158,6 +213,10 @@ def _holding(full, shares, cost, capital=0):
     half = n // 2 if n >= 2 else n
     rest = n - half
     have_cost = isinstance(cost, (int, float)) and cost > 0
+    if have_cost:                                 # v0.19：买入价就是前面某套计划里的价（回踩/突破）→ 止损目标照那一套（测试《1441》《1442》）
+        pb = _plan_buy(full, n, float(cost), last)
+        if pb:
+            return pb
     winning = have_cost and last > cost
     # 到上方那一档以后，剩下的止损：赚着的挪到成本；还亏着的（成本在更上面）放保护线
     trail = max(r2(cost), line) if (winning and cost < up) else line     # 赚着的挪到成本；成本远在保护线下面的，用保护线
@@ -391,7 +450,10 @@ def main(data, params=None):
                         _m.group(2), _m.group(1), r2(_lq["价"]), _ph, _m.group(2), r2(_lq["价"]), _ph)
         except Exception:
             pass
-        if hold:
+        if hold and hold.get("按哪一套"):          # v0.19：按计划价买的：只留那一套的止损目标，别的持仓线都拿掉，免得拿现价重算的线去答
+            out = {"持仓动作（他是按前面计划里的价买的；照这一段答，止损目标就是那一套的，数不许改）": hold,
+                   **{k: v for k, v in out.items() if not k.startswith("已经拿着多单") and not k.startswith("用户拿着多单")}}
+        elif hold:
             out["持仓动作（按用户的股数算好了，数不许改）"] = hold
         try:
             daily = ((_as_data(data) or {}).get("market") or {}).get("bars") or []
