@@ -167,12 +167,16 @@ def prep(d):
 
 
 # ---------------- 走单 ----------------
-def trades(d, side, exit_mode='A', stopk=0.5, sig_days=None, cost=None):
+def trades(d, side, exit_mode='A', stopk=0.5, sig_days=None, cost=None, lock=False):
     """sig_days=None 用真信号；给一组日期就当随机对照的信号日。cost(i, px) 返回一边成本（占价格比例）。"""
     O, H, L, C = d.open.values, d.high.values, d.low.values, d.close.values
     A, BH, BL = d.atr.values, d.boxH.values, d.boxL.values
     LO20, HI20, PX = d.lo20.values, d.hi20.values, d.px.values
     n, out, i = len(d), [], 0
+    # 一字板：全天一个价（高 = 低）且跟昨天收盘不一样 → 那天成交不了（lock=True 时生效，跑 5 起用）
+    LK = np.zeros(n, bool)
+    if lock:
+        LK[1:] = (H[1:] == L[1:]) & (C[1:] != C[:-1])
     sigset = None if sig_days is None else set(sig_days)
     maxd = 120 if exit_mode == 'A' else 180
     while i < n - 1:
@@ -187,7 +191,7 @@ def trades(d, side, exit_mode='A', stopk=0.5, sig_days=None, cost=None):
         ref = (BH[i] if side == 1 else BL[i]) if sigset is None else C[i]
         lim = ref - side * DEPTH * A[i]
         j = next((j for j in range(i + 1, min(i + 1 + VALID, n))
-                  if (side == 1 and L[j] <= lim) or (side == -1 and H[j] >= lim)), None)
+                  if not LK[j] and ((side == 1 and L[j] <= lim) or (side == -1 and H[j] >= lim))), None)
         if j is None:
             i += VALID + 1; continue
         E = min(O[j], lim) if side == 1 else max(O[j], lim)
@@ -198,6 +202,8 @@ def trades(d, side, exit_mode='A', stopk=0.5, sig_days=None, cost=None):
         stop, half, parts, ext = S, False, [], E
         k = j + 1
         while k < n and k <= j + maxd:
+            if LK[k]:                                # 封板那天走不了，止损顺延到下一个能成交的开盘
+                k += 1; continue
             if side * (stop - O[k]) >= 0:           # 开盘就越过
                 parts.append((1 if not half else 0.5, O[k], 'gap')); break
             if side * (stop - (L[k] if side == 1 else H[k])) >= 0:
