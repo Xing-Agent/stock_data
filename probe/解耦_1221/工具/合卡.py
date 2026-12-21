@@ -37,7 +37,7 @@ NEW = {
           "kenneth-fisher":"xt-master-kenneth-fisher-style-rotation","greenblatt":"xt-master-greenblatt-special-situations"},
     scripts=["spinoff.py","calc_valuation.py"],
     desc="用某位投资大师的方法看一家公司或市场：巴菲特和芒格、阿克雷、彼得·林奇、菲利普·费雪、克拉曼、霍华德·马克斯、索罗斯、达利欧、肯尼斯·费雪、格林布拉特（分拆等特殊情况）。用户点名某位大师或某种框架时使用。"),
- "equity-research": dict(main="xt-equity-research", refs={}, scripts=[],
+ "equity-research": dict(main="xt-equity-research", refs={}, scripts=["calc_valuation.py"],
     desc="写一份成文的美股研究报告（公司深度、财报复盘、事件影响）。用户明确要「报告」时使用；随口问一句公司怎么样不用。"),
  "xing-portfolio-risk": dict(main="xt-risk-dashboard", refs={}, scripts=["multi_levels.py"],
     desc="看整个持仓或一家公司的风险：仓位是不是太集中、每只留多少减多少、全部跌到退出线最多亏多少、要不要放点比特币、一家公司最大的风险是什么。只问一只票在哪买卖时不用。"),
