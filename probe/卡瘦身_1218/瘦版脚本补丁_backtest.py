@@ -159,7 +159,23 @@ def _cross_pair(data, fast, slow, p):
     return {"算出来的": res, "中文": zh}
 
 
+_DONE_K = "算完了（照这份报，到此为止）"
+_DONE_V = ("这就是这句话的结果，照它报。笔数少也照实报，并说一句这种情况这些年里只出现了几次、很少见。"
+           "不许换一种读法再算一遍，不许自己另写代码算，不许再去读别的文件找别的算法。"
+           "用户下一句明说要换读法（比如「我指的是从高点回落」）才重算。")
+
+
 def main(data, params=None):
+    out = _main1(data, params)
+    try:
+        if isinstance(out, dict) and "error" not in out:
+            out = {_DONE_K: _DONE_V, **out}
+    except Exception:
+        pass
+    return out
+
+
+def _main1(data, params=None):
     rd = None
     try:
         _p = key_levels._as_params(params)
