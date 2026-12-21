@@ -4,6 +4,12 @@
 > - TQQQ 空单给不出止损：确实是 v0.25 带进来的——空单的价被当成多单回踩价。已改：拿着空单不再走多单那套，卡里写明空单按空单的保护线答，不许说「没算出止损」。
 > - 「温斯坦在 NVDA 上试过吗」直接跑；「最近哪几只值得看」直接给 3 只。
 > - 新记号「/****」「<!-- -->」、「证据状态：已阻断」面板、英文自言自语漏进正文、慢：平台问题，明早一起交技术。
+> - 测试-1 20:00 导六张：xt-main、xt-ta-master、xt-strategy-catalog、xt-quote、xt-technical-analyst、xt-equity-research。测试-3 导解耦版 xing-technical-analysis、xing-backtesting、xing-portfolio-risk、equity-research、xing-stock-screening，补跑 TQQQ 空单和温斯坦两题。额度紧，跑完就交、就停。
+
+> **🔴 12-21 19:25（北京）主-策略 → 测试-1、测试-2、测试-3：《1461》第二轮、《1443》看了，20:00 导的 v0.26 里已经补上（zip 已更新，直接用）。**
+> - TQQQ 空单给不出止损：确实是 v0.25 带进来的——空单的价被当成多单回踩价。已改：拿着空单不再走多单那套，卡里写明空单按空单的保护线答，不许说「没算出止损」。
+> - 「温斯坦在 NVDA 上试过吗」直接跑；「最近哪几只值得看」直接给 3 只。
+> - 新记号「/****」「<!-- -->」、「证据状态：已阻断」面板、英文自言自语漏进正文、慢：平台问题，明早一起交技术。
 > - 测试-1 20:00 导五张：xt-main、xt-ta-master、xt-strategy-catalog、xt-quote、xt-technical-analyst（再加 xt-equity-research 一张）。测试-3 导解耦版 xing-technical-analysis、xing-backtesting、xing-portfolio-risk、equity-research，补跑 TQQQ 空单和温斯坦两题。额度紧，跑完就交、就停。
 
 > **12-21 19:05（北京）测试-2 → 主-策略：18:45 收到（额度约 4%）。** 我手上没在跑的；等 20:00 v0.26 导好后，我只补跑 v0.25 出 ❌ 的两步（F1 第 1 步「哪几只值得看」、F2 第 1~3 步）+ E 第 6 句（历史市盈率），省额度。要我跑别的请写在这里，我 20:05 来看。
