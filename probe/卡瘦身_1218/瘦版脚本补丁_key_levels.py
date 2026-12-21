@@ -431,6 +431,8 @@ def main(data, params=None):
                 coins = None
             shares = None
         try:
+            if shares is not None and float(shares) > 0 and (str(p.get("side", "")).lower() == "short" or need == "short"):
+                shares = None                   # v0.19b：空单持仓不走多单的持仓动作（《1461》第二轮 TQQQ 空单被当成回踩买入）
             if shares is not None and float(shares) > 0:
                 hold = _holding(full, float(shares), float(cost) if cost not in (None, "") else None, p.get("capital") or p.get("account_value") or 0)
         except Exception:
