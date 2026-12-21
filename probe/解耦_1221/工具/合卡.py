@@ -1,0 +1,132 @@
+# -*- coding: utf-8 -*-
+"""把 probe/卡瘦身_1218 的 xt-* 卡合成新版 10 张（技术 1428 回复的架构），输出到 probe/解耦_1221/skills/。
+每张新卡：新 frontmatter + 头部说明 + 主卡正文；并进来的卡正文放 references/<名>.md；脚本从共享源码复制。"""
+import os, re, shutil, sys
+SRC = "probe/卡瘦身_1218"
+OUT = "probe/解耦_1221/skills"
+SH = "probe/解耦_1221/shared"
+
+NEW = {
+ "xing-technical-analysis": dict(main="xt-ta-master",
+    refs={"quote":"xt-quote","market-stage":"xt-technical-analyst","weinstein":"xt-master-weinstein-stage-analysis",
+          "wyckoff":"xt-master-wyckoff-price-volume","zweig":"xt-master-zweig-market-breadth"},
+    scripts=["key_levels.py","multi_levels.py","tool_calc.py","calc_personal.py","stage.py"],
+    desc="分析美股、ETF 和 BTC、ETH 的走势、关键价位和交易计划：现在能不能买或空、在哪进、止损放哪、目标在哪、拿着的怎么办、睡前怎么挂单、两只谁强、看 K 线截图、大盘和板块在什么阶段、是不是见顶见底。只问报价、只问历史回测时不用。"),
+ "xing-backtesting": dict(main="xt-strategy-catalog", refs={"user-rules":"xt-skill-builder"},
+    scripts=["backtest.py","combo.py"],
+    desc="拿过去的数据试一条交易规则或一种有名的打法（海龟、温斯坦、欧奈尔、跌 X% 就买、金叉死叉、连跌几天等），报笔数、胜率、回撤和与随机比的结果；也讲各种打法是谁的、怎么做、什么时候不灵。问现在能不能买不用。"),
+ "xing-fundamental-analysis": dict(main="xt-fundamental-analyst",
+    refs={"preferences-and-thesis":"xt-fa-master","growth-quality":"xt-master-growth-quality","piotroski":"xt-master-piotroski-f-score",
+          "supply-chain":"xt-master-supply-chain-transmission"},
+    scripts=["fscore.py"],
+    desc="研究一家公司的基本面：靠什么赚钱、护城河、营收利润增长、财务质量（九项体检）、和同行比、拿着的理由还在不在、上下游供应链传导。批量选股、算估值、读单季财报细节时不用。"),
+ "xing-stock-screening": dict(main="xt-screener", refs={"preferences":"xt-fa-master"},
+    scripts=[],
+    desc="按条件或一句话偏好批量选股：「便宜又在增长的」「市盈率低于 20、营收增长 30% 以上」「能长拿五年的好公司」「跌了很多但还在赚钱的」「3 美元以下的」。只研究一家公司时不用。"),
+ "xing-valuation": dict(main="xt-master-damodaran-valuation", refs={"implied-expectations":"xt-master-mauboussin-implied-expectations"},
+    scripts=["calc_valuation.py"],
+    desc="算一家公司值多少：现金流折现、同行倍数、分部加总，给价值区间和关键假设；反推现价隐含的增长预期；回答贵不贵、安全边际在哪。只查市盈率、市值这类单个数时不用。"),
+ "xing-earnings-analysis": dict(main="xt-master-earnings-quick-read",
+    refs={"terms":"xt-master-financial-translation","red-flags":"xt-master-schilit-financial-red-flags","short-forensics":"xt-master-chanos-short-forensics"},
+    scripts=[],
+    desc="读财报：最新一季财报好不好、超没超预期、管理层指引；财报术语白话解释；财务造假和会计红旗排查；做空机构会盯的地方。"),
+ "xing-investment-frameworks": dict(main=None,
+    refs={"buffett-munger":"xt-master-buffett-munger-business-quality","akre":"xt-master-akre-capital-allocation",
+          "peter-lynch":"xt-master-lynch-cognitive-gap-flywheel","philip-fisher":"xt-master-fisher-scuttlebutt","klarman":"xt-klarman",
+          "howard-marks":"xt-howard-marks","soros":"xt-master-soros-reflexivity","dalio":"xt-master-dalio-macro-machine",
+          "kenneth-fisher":"xt-master-kenneth-fisher-style-rotation","greenblatt":"xt-master-greenblatt-special-situations"},
+    scripts=["spinoff.py","calc_valuation.py"],
+    desc="用某位投资大师的方法看一家公司或市场：巴菲特和芒格、阿克雷、彼得·林奇、菲利普·费雪、克拉曼、霍华德·马克斯、索罗斯、达利欧、肯尼斯·费雪、格林布拉特（分拆等特殊情况）。用户点名某位大师或某种框架时使用。"),
+ "equity-research": dict(main="xt-equity-research", refs={}, scripts=[],
+    desc="写一份成文的美股研究报告（公司深度、财报复盘、事件影响）。用户明确要「报告」时使用；随口问一句公司怎么样不用。"),
+ "xing-portfolio-risk": dict(main="xt-risk-dashboard", refs={}, scripts=["multi_levels.py"],
+    desc="看整个持仓或一家公司的风险：仓位是不是太集中、每只留多少减多少、全部跌到退出线最多亏多少、要不要放点比特币、一家公司最大的风险是什么。只问一只票在哪买卖时不用。"),
+ "xing-trading-review": dict(main="xt-review", refs={"discipline":"xt-discipline-coach"}, scripts=[],
+    desc="交易前后的纪律和复盘：下单前过一遍计划、写好什么时候认错和卖、复盘上一笔哪里做得好不好、有没有照计划做、当初买的理由还在不在。"),
+}
+NAME = {}
+for n, c in NEW.items():
+    if c["main"]: NAME[c["main"]] = n
+    for r, x in c["refs"].items(): NAME[x] = "%s（参考 references/%s.md）" % (n, r)
+DROP = {"xt-main": "平台默认助手补充提示词", "xt-gemini-fallback": "平台联网搜索", "xt-plain-language": "平台大白话模式",
+        "xt-agent-builder": "平台建专家", "xt-condition-engine": "平台观察点", "xt-implied-expectations-valuation": "停用",
+        "xt-master-feynman-plain-language": "停用", "xt-master-mentor": "停用"}
+
+def fix(t):
+    t = re.sub(r"（瘦版[^）]*）", "", t)
+    t = re.sub(r"skills/(xt-[a-z0-9-]+)/scripts/", lambda m: "skills/%s/scripts/" % (NAME.get(m.group(1), "").split("（")[0] or m.group(1)), t)
+    def rep(m):
+        k = m.group(0)
+        if k in NAME: return NAME[k]
+        if k in DROP: return DROP[k]
+        return k
+    t = re.sub(r"xt-[a-z0-9-]+", rep, t)
+    return t
+
+def body(card):
+    s = open(os.path.join(SRC, card, "SKILL.md"), encoding="utf-8").read()
+    m = re.match(r"---\n.*?\n---\n", s, re.S)
+    return s[m.end():] if m else s
+
+def copy_refs(card, dst):
+    rd = os.path.join(SRC, card, "references")
+    if not os.path.isdir(rd): return
+    for root, _, files in os.walk(rd):
+        for f in files:
+            if f.endswith("_full.md") or "/shared" in root.replace("\\", "/"): continue
+            p = os.path.join(root, f); rel = os.path.relpath(p, rd)
+            q = os.path.join(dst, "references", rel)
+            if os.path.exists(q): q = os.path.join(dst, "references", card.replace("xt-", "") + "__" + rel.replace("/", "__"))
+            os.makedirs(os.path.dirname(q), exist_ok=True)
+            if f.endswith(".md"): open(q, "w", encoding="utf-8").write(fix(open(p, encoding="utf-8").read()))
+            else: shutil.copy(p, q)
+    td = os.path.join(SRC, card, "templates")
+    if os.path.isdir(td): shutil.copytree(td, os.path.join(dst, "templates"), dirs_exist_ok=True)
+
+if os.path.exists(OUT): shutil.rmtree(OUT)
+for n, c in NEW.items():
+    d = os.path.join(OUT, n); os.makedirs(os.path.join(d, "references"), exist_ok=True)
+    head = "---\nname: %s\ndescription: %s\n---\n\n" % (n, c["desc"])
+    reflist = ""
+    if c["refs"]:
+        reflist = "\n\n## 按需读的参考文件（只在用到时读，读一份）\n\n" + "\n".join("- `references/%s.md`：%s" % (r, re.sub(r"（.*", "", fix(open(os.path.join(SRC, x, "SKILL.md"), encoding="utf-8").read().split("description:")[1].split("\n")[0].strip()))[:80]) for r, x in c["refs"].items()) + "\n"
+    if c["main"]:
+        main = fix(body(c["main"]))
+        copy_refs(c["main"], d)
+    else:
+        main = None
+    for r, x in c["refs"].items():
+        open(os.path.join(d, "references", r + ".md"), "w", encoding="utf-8").write("# " + r + "\n\n" + fix(body(x)))
+        copy_refs(x, d)
+    if main is None:
+        main = open("probe/解耦_1221/工具/frameworks_body.md", encoding="utf-8").read()
+    open(os.path.join(d, "SKILL.md"), "w", encoding="utf-8").write(head + main.rstrip("\n") + reflist)
+    if c["scripts"]:
+        for fp in [os.path.join(rt, x) for rt, _, fs in os.walk(d) for x in fs if x.endswith(".md")]:
+            t = open(fp, encoding="utf-8").read()
+            t2 = re.sub(r"skills/[A-Za-z0-9_.-]+/scripts/(" + "|".join(re.escape(x) for x in c["scripts"]) + ")", lambda m: "skills/%s/scripts/%s" % (n, m.group(1)), t)
+            if t2 != t: open(fp, "w", encoding="utf-8").write(t2)
+        os.makedirs(os.path.join(d, "scripts"), exist_ok=True)
+        for s in c["scripts"]:
+            shutil.copy(os.path.join(SH, s), os.path.join(d, "scripts", s))
+# 持仓风险卡：补「整个仓位怎么调」那段（从技术面卡原样抄出模板）
+ta = open(os.path.join(SRC, "xt-ta-master", "SKILL.md"), encoding="utf-8").read()
+i = ta.index("**两只以上一起（比强弱、整个仓位怎么调）")
+j = ta.index("\n## ", i)
+blk = fix(ta[i:j]).replace("skills/xing-technical-analysis/scripts/multi_levels.py", "skills/xing-portfolio-risk/scripts/multi_levels.py")
+rows = [l for l in ta.split("\n") if l.startswith("| 整个仓位怎么调") or l.startswith("| A 和 B 哪个强")]
+p = os.path.join(OUT, "xing-portfolio-risk", "SKILL.md")
+t = open(p, encoding="utf-8").read().rstrip("\n")
+t += "\n\n## 整个仓位怎么调（每只留多少、减多少，用程序算）\n\n" + blk.strip() + "\n\n| 用户在问 | 回答里必须有 |\n|---|---|\n" + "\n".join(fix(r) for r in rows) + "\n"
+open(p, "w", encoding="utf-8").write(t)
+# 共用边界文件：各卡 references/shared/ 都放一份（参考文件里有链接指向它）
+SHD = "probe/解耦_1221/shared_refs"
+for n in NEW:
+    dd = os.path.join(OUT, n, "references", "shared"); os.makedirs(dd, exist_ok=True)
+    for x in os.listdir(SHD): shutil.copy(os.path.join(SHD, x), os.path.join(dd, x))
+# 估值卡：去掉旧版「定位」「接入附注」里和新架构冲突的几句
+p = os.path.join(OUT, "xing-valuation", "SKILL.md"); t = open(p, encoding="utf-8").read()
+t = re.sub(r"用户明确询问达摩达兰估值.*?\n", "用户问一家公司值多少、贵不贵、安全边际在哪、现价隐含多高的增长，或点名现金流折现、达摩达兰时使用。\n", t, count=1)
+t = "\n".join(l for l in t.split("\n") if "XING 接入附注" not in l and "优先遵守老板" not in l)
+open(p, "w", encoding="utf-8").write(t)
+print("ok", len(NEW))
