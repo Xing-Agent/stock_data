@@ -13,11 +13,12 @@ description: 通用技术面（瘦版试验）。大盘、板块、个股的阶�
 
 ```
 {"code":"import key_levels\n\ndef main(data, params):\n    return key_levels.main(data, params)\n",
- "datasets":[{"key":"market","symbol":"NVDA","interval":"1d","include_actions":true,"include_quote":true,"start_date":"<一年前>","end_date":"<最近一个已收盘的交易日>"},
+ "datasets":[{"key":"market","symbol":"NVDA","interval":"1d","include_actions":true,"include_quote":true,"start_date":"<一年前>","end_date":"<美东今天>"},
              {"key":"intraday","symbol":"NVDA","interval":"5min","include_actions":true,"start_date":"<三个月前>","end_date":"<最近一个已收盘的交易日>"}],
  "source_skill_files":["skills/xt-technical-analyst/scripts/key_levels.py"],
  "params_json":"{\"symbol\":\"NVDA\",\"lang\":\"zh\"}"}
 ```
+🔴 **日期这样填（填错平台会报错）：带 `include_quote` 的日线那份，`end_date` 填美东时间的今天**（北京时间早上 6 点前是美东的前一天）；不带 `include_quote` 的（5 分钟线那份）填最近一个已收盘的交易日。**调这个脚本报错了：照报错改一次再调**（说缺「today's cutoff」就是日线那份 `end_date` 没填美东今天）；还不行，把 `include_quote` 去掉再调一次。**不许自己写代码去算价位**；两次都不行就照实说「这次价位没算出来」，下一句再问时重新调，不要因为前面失败就不再调。
 
 用户说了手里有多少股、成本多少，加 `"shares"`、`"cost"`；说了本金加 `"capital"`。价位、股数只用它算出来的，一个不改。模板里日线那份的 `"include_quote":true` 会让平台把最新报价放进数据，脚本自己读来当现价，不用另调 `get_market_data`、也不用往 `params_json` 里放报价；BTC、ETH 直接用平台的现货行情（`asset_type` 写 `crypto`，盘中那份 `interval` 用 `4h`、`lookback_bars` 500），不用 IBIT、ETHA 代替。**平台返回 `data_unavailable`（盘中那份缺几根）**：把 `intraday` 那份的 `interval` 换成 `1h` 原样再调一次（脚本认得 1 小时线）；还不行就去掉 `intraday` 那份、只带日线再调一次。两步都走完才许说没算出来；能算出来就正常给价位，最多在最后带一句「盘中数据缺了几根」。
 - **大盘和板块**：取 SPY、QQQ、IWM、等权的 RSP，和 11 个板块 ETF（XLK、XLF、XLE、XLV、XLY、XLP、XLI、XLB、XLU、XLRE、XLC）的日线，同一步发出；涨跌幅、离均线多远用 `calculate_arithmetic` 算。
