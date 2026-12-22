@@ -16,14 +16,14 @@ description: 基本面分析（瘦版试验）。用户问一家公司「基本�
 - 🔴 **快的取法（「基本面怎么样」「A 和 B 哪个好」「最近几季增长」都用）：营收、净利、现金流、增速、利润率一次取齐，只调一次 `execute_python`，不一样一样取、不自己算。** 几家就写几组 `fin_/finq_/market_`：
 ```
 {"code":"import fin_run\n\ndef main(data, params):\n    return fin_run.main(data, params)\n",
- "datasets":[{"key":"fin_NVDA","type":"financial","symbol":"NVDA","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"NetIncome","basis":"ttm"},{"metric":"OperatingCashFlow","basis":"ttm"},{"metric":"CapitalExpenditures","basis":"ttm"},{"metric":"ShareBasedCompensation","basis":"ttm"}]},
-             {"key":"finq_NVDA","type":"financial","symbol":"NVDA","financial_inputs":[{"metric":"Revenue","basis":"quarterly","period_count":5},{"metric":"NetIncome","basis":"quarterly","period_count":5}]},
+ "datasets":[{"key":"fin_NVDA","type":"financial","symbol":"NVDA","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"NetIncome","basis":"ttm"},{"metric":"OperatingCashFlow","basis":"ttm"},{"metric":"CapitalExpenditures","basis":"ttm"}]},
+             {"key":"finq_NVDA","type":"financial","symbol":"NVDA","financial_inputs":[{"metric":"Revenue","basis":"quarterly","period_count":5},{"metric":"NetIncome","basis":"quarterly","period_count":5},{"metric":"GrossProfit","basis":"quarterly","period_count":5},{"metric":"OperatingIncomeLoss","basis":"quarterly","period_count":5},{"metric":"ShareBasedCompensation","basis":"quarterly","period_count":4}]},
              {"key":"market_NVDA","symbol":"NVDA","interval":"1d","start_date":"<一个月前>","end_date":"<最近一个已收盘的交易日>"},
              …AMD 同样三份…],
  "params_json":"{\"mode\":\"compare\",\"symbols\":[\"NVDA\",\"AMD\"],\"lang\":\"zh\"}",
  "source_skill_files":["skills/xt-fundamental-analyst/scripts/fin_run.py"]}
 ```
-  按季的（`finq_`）必须单放一份，和按年放一起平台会整单退。要市盈率就在**同一步**公开检索一次各家市值，传 `market_cap`（百万美元）。程序给的数照写；现金和有息负债、毛利率程序没有，需要时在同一步用财务工具取。**整题工具不超过两轮。**
+  按季的（`finq_`）必须单放一份，和按年放一起平台会整单退。要市盈率就在**同一步**公开检索一次各家市值，传 `market_cap`（百万美元）。程序给的数照写；毛利率、营业利润率程序给；现金和有息负债需要时在同一步用财务工具取。**整题工具不超过两轮。**
 
 ## 二、每类问题不能漏的几样
 

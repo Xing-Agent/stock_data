@@ -6,14 +6,14 @@
 
 用法：main(data, params)
   data（平台数据集，key 照写，<代码> 换成大写代码）：
-    fin_<代码>   type=financial：Revenue annual×4、NetIncome ttm、OperatingCashFlow ttm、CapitalExpenditures ttm、ShareBasedCompensation ttm
-    finq_<代码>  type=financial：Revenue quarterly×5、NetIncome quarterly×5（按季的必须单放一份，和上面放一起平台会整单退）
+    fin_<代码>   type=financial：Revenue annual×4、NetIncome ttm、OperatingCashFlow ttm、CapitalExpenditures ttm
+    finq_<代码>  type=financial：Revenue、NetIncome、GrossProfit、OperatingIncomeLoss、EarningsPerShareDiluted 都 quarterly×5，ShareBasedCompensation quarterly×4（按季的必须单放一份，和上面放一起平台会整单退）
     market_<代码> 日线（最近半年，不带 include_quote），用来拿现价和财报后股价反应
   params：
     mode          "earnings"（一家的最新一季）或 "compare"（两家以上并排），默认按给了几家自动定
     symbols       ["NVDA","AMD"]，不给就从 data 的 key 里认
     consensus     财报速读用：{"NVDA":{"revenue":57000,"eps":1.25,"source":"…","date":"…"}}（营收单位百万美元；发布前的一致预期）
-    actual_eps    财报速读用：{"NVDA":1.30}（稀释每股收益，照公司公告；平台数据集给不了）
+    actual_eps    可不给：数据集里有稀释每股收益就用数据集的
     guidance      财报速读用：{"NVDA":{"next_q_revenue":[63700,66300],"consensus_next_q_revenue":62000,"source":"…"}}（百万美元）
     release       财报速读用：{"NVDA":{"date":"2026-11-19","timing":"盘后"}}  盘后 → 看下一个交易日，盘前/盘中 → 看当天
     market_cap    对比用（可不给）：{"NVDA":4500000}（百万美元），给了才算市盈率、市现率
@@ -66,7 +66,8 @@ def _one(sym, data):
     rq, nq = _rows(fq, "Revenue", "quarterly"), _rows(fq, "NetIncome", "quarterly")
     if len(rq) >= 2:
         last = rq[-1]
-        out["最新一季"] = "%s %s（截至 %s，%s 申报）" % (last.get("fiscal_year", ""), last.get("fiscal_period", ""), str(last.get("period_end"))[:10], str(last.get("filed_at") or "")[:10])
+        fd = str(last.get("filed_at") or "")[:10]
+        out["最新一季"] = "%s %s（截至 %s%s）" % (last.get("fiscal_year", ""), last.get("fiscal_period", ""), str(last.get("period_end"))[:10], ("，%s 申报" % fd) if fd else "")
         a = _f(last["value"])
         out["营收（百万美元）"] = _m(a)
         out["营收同比"] = _pct(a, _f(rq[-5]["value"])) if len(rq) >= 5 else None
@@ -85,6 +86,17 @@ def _one(sym, data):
                 out["净利率去年同季"] = round(_f(nq[-5]["value"]) / _f(rq[-5]["value"]) * 100, 1)
     else:
         out["缺"].append("按季净利润")
+    for m, k in (("GrossProfit", "毛利率"), ("OperatingIncomeLoss", "营业利润率")):
+        g = _rows(fq, m, "quarterly")
+        if g and rq and str(g[-1].get("period_end"))[:10] == str(rq[-1].get("period_end"))[:10] and _f(rq[-1]["value"]):
+            out[k] = round(_f(g[-1]["value"]) / _f(rq[-1]["value"]) * 100, 1)
+            if len(g) >= 5 and len(rq) >= 5 and _f(rq[-5]["value"]):
+                out[k + "去年同季"] = round(_f(g[-5]["value"]) / _f(rq[-5]["value"]) * 100, 1)
+    e = _rows(fq, "EarningsPerShareDiluted", "quarterly")
+    if e:
+        out["稀释每股收益"] = round(_f(e[-1]["value"]), 2)
+        if len(e) >= 5:
+            out["稀释每股收益去年同季"] = round(_f(e[-5]["value"]), 2)
     ra = _rows(fin, "Revenue", "annual")
     if len(ra) >= 2:
         out["近几个财年营收（百万美元）"] = {str(r.get("fiscal_year") or str(r.get("period_end"))[:4]): _m(_f(r["value"])) for r in ra}
@@ -97,6 +109,10 @@ def _one(sym, data):
         if r:
             ttm[k] = _m(_f(r[-1]["value"]))
             ttm["截至"] = str(r[-1].get("period_end"))[:10]
+        else:
+            rq4 = _rows(fq, m, "quarterly")
+            if len(rq4) >= 4:      # 按季 4 期加成最近四季（股权激励按 ttm 有的公司会被平台退）
+                ttm[k] = _m(sum(_f(x["value"]) for x in rq4[-4:]))
     if ttm:
         if "经营现金流" in ttm and "资本开支" in ttm:
             ttm["自由现金流（扣股权激励）"] = round(ttm["经营现金流"] - abs(ttm["资本开支"]) - (ttm.get("股权激励") or 0), 1)
@@ -158,6 +174,8 @@ def main(data=None, params=None):
             if mode == "earnings":
                 c = (p.get("consensus") or {}).get(s) or {}
                 ae = _f((p.get("actual_eps") or {}).get(s))
+                if ae is None:
+                    ae = o.get("稀释每股收益")
                 vs = {}
                 if _f(c.get("revenue")) and o.get("营收（百万美元）"):
                     vs["营收比预期"] = _s(_pct(o["营收（百万美元）"], _f(c["revenue"])))
@@ -186,6 +204,10 @@ def main(data=None, params=None):
                 t = "%s %s：营收 %s 百万美元，同比 %s、环比 %s" % (s, o.get("最新一季", "最新一季"), o.get("营收（百万美元）", "—"), _s(o.get("营收同比")), _s(o.get("营收环比")))
                 if o.get("净利润（百万美元）") is not None:
                     t += "；净利润 %s 百万美元，同比 %s" % (o["净利润（百万美元）"], _s(o.get("净利润同比")))
+                if o.get("毛利率") is not None:
+                    t += "；毛利率 %s%%%s" % (o["毛利率"], ("（去年同季 %s%%）" % o["毛利率去年同季"]) if o.get("毛利率去年同季") is not None else "")
+                if o.get("稀释每股收益") is not None:
+                    t += "；稀释每股收益 %s%s" % (o["稀释每股收益"], ("（去年同季 %s）" % o["稀释每股收益去年同季"]) if o.get("稀释每股收益去年同季") is not None else "")
                 if o.get("净利率") is not None:
                     t += "；净利率 %s%%%s" % (o["净利率"], ("（去年同季 %s%%）" % o["净利率去年同季"]) if o.get("净利率去年同季") is not None else "")
                 if isinstance(vs, dict) and vs.get("营收比预期"):

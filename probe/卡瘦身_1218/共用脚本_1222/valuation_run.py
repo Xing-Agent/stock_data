@@ -7,7 +7,7 @@
 用法：main(data, params)
   data:   {"market": 这只票的日线（最近 2 年，用来拿现价和算 beta）, "bench": SPY 日线（同一段，可不给）,
            "financials": 平台财务数据集（type=financial；有就优先用，Revenue annual×4、OperatingCashFlow ttm、CapitalExpenditures ttm、ShareBasedCompensation ttm）
-           "fin_q": 同上另一份，只放按季的（Revenue quarterly×5、NetIncome quarterly×5），算最新一季同比环比}
+           "fin_q": 同上另一份，只放按季的（Revenue quarterly×5、NetIncome quarterly×5、ShareBasedCompensation quarterly×4），算最新一季同比环比；股权激励按季 4 期由程序加成最近四季}
   params:
     items         同 data_check（经营现金流 operating_cf、资本开支 capex、股权激励 sbc、借款 debt、租赁负债 lease、
                   现金 cash、稀释股数 shares，各带 unit / period_end / period / source）
@@ -95,7 +95,14 @@ def _from_financials(fin):
         if not name:
             continue
         cand = [x for x in rows if str(x.get("basis")) == "ttm"] or [x for x in rows if str(x.get("basis")) == "annual"]
-        if not cand:      # 只有按季的（fin_q 那份），只拿来算最新一季同比环比，不当全年数
+        if not cand:      # 只有按季的（fin_q 那份）：流量项有 4 季就加成最近四季合计，其余只拿来算同比环比
+            if name in ("sbc", "operating_cf", "capex", "interest") and len(q) >= 4:
+                try:
+                    v4 = sum(float(x["value"]) for x in q[-4:])
+                except Exception:
+                    continue
+                out["items"].append({"name": name, "value": v4, "unit": "美元", "period": "ttm",
+                                     "period_end": str(q[-1].get("period_end") or "")[:10], "source": "公司披露（平台财务数据集，最近四季相加）"})
             continue
         r = cand[0]
         try:
