@@ -1,6 +1,6 @@
 ---
 name: xing-fundamental-analysis
-description: 研究一家公司的基本面：靠什么赚钱、护城河、营收利润增长、财务质量（九项体检）、和同行比、拿着的理由还在不在、上下游供应链传导。批量选股、算估值、读单季财报细节时不用。
+description: 研究一家公司的基本面，或几家公司并排比：靠什么赚钱、护城河、营收利润增速、利润率和现金流、财务安不安全（九项体检）、A 和 B 谁财务更健康、拿着的理由还在不在、上下游供应链影响。用户说「基本面怎么样」「这家公司怎么样」「A 和 B 哪个好」「财务健康吗」，或英文 fundamentals / compare / moat 时使用。批量选股用 xing-stock-screening，算值多少钱用 xing-valuation，单读最新一季财报用 xing-earnings-analysis。
 display_name: 基本面分析
 display_description: 公司靠什么赚钱、财务质量、和同行比
 ---

@@ -1,6 +1,6 @@
 ---
 name: xing-earnings-analysis
-description: 读财报：最新一季财报好不好、超没超预期、管理层指引；财报术语白话解释；财务造假和会计红旗排查；做空机构会盯的地方。
+description: 读一家公司的财报：最新一季好不好、超没超市场预期、下季指引上调还是下调、财报后股价怎么反应、财报前要注意什么；财报术语白话解释；财务造假和会计红旗排查。用户说「财报怎么样」「超预期了吗」「指引」「财报前注意什么」，或英文 earnings / quarter / beat / guidance 时使用。要成文的财报复盘报告用 equity-research。
 display_name: 财报解读
 display_description: 这季财报好不好、指引变了什么
 ---

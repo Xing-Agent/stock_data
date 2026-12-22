@@ -1,6 +1,6 @@
 ---
 name: xing-portfolio-risk
-description: 看整个持仓或一家公司的风险：仓位是不是太集中、每只留多少减多少、全部跌到退出线最多亏多少、要不要放点比特币、一家公司最大的风险是什么。只问一只票在哪买卖时不用。
+description: 看整个持仓：仓位是不是太集中、每只留多少减多少、现金放多少、全部跌到退出线最多亏多少、要不要放点比特币、一家公司最大的风险是什么。用户报了好几只持仓或说「我的仓位」「整个组合」「怎么配」「帮我配一个组合」「每只放多少」，或英文 my portfolio / allocation / position sizing 时使用。只问一只票在哪买卖用 xing-technical-analysis。
 display_name: 组合与风控
 display_description: 整个持仓怎么调、每只留多少、最多亏多少
 ---
