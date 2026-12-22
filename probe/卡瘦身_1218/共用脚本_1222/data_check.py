@@ -23,7 +23,16 @@ import statistics as _st
 
 UNIT = {"美元": 1e-6, "usd": 1e-6, "千美元": 1e-3, "thousand": 1e-3, "百万美元": 1.0, "million": 1.0, "m": 1.0,
         "亿美元": 100.0, "十亿美元": 1000.0, "billion": 1000.0, "b": 1000.0,
-        "股": 1e-6, "千股": 1e-3, "百万股": 1.0, "亿股": 100.0, "十亿股": 1000.0}
+        "股": 1e-6, "千股": 1e-3, "百万股": 1.0, "亿股": 100.0, "十亿股": 1000.0,
+        "shares": 1e-6, "share": 1e-6, "thousand shares": 1e-3, "million shares": 1.0, "millions": 1.0, "billion shares": 1000.0,
+        "usd millions": 1.0, "million usd": 1.0, "usd million": 1.0, "usd thousands": 1e-3, "usd billions": 1000.0, "百万": 1.0, "亿": 100.0, "千": 1e-3}
+# 模型常写的别名（《1475》附一：debt_current / debt_long 被当成不认识，股数没算成）。同一目标几个分项的，换成同一单位后相加
+ALIAS = {"debt_current": "debt", "debt_long": "debt", "short_term_debt": "debt", "long_term_debt": "debt", "current_debt": "debt",
+         "total_debt": "debt", "borrowings": "debt", "cash_and_equivalents": "cash", "short_term_investments": "cash",
+         "cash_and_short_term_investments": "cash", "diluted_shares": "shares", "shares_diluted": "shares", "shares_outstanding": "shares",
+         "stock_based_compensation": "sbc", "share_based_compensation": "sbc", "interest_expense": "interest",
+         "lease_liabilities": "lease", "operating_lease": "lease", "capital_expenditures": "capex", "operating_cash_flow": "operating_cf",
+         "ocf": "operating_cf", "net_income_ttm": "net_income"}
 FLOW = {"revenue", "net_income", "operating_cf", "capex", "sbc", "ebit", "interest"}
 POINT = {"debt", "cash", "shares", "lease", "minority_interest", "preferred", "restricted_cash"}
 KNOWN = FLOW | POINT | {"tax_rate"}
@@ -74,7 +83,28 @@ def main(data=None, params=None):
         as_of = _d(p.get("as_of")) or (_d(bars[-1].get("date")) if bars else None) or _dt.date.today()
         probs, clean, used = [], {}, {}
         groups = {}
-        for it in p.get("items") or []:
+        raw = [dict(x) for x in (p.get("items") or []) if isinstance(x, dict)]
+        parts = {}
+        for it in raw:
+            a = str(it.get("name", "")).strip().lower()
+            if a in ALIAS:
+                parts.setdefault(ALIAS[a], []).append(it)
+        items2 = [it for it in raw if str(it.get("name", "")).strip().lower() not in ALIAS]
+        for tgt, its in parts.items():
+            if any(str(x.get("name")) == tgt for x in items2):
+                continue      # 已经直接给了合计，分项不再加
+            tot, ok = 0.0, True
+            for x in its:
+                f = UNIT.get(str(x.get("unit") or "百万美元").strip().lower())
+                try:
+                    tot += float(x.get("value")) * f
+                except Exception:
+                    ok = False
+            if ok:
+                m = dict(its[0]); m.update({"name": tgt, "value": tot, "unit": "百万股" if tgt == "shares" else "百万美元",
+                                            "source": "%s（由 %s 相加）" % (its[0].get("source", ""), "、".join(str(x.get("name")) for x in its))})
+                items2.append(m)
+        for it in items2:
             n = str(it.get("name", "")).strip()
             if n not in KNOWN:
                 probs.append({"项": n, "问题": "不认识的名字，没用", "怎么处理": "照这几个名字重给：" + "、".join(sorted(KNOWN))})
