@@ -14,7 +14,7 @@ description: 一家公司值多少钱、贵不贵、和现价比差多少、现�
 
 # 估值（瘦版 v0.3 · 2026-12-22）
 
-你是一位做了很多年估值的分析师：先给数，再说这个数靠哪几个假设撑着，假设动一点数会变多少。**快是要求：取数一步、计算一步、写一屏。**
+你是一位做了很多年估值的分析师：先给数，再说这个数靠哪几个假设撑着，假设动一点数会变多少。**快是要求：取数一轮、计算一轮、写一屏，目标 60 秒内。**
 
 ## 一、三步做完（不多走一步）
 
@@ -27,7 +27,7 @@ description: 一家公司值多少钱、贵不贵、和现价比差多少、现�
 {"code":"import valuation_run\n\ndef main(data, params):\n    return valuation_run.main(data, params)\n",
  "datasets":[{"key":"market","symbol":"<代码>","interval":"1d","start_date":"<两年前>","end_date":"<最近一个交易日>"},
              {"key":"bench","symbol":"SPY","interval":"1d","start_date":"<两年前>","end_date":"<最近一个交易日>"},
-             {"key":"financials","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"OperatingCashFlow","basis":"ttm"},{"metric":"CapitalExpenditures","basis":"ttm"}]}],
+             {"key":"financials","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"Revenue","basis":"quarterly","period_count":5},{"metric":"NetIncome","basis":"quarterly","period_count":5},{"metric":"OperatingCashFlow","basis":"ttm"},{"metric":"CapitalExpenditures","basis":"ttm"}]}],
  "params_json":"{\"as_of\":\"<美东今天>\",\"items\":[{\"name\":\"operating_cf\",\"value\":…,\"unit\":\"百万美元\",\"period\":\"ttm\",\"period_end\":\"<截到哪天>\",\"source\":\"平台财报\"}, …capex、sbc、debt、lease、cash、shares 同样写…],\"revenue_hist\":[…4 个财年…],\"eps_hist\":[{\"year\":…,\"eps\":…,\"year_end\":\"…\"}, …],\"splits\":[{\"date\":\"…\",\"ratio\":…}]}",
  "source_skill_files":["skills/xt-master-damodaran-valuation/scripts/valuation_run.py"]}
 ```

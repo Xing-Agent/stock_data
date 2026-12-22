@@ -75,7 +75,7 @@ FIN_MAP = {"InterestExpense": "interest", "OperatingCashFlow": "operating_cf", "
 
 def _from_financials(fin):
     """把平台财务数据集（{"fields": {"Revenue": [...], ...}}）换成体检认得的 items。value 是字符串、最新一期在最前。"""
-    out = {"items": [], "revenue_hist": []}
+    out = {"items": [], "revenue_hist": [], "quarter": {}}
     if not isinstance(fin, dict):
         return out
     fields = fin.get("fields") or {}
@@ -88,9 +88,20 @@ def _from_financials(fin):
             if len(ann) >= 2:
                 ann.sort(key=lambda r: str(r.get("period_end")))
                 out["revenue_hist"] = [float(r["value"]) for r in ann[-4:]]
+        q = sorted([r for r in rows if str(r.get("basis")) == "quarterly"], key=lambda r: str(r.get("period_end")))
+        if len(q) >= 5:
+            try:
+                a, b = float(q[-1]["value"]), float(q[-5]["value"])
+                out["quarter"][metric] = {"最新一季": "%s %s（截至 %s）" % (q[-1].get("fiscal_year", ""), q[-1].get("fiscal_period", ""), str(q[-1].get("period_end"))[:10]),
+                                          "值（百万美元）": round(a / 1e6, 1), "去年同季（百万美元）": round(b / 1e6, 1),
+                                          "同比": ("%+.1f%%" % ((a / b - 1) * 100)) if b > 0 else "去年同季为负，不算同比"}
+                if len(q) >= 2 and float(q[-2]["value"]) > 0:
+                    out["quarter"][metric]["环比"] = "%+.1f%%" % ((a / float(q[-2]["value"]) - 1) * 100)
+            except Exception:
+                pass
         if not name:
             continue
-        r = rows[0]
+        r = ([x for x in rows if str(x.get("basis")) == "ttm"] or [x for x in rows if str(x.get("basis")) == "annual"] or rows)[0]
         try:
             v = float(r.get("value"))
         except Exception:
@@ -187,6 +198,10 @@ def main(data=None, params=None):
             if p.get(k) not in (None, ""):
                 vp[k] = p[k]
         val = calc_valuation.main({"market": data.get("market")}, vp)
+        if fin.get("quarter"):
+            out["最新一季（平台财报数据，同比 / 环比已算好）"] = fin["quarter"]
+            m = {"Revenue": "营收", "NetIncome": "净利润"}
+            out["最新一季一句话"] = "；".join("%s %s 百万美元，同比 %s" % (m.get(k, k), v["值（百万美元）"], v["同比"]) for k, v in fin["quarter"].items())
         out["估值"] = val
         try:
             a = val["算出来的"]; lo, hi = a["区间（每股）"]; mid = a["基准值（每股）"]; g = a["前 5 年增长率（%）"]

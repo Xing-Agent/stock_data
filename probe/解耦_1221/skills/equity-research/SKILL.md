@@ -23,21 +23,20 @@ display_description: 一页看懂一家公司或一季财报
   - **默认「一页版」，约 2,200~2,500 字**：没说长短的一律用这个。写完最后一句问「要展开成完整版吗」。
   - 「完整版」「标准」，约 6,000 字；「深度」「全面」，约 10,000 字：用户说了才写。
 
-## 二、第 1 步：一次取齐（同一步发出，只重试失败的）
+## 二、第 1 步：一次发齐（同一步发出，只重试失败的；目标：整份研报 90 秒内）
 
-- 行情：最近一年日线（现价、一年涨跌、离高点多远）。
-- **最新一季财报**：营收、每股收益、毛利率，各带同比；下一季和全年指引；哪块业务拉动。取到了就不许写「确认不了」，真取不到写清是哪一季。
-- 估值要的数（经营现金流、资本开支、营收由程序从平台财务数据集直接取，不要说「没有滚动四季现金流」）：最近四季经营现金流、资本开支（购建固定资产那一行）、股权激励；最新一季稀释后股数、现金加短期投资、有息借款、租赁负债；近 4 个财年营收、每年的稀释每股收益和财年截止日；拆股记录。
-- 发布前的市场预期：平台取不到就公开检索一次（「公司名 季度 consensus」）；同一期、同一口径的才说「超预期」。
-- 事件研究再加：事件本身的公告或报道（新闻只当线索，以公司披露为准）。
+**只有两轮工具调用：这一轮取数，下一轮调一次程序，然后直接写。** 不一项一项地取，不取完再想起来补。这一轮同时发：
+- 财务工具：最新一季的稀释股数、现金加短期投资、有息借款、租赁负债、利息支出（最近四季）、股权激励（最近四季）；近 4 个财年每年的稀释每股收益和财年截止日；拆股记录。
+- 公开检索一次：最新财报的公司指引、发布后盘后 / 次日涨跌、有没有发布前的市场一致预期（搜「公司名 季度 earnings guidance consensus」）。事件研究再搜一次事件本身。
+- **营收（年度和最近 5 个季度）、净利润（最近 5 个季度）、经营现金流、资本开支不用取**：下一步程序从平台财务数据集直接拿，最新一季的同比、环比它会算好。
 
-## 三、第 2 步：估值只调一次程序（先体检、再算）
+## 三、第 2 步：只调一次程序（数据体检 + 最新一季同比 + 估值一起出）
 
 ```
 {"code":"import valuation_run\n\ndef main(data, params):\n    return valuation_run.main(data, params)\n",
  "datasets":[{"key":"market","symbol":"<代码>","interval":"1d","start_date":"<两年前>","end_date":"<最近一个交易日>"},
              {"key":"bench","symbol":"SPY","interval":"1d","start_date":"<两年前>","end_date":"<最近一个交易日>"},
-             {"key":"financials","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"OperatingCashFlow","basis":"ttm"},{"metric":"CapitalExpenditures","basis":"ttm"}]}],
+             {"key":"financials","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"Revenue","basis":"quarterly","period_count":5},{"metric":"NetIncome","basis":"quarterly","period_count":5},{"metric":"OperatingCashFlow","basis":"ttm"},{"metric":"CapitalExpenditures","basis":"ttm"}]}],
  "params_json":"{\"as_of\":\"<美东今天>\",\"items\":[{\"name\":\"operating_cf\",\"value\":…,\"unit\":\"百万美元\",\"period\":\"ttm\",\"period_end\":\"<截到哪天>\",\"source\":\"平台财报\"}, …capex、sbc、debt、lease、cash、shares 同样写…],\"revenue_hist\":[…4 个财年…],\"eps_hist\":[{\"year\":…,\"eps\":…,\"year_end\":\"…\"}, …],\"splits\":[{\"date\":\"…\",\"ratio\":…}]}",
  "source_skill_files":["skills/equity-research/scripts/valuation_run.py"]}
 ```
