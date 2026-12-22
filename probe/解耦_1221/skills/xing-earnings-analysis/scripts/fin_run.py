@@ -16,7 +16,7 @@
     actual_eps    可不给：数据集里有稀释每股收益就用数据集的
     guidance      财报速读用：{"NVDA":{"next_q_revenue":[63700,66300],"consensus_next_q_revenue":62000,"source":"…"}}（百万美元）
     release       财报速读用：{"NVDA":{"date":"2026-11-19","timing":"盘后"}}  盘后 → 看下一个交易日，盘前/盘中 → 看当天
-    mode "quick"  「值多少钱」快答：要 finq_<代码>（含 EarningsPerShareDiluted quarterly×5、Revenue quarterly×5）和 market_<代码>（一年日线）
+    mode "quick"  「值多少钱」快答：要 finq_<代码>（含 EarningsPerShareDiluted quarterly×12、Revenue quarterly×5）和 market_<代码>（三年日线）
     target        快答用：{"TSLA":{"avg":407,"forward_pe":180,"source":"…","date":"…"}}（检索到的分析师平均目标价、预期市盈率）
     market_cap    对比用（可不给）：{"NVDA":4500000}（百万美元），给了才算市盈率、市现率
     lang          "zh" / "en"
@@ -181,6 +181,26 @@ def _quick(sym, data, p):
             res["市盈率（最近四季）"] = "最近四季亏损，没有市盈率"
         if len(e) >= 8 or len(e) >= 5:
             pass
+        # 自己过去的市盈率区间 × 现在的每股收益 = 快答的合理价区间（《1473》：问值多少钱要给一个价）
+        try:
+            pes = []
+            for j in range(4, len(e) + 1):
+                win = e[j - 4:j]
+                eps_t = sum(_f(x["value"]) for x in win)
+                end = str(win[-1].get("period_end"))[:10]
+                pb = [b for b in bars if str(b.get("date"))[:10] <= end]
+                if eps_t > 0 and pb:
+                    pes.append(_f(pb[-1].get("close")) / eps_t)
+            if len(pes) >= 3 and eps4 > 0:
+                pes.sort()
+                lo_, mid_, hi_ = pes[len(pes) // 4], pes[len(pes) // 2], pes[(len(pes) * 3) // 4]
+                res["按它自己过去的市盈率算的合理价"] = {"偏低": round(eps4 * lo_, 2), "中间": round(eps4 * mid_, 2), "偏高": round(eps4 * hi_, 2),
+                                                "用了几个季末": len(pes), "市盈率区间": "%.0f~%.0f 倍（中间 %.0f 倍）" % (lo_, hi_, mid_),
+                                                "说法": "这是「按它自己过去 %d 个季末的市盈率」给的区间，不是现金流折现；业绩变了这个区间就要变" % len(pes)}
+                if px:
+                    res["现价落在哪"] = "偏贵" if px > eps4 * hi_ else ("偏便宜" if px < eps4 * lo_ else "区间里面")
+        except Exception:
+            pass
     else:
         res["缺"] = "按季每股收益不到 4 期，算不了市盈率"
     for k in ("营收同比", "净利润同比", "毛利率", "最近财年营收同比", "三年营收年均增速"):
@@ -202,6 +222,9 @@ def _quick(sym, data, p):
         zh += "；最近一季营收同比 %s" % _s(res["营收同比"])
     if res.get("离一年高点"):
         zh += "；离一年高点 %s" % res["离一年高点"]
+    fv = res.get("按它自己过去的市盈率算的合理价")
+    if fv:
+        zh += "；按它自己过去 %d 个季末的市盈率（%s），合理价大约 %s~%s（中间 %s），现价%s" % (fv["用了几个季末"], fv["市盈率区间"], fv["偏低"], fv["偏高"], fv["中间"], res.get("现价落在哪", ""))
     if res.get("分析师平均目标价"):
         zh += "；分析师平均目标价 %s，比现价 %s（%s）" % (res["分析师平均目标价"], res["目标价比现价"], res["目标价来源"])
     res["中文"] = zh + "。"

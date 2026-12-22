@@ -25,8 +25,8 @@ description: 一家公司值多少钱、贵不贵、和现价比差多少、现�
 2. 调一次 `execute_python`：
 ```
 {"code":"import fin_run\n\ndef main(data, params):\n    return fin_run.main(data, params)\n",
- "datasets":[{"key":"finq_<代码>","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"quarterly","period_count":5},{"metric":"EarningsPerShareDiluted","basis":"quarterly","period_count":5}]},
-             {"key":"market_<代码>","symbol":"<代码>","interval":"1d","start_date":"<一年前>","end_date":"<最近一个已收盘的交易日>"}],
+ "datasets":[{"key":"finq_<代码>","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"quarterly","period_count":5},{"metric":"EarningsPerShareDiluted","basis":"quarterly","period_count":12}]},
+             {"key":"market_<代码>","symbol":"<代码>","interval":"1d","start_date":"<三年前>","end_date":"<最近一个已收盘的交易日>"}],
  "params_json":"{\"mode\":\"quick\",\"symbols\":[\"<代码>\"],\"lang\":\"zh\"}",
  "source_skill_files":["skills/xt-master-damodaran-valuation/scripts/fin_run.py"]}
 ```
@@ -34,7 +34,8 @@ description: 一家公司值多少钱、贵不贵、和现价比差多少、现�
 
 **快答写法（短，一屏的三分之一）**：
 - 第一句就是结论：**偏贵 / 合理 / 偏便宜**，带一个理由（「市盈率 412 倍，增速撑不起」）。
-- 一行数：现价、最近四季市盈率、预期市盈率、最近一季营收增速、分析师平均目标价（比现价高或低多少，写来源和日期）。数照程序和检索，不改。
+- **一定给一个价**：程序的「按它自己过去的市盈率算的合理价」（偏低 / 中间 / 偏高），写明是按它自己过去几个季末的市盈率算的、不是现金流折现。
+- 一行数：现价、最近四季市盈率、预期市盈率、最近一季营收增速、分析师平均目标价（比现价高或低多少，写来源和日期；取不到就写「没查到」）。数照程序和检索，不改。
 - 一句最大的分歧或风险。
 - 最后一行：「→ 要我按现金流折现给你算坏 / 中 / 好三种情况吗？」
 - 分析师目标价是别人的看法，要写「分析师平均」，不说成我们的估值。
