@@ -61,7 +61,7 @@ def _beta(stock, bench):
     return cov / var if var else None
 
 
-FIN_MAP = {"OperatingCashFlow": "operating_cf", "CapitalExpenditures": "capex", "NetIncome": "net_income", "Revenue": "revenue",
+FIN_MAP = {"InterestExpense": "interest", "OperatingCashFlow": "operating_cf", "CapitalExpenditures": "capex", "NetIncome": "net_income", "Revenue": "revenue",
            "StockBasedCompensation": "sbc", "ShareBasedCompensation": "sbc"}
 
 
@@ -123,14 +123,21 @@ def main(data=None, params=None):
                                   "怎么处理": "没用；请取最近四个季度合计（period 写 ttm）重调，取不到四季合计就用 calculate_arithmetic 把最近四个单季加起来"})
         miss = [n for n in ("operating_cf", "capex", "shares") if n not in c]
         out = {"数据体检": chk}
+        hard = [x for x in (chk.get("问题") if isinstance(chk.get("问题"), list) else []) if x.get("严重") == "不出估值"]
+        if hard:
+            out["没算"] = "、".join(x["项"] for x in hard) + " 太旧（过了好几份季报），现金流折现不出数；改用倍数法（calc_valuation.py，tool=multiples）给区间，回答顶部写明"
+            out["中文"] = chk["中文"] + out["没算"] + "。"
+            return out
         if miss:
             out["没算"] = "缺 " + "、".join(miss) + "（或体检没通过），补齐再算；能先用倍数法的就先用倍数法"
             out["中文"] = chk["中文"] + "缺 " + "、".join(miss) + "，现金流折现没算。"
             return out
         sbc = c.get("sbc", 0.0) if p.get("deduct_sbc", True) not in (False, "false", 0) else 0.0
-        fcf = c["operating_cf"] - c["capex"] - sbc
-        debt = c.get("debt", 0.0) + c.get("lease", 0.0)
-        cash = c.get("cash", 0.0)
+        # 经营现金流已经扣了利息：企业自由现金流要把税后利息加回来，否则和减净债务重复扣（Gemini《1464》）
+        intr = c.get("interest", 0.0)
+        fcf = c["operating_cf"] + intr * (1 - 0.25) - c["capex"] - sbc
+        debt = c.get("debt", 0.0) + c.get("lease", 0.0) + c.get("minority_interest", 0.0) + c.get("preferred", 0.0)
+        cash = max(c.get("cash", 0.0) - c.get("restricted_cash", 0.0), 0.0)
         # 折现率：股东要的回报 = 无风险利率 + beta × 风险溢价；借款成本 = 无风险利率 + 1.5 个点，扣 21% 税；按市值和借款加权
         bars = _bars(data.get("market"))
         px = float(bars[-1]["close"]) if bars else None
@@ -145,21 +152,25 @@ def main(data=None, params=None):
             b2 = min(max(beta, 0.6), 2.0)
             coe = rf + b2 * erp
             mcap = px * c["shares"]
-            kd = (rf + 1.5) * (1 - 0.21)
+            kd = (rf + 1.5) * (1 - 0.25)
             w = mcap / (mcap + debt) if (mcap + debt) else 1.0
             disc = round(min(max(w * coe + (1 - w) * kd, 6.0), 14.0), 2)
             how["折现率"] = ("按这家公司算：beta %.2f%s（近两年每周涨跌和标普比），股东要的回报 = %.2f%% + %.2f × %.1f%% = %.2f%%；"
-                          "借款成本税后 %.2f%%；按市值占 %.0f%%、借款占 %.0f%% 加权 = %.2f%%（夹在 6%%~14%%）") % (
+                          "借款成本税后 %.2f%%（税率按 25%%）；按市值占 %.0f%%、借款占 %.0f%% 加权 = %.2f%%（夹在 6%%~14%%）") % (
                 beta, "（按 %.2f 算，夹在 0.6~2.0）" % b2 if b2 != beta else "", rf, b2, erp, coe, kd, w * 100, (1 - w) * 100, disc)
         else:
             disc = 9.0
             how["折现率"] = "没给标普日线，算不了 beta，用默认 9%（美股大公司常用 8%~10%）"
         how["无风险利率、风险溢价"] = "%.2f%%、%.1f%%（%s）" % (rf, erp, "用户给的" if p.get("rf_pct") or p.get("erp_pct") else "默认值")
-        how["自由现金流"] = "经营现金流 %s − 资本开支 %s%s = %s（百万美元）" % (
-            round(c["operating_cf"]), round(c["capex"]), (" − 股权激励 %s" % round(sbc)) if sbc else "", round(fcf))
+        how["自由现金流"] = "经营现金流 %s%s − 资本开支 %s%s = %s（百万美元）" % (
+            round(c["operating_cf"]), (" + 税后利息 %s" % round(intr * 0.75)) if intr else "", round(c["capex"]), (" − 股权激励 %s" % round(sbc)) if sbc else "", round(fcf))
+        if not intr:
+            how["利息"] = "没给利息支出，没加回；有借款的公司这样算会偏低一点，能取到就补上"
         if not sbc and p.get("deduct_sbc", True) not in (False, "false", 0):
             how["股权激励"] = "没给股权激励的数，没扣；科技公司这一项常常不小，能取到就补上重算"
-        how["净债务"] = "借款 %s%s − 现金 %s（百万美元）" % (round(c.get("debt", 0.0)), (" + 租赁负债 %s" % round(c["lease"])) if c.get("lease") else "", round(cash))
+        how["净债务"] = "借款 %s%s%s − 现金 %s%s（百万美元）" % (round(c.get("debt", 0.0)), (" + 租赁负债 %s" % round(c["lease"])) if c.get("lease") else "",
+            (" + 少数股东权益和优先股 %s" % round(c.get("minority_interest", 0.0) + c.get("preferred", 0.0))) if (c.get("minority_interest") or c.get("preferred")) else "",
+            round(cash), "（已扣受限现金 %s）" % round(c["restricted_cash"]) if c.get("restricted_cash") else "")
         vp = {"tool": "dcf", "fcf": fcf, "debt": debt, "cash": cash, "shares": c["shares"], "unit": "百万美元", "shares_unit": "百万股",
               "discount_pct": disc}
         if c.get("revenue_hist"):

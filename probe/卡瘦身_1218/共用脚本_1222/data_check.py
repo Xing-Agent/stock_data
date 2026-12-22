@@ -25,7 +25,7 @@ UNIT = {"美元": 1e-6, "usd": 1e-6, "千美元": 1e-3, "thousand": 1e-3, "百�
         "亿美元": 100.0, "十亿美元": 1000.0, "billion": 1000.0, "b": 1000.0,
         "股": 1e-6, "千股": 1e-3, "百万股": 1.0, "亿股": 100.0, "十亿股": 1000.0}
 FLOW = {"revenue", "net_income", "operating_cf", "capex", "sbc", "ebit", "interest"}
-POINT = {"debt", "cash", "shares", "lease"}
+POINT = {"debt", "cash", "shares", "lease", "minority_interest", "preferred", "restricted_cash"}
 KNOWN = FLOW | POINT | {"tax_rate"}
 PRIORITY = ["公司披露", "sec", "10-q", "10-k", "平台财报", "平台", "其他"]
 ALLOWED = {"as_of", "items", "eps_hist", "splits", "revenue_hist", "revenue_hist_unit", "lang"}
@@ -103,7 +103,7 @@ def main(data=None, params=None):
             it, v = rows[0]
             if len(rows) > 1:
                 vs = [r[1] for r in rows]
-                if max(vs) and (max(vs) - min(vs)) / max(abs(x) for x in vs) > 0.02:
+                if max(vs) and (max(vs) - min(vs)) / max(abs(x) for x in vs) > 0.01:
                     probs.append({"项": n, "问题": "几个来源对不上：" + "；".join("%s %s" % (r[0].get("source", "?"), round(r[1], 2)) for r in rows),
                                   "怎么处理": "用「%s」那个（%s），两个都写出来" % (it.get("source", "?"), round(v, 2))})
             per = str(it.get("period") or ("point" if n in POINT else "")).lower()
@@ -113,27 +113,25 @@ def main(data=None, params=None):
                 continue
             if pe:
                 age = (as_of - pe).days
-                limit = 200 if (n in POINT or per == "ttm") else 460
+                limit = 135 if (n in POINT or per == "ttm") else 425      # 美股季报季末后 40 天、年报 60 天交，加缓冲（Gemini《1464》）
                 if age > limit:
-                    if n in ("debt", "cash", "lease"):
-                        probs.append({"项": n, "问题": "最新只取到 %s（%d 天前），太旧" % (pe, age),
-                                      "怎么处理": "按 0 算；回答里写明「%s没取到最新数，按 0 算」" % {"debt": "借款", "cash": "现金", "lease": "租赁负债"}[n]})
-                        v = 0.0
+                    if n in POINT and age > 400:
+                        probs.append({"项": n, "问题": "最新只取到 %s（%d 天前），太旧，已经过了好几份季报" % (pe, age),
+                                      "怎么处理": "不出现金流折现的价值，改用倍数法给区间；回答顶部写明这一项没取到新数", "严重": "不出估值"})
                     else:
-                        probs.append({"项": n, "问题": "最新只取到 %s（%d 天前），太旧" % (pe, age), "怎么处理": "照用，但回答里写明截到哪天；能取到更新的就换"})
+                        probs.append({"项": n, "问题": "最新只取到 %s（%d 天前），比该有的旧" % (pe, age),
+                                      "怎么处理": "照用（不按 0 算），回答顶部写明这一项截到哪天"})
             clean[n] = round(v, 4)
             used[n] = {"截到": str(pe) if pe else "没写", "来源": it.get("source", "没写"), "口径": per or "没写"}
         # 量级检查
         rv, ni = clean.get("revenue"), clean.get("net_income")
         if rv and ni and abs(ni) > abs(rv):
-            probs.append({"项": "net_income", "问题": "净利润 %s 比营收 %s 还大，量级不对" % (round(ni), round(rv)), "怎么处理": "多半单位取错；没用净利润，请核对后重给"})
-            clean.pop("net_income", None)
+            probs.append({"项": "net_income", "问题": "净利润 %s 比营收 %s 还大" % (round(ni), round(rv)), "怎么处理": "照用但要复核：可能是单位取错，也可能是大额投资收益或一次性收益（控股、投资类公司常见）"})
         ocf, cx = clean.get("operating_cf"), clean.get("capex")
         if cx is not None and cx < 0:
             clean["capex"] = -cx
         if rv and ocf and abs(ocf) > abs(rv):
-            probs.append({"项": "operating_cf", "问题": "经营现金流比营收还大，量级不对", "怎么处理": "没用，请核对单位后重给"})
-            clean.pop("operating_cf", None)
+            probs.append({"项": "operating_cf", "问题": "经营现金流比营收还大", "怎么处理": "照用但要复核单位和口径"})
         rh = p.get("revenue_hist") or []
         if rh:
             f = UNIT.get(str(p.get("revenue_hist_unit") or "百万美元").strip().lower(), 1.0)
