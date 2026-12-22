@@ -71,6 +71,15 @@ def main(data=None, params=None):
         if "error" in chk:
             return chk
         c = chk["能用的数（百万美元 / 百万股）"]
+        u = chk.get("每项截到哪、从哪来") or {}
+        for n in ("operating_cf", "capex", "sbc"):     # 现金流一律最近四季合计，同一只票问几遍口径都一样（《1461》特斯拉 29.97 对 45）
+            if n in c and str(u.get(n, {}).get("口径", "")).lower() not in ("ttm", "最近四季"):
+                c.pop(n)
+                chk.setdefault("问题", [])
+                if chk["问题"] == "没有":
+                    chk["问题"] = []
+                chk["问题"].append({"项": n, "问题": "给的不是最近四季合计（口径：%s）" % u.get(n, {}).get("口径", "没写"),
+                                  "怎么处理": "没用；请取最近四个季度合计（period 写 ttm）重调，取不到四季合计就用 calculate_arithmetic 把最近四个单季加起来"})
         miss = [n for n in ("operating_cf", "capex", "shares") if n not in c]
         out = {"数据体检": chk}
         if miss:
