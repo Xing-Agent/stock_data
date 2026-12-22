@@ -135,7 +135,16 @@ def main(data=None, params=None):
         rh = p.get("revenue_hist") or []
         if rh:
             f = UNIT.get(str(p.get("revenue_hist_unit") or "百万美元").strip().lower(), 1.0)
-            rh = [float(x) * f for x in rh]
+            def _rv(x):
+                if isinstance(x, dict):
+                    for k in ("value", "revenue", "营收", "v"):
+                        if x.get(k) not in (None, ""):
+                            return float(x[k])
+                    raise ValueError("revenue_hist 里这一项没有数：%s" % x)
+                return float(x)
+            if rh and isinstance(rh[0], dict):
+                rh = sorted(rh, key=lambda x: str(x.get("year") or x.get("fiscal_year") or x.get("period_end") or ""))
+            rh = [_rv(x) * f for x in rh]
             for a, b in zip(rh, rh[1:]):
                 if a > 0 and (b / a > 4 or b / a < 0.25):
                     probs.append({"项": "revenue_hist", "问题": "营收一年里从 %s 变成 %s，跳得太大" % (round(a), round(b)), "怎么处理": "先核对是不是单位或口径（季度/全年）混了；照用但回答里点一句"})
