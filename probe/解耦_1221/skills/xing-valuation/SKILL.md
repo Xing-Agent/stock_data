@@ -25,21 +25,24 @@ display_description: 这家公司值多少、贵不贵、现价押了多高的�
 
 **第 1 步：一次取齐，同一步发出所有取数**（只重试失败的那几样；财务工具能一次要几项就一次要齐，不一项调一次）：
 - 行情：这只票和 SPY 最近两年日线（在第 2 步里一起取）。
-- 财务：最近四个季度的经营现金流、资本开支（只要「购建固定资产」那一行）、股权激励；最新一季的稀释后股数、现金加短期投资、有息借款（短期加长期）、租赁负债；最近 4 个财年的营收；近 4 个财年每年的稀释每股收益和财年截止日。
+- 财务：（经营现金流、资本开支、股权激励、营收、净利润由第 2 步的财务数据集给，不用单取）最新一季的稀释后股数、现金加短期投资、有息借款（短期加长期）、租赁负债；最近 4 个财年的营收；近 4 个财年每年的稀释每股收益和财年截止日。
 
 **第 2 步：只调一次 `execute_python`**，`code` 永远是这三行，不先读脚本、不自己写代码算：
 ```
 {"code":"import valuation_run\n\ndef main(data, params):\n    return valuation_run.main(data, params)\n",
- "datasets":[{"key":"market","symbol":"<代码>","interval":"1d","start_date":"<两年前>","end_date":"<最近一个交易日>"},
-             {"key":"bench","symbol":"SPY","interval":"1d","start_date":"<两年前>","end_date":"<最近一个交易日>"},
-             {"key":"financials","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"Revenue","basis":"quarterly","period_count":5},{"metric":"NetIncome","basis":"quarterly","period_count":5},{"metric":"OperatingCashFlow","basis":"ttm"},{"metric":"CapitalExpenditures","basis":"ttm"}]}],
+ "datasets":[{"key":"market","symbol":"<代码>","interval":"1d","start_date":"<两年前>","end_date":"<最近一个已收盘的交易日>"},
+             {"key":"bench","symbol":"SPY","interval":"1d","start_date":"<两年前>","end_date":"<最近一个已收盘的交易日>"},
+             {"key":"financials","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"OperatingCashFlow","basis":"ttm"},{"metric":"CapitalExpenditures","basis":"ttm"},{"metric":"ShareBasedCompensation","basis":"ttm"}]},
+             {"key":"fin_q","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"quarterly","period_count":5},{"metric":"NetIncome","basis":"quarterly","period_count":5}]}],
  "params_json":"{\"as_of\":\"<美东今天>\",\"items\":[{\"name\":\"operating_cf\",\"value\":…,\"unit\":\"百万美元\",\"period\":\"ttm\",\"period_end\":\"<截到哪天>\",\"source\":\"平台财报\"}, …capex、sbc、debt、lease、cash、shares 同样写…],\"revenue_hist\":[…4 个财年…],\"eps_hist\":[{\"year\":…,\"eps\":…,\"year_end\":\"…\"}, …],\"splits\":[{\"date\":\"…\",\"ratio\":…}]}",
  "source_skill_files":["skills/xing-valuation/scripts/valuation_run.py"]}
 ```
-- **营收、经营现金流、资本开支由平台财务数据集直接给程序**（上面 `financials` 那一份），不用再自己取、不用写进 `items`。`items` 只放平台数据集还给不了的：稀释股数、现金加短期投资、有息借款、租赁负债、股权激励（股权激励取最近四个季度，自己用 `calculate_arithmetic` 加总，`period` 写 `ttm`）。
+- 🔴 **财务数据必须分两份**：按年和按季放在同一份里，平台判「重复」整单退回（`invalid or duplicate financial input`）。按季的只放 `fin_q`。股权激励名字是 `ShareBasedCompensation`（写成 `StockBasedCompensation` 取不到）。
+- 🔴 **日期**：这一步行情不带 `include_quote`，`end_date` 填最近一个已收盘的交易日；要是带了 `include_quote`，`end_date` 必须填**美东今天**（北京下午是美东凌晨），否则被退。
+- **营收、净利润、经营现金流、资本开支、股权激励由平台财务数据集直接给程序**（上面 `financials` 和 `fin_q` 两份），不用再自己取、不用写进 `items`。`items` 只放平台数据集还给不了的：稀释股数、现金加短期投资、有息借款、租赁负债、利息支出。
 - 每个数都写 `unit`、`period`（`ttm` 最近四季合计 / `fy` 财年 / `point` 时点数）、`period_end`、`source`，**照财报原值，不自己换单位、不自己挑**——程序先做「数据体检」：太旧的、量级不对的、单季当全年的、几个来源对不上的，它会标出来并按固定规矩处理（借款现金太旧按 0），回答里照它的「问题」说。
 - 利息支出 `interest`（最近四季合计）一定取：经营现金流里已经扣了利息，程序会把税后利息加回来，不然和减净债务重复扣。少数股东权益 `minority_interest`、优先股 `preferred`、受限现金 `restricted_cash` 有就传。
-- 股权激励 `sbc` 一定取（Lin 12-22 定：当成本扣掉），回答里写一句「扣了股权激励 ×」。租赁负债 `lease` 取得到就传（算进负债）。
+- 股权激励由数据集给（Lin 12-22 定：当成本扣掉），回答里写一句「扣了股权激励 ×」。租赁负债 `lease` 取得到就传（算进负债）。
 - 拆过股的公司，把拆股日期和比例放进 `splits`（平台取不到就公开检索一次「代码 stock split history」）；每股收益照财报原值传，程序自己换算。
 - 折现率不传：程序用近两年每周涨跌和标普比算 beta，按「无风险利率 + beta × 风险溢价」和借款成本加权得出，夹在 6%~14%，并写出怎么算的。增长率、永续增长也不传（用户自己给了才传）。
 - 参数名写错程序会列出认得的名字，照改重调一次。

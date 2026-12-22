@@ -16,7 +16,8 @@ data_check = _装('data_check', '# -*- coding: utf-8 -*-\n"""数据体检（2026
 
 用法：main(data, params)
   data:   {"market": 这只票的日线（最近 2 年，用来拿现价和算 beta）, "bench": SPY 日线（同一段，可不给）,
-           "financials": 平台财务数据集（type=financial；有就优先用，Revenue annual×4、OperatingCashFlow ttm、CapitalExpenditures ttm）}
+           "financials": 平台财务数据集（type=financial；有就优先用，Revenue annual×4、OperatingCashFlow ttm、CapitalExpenditures ttm、ShareBasedCompensation ttm）
+           "fin_q": 同上另一份，只放按季的（Revenue quarterly×5、NetIncome quarterly×5），算最新一季同比环比}
   params:
     items         同 data_check（经营现金流 operating_cf、资本开支 capex、股权激励 sbc、借款 debt、租赁负债 lease、
                   现金 cash、稀释股数 shares，各带 unit / period_end / period / source）
@@ -101,7 +102,10 @@ def _from_financials(fin):
                 pass
         if not name:
             continue
-        r = ([x for x in rows if str(x.get("basis")) == "ttm"] or [x for x in rows if str(x.get("basis")) == "annual"] or rows)[0]
+        cand = [x for x in rows if str(x.get("basis")) == "ttm"] or [x for x in rows if str(x.get("basis")) == "annual"]
+        if not cand:      # 只有按季的（fin_q 那份），只拿来算最新一季同比环比，不当全年数
+            continue
+        r = cand[0]
         try:
             v = float(r.get("value"))
         except Exception:
@@ -120,7 +124,15 @@ def main(data=None, params=None):
             return {"error": "不认识的参数：" + "、".join(bad), "能用的": sorted(ALLOWED)}
         data = data or {}
         # 平台财务数据集（12-22 起 execute_python 可直接要）：有就用它，模型手抄的同名数只当对照
-        fin = _from_financials(data.get("financials"))
+        # 平台同一份财务数据里同一指标只能要一次（营收按年 + 按季会被整单退），所以按季的放另一份 fin_q，这里合并
+        merged = {"fields": {}}
+        for key in ("financials", "fin_q"):
+            f = data.get(key)
+            if isinstance(f, dict):
+                for m, rows in (f.get("fields") or {}).items():
+                    if isinstance(rows, list):
+                        merged["fields"].setdefault(m, []).extend(rows)
+        fin = _from_financials(merged)
         items = list(fin["items"]) + list(p.get("items") or [])
         pp = {k: p[k] for k in ("revenue_hist", "revenue_hist_unit", "eps_hist", "splits", "as_of") if k in p}
         if fin["revenue_hist"]:
