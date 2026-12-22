@@ -5,7 +5,8 @@
 （借款太旧、单位错、拆股没对齐），而且折现率所有公司都用 9%。这里把三步串起来，口径写死。
 
 用法：main(data, params)
-  data:   {"market": 这只票的日线（最近 2 年，用来拿现价和算 beta）, "bench": SPY 日线（同一段，可不给）}
+  data:   {"market": 这只票的日线（最近 2 年，用来拿现价和算 beta）, "bench": SPY 日线（同一段，可不给）,
+           "financials": 平台财务数据集（type=financial；有就优先用，Revenue annual×4、OperatingCashFlow ttm、CapitalExpenditures ttm）}
   params:
     items         同 data_check（经营现金流 operating_cf、资本开支 capex、股权激励 sbc、借款 debt、租赁负债 lease、
                   现金 cash、稀释股数 shares，各带 unit / period_end / period / source）
@@ -60,6 +61,38 @@ def _beta(stock, bench):
     return cov / var if var else None
 
 
+FIN_MAP = {"OperatingCashFlow": "operating_cf", "CapitalExpenditures": "capex", "NetIncome": "net_income", "Revenue": "revenue",
+           "StockBasedCompensation": "sbc", "ShareBasedCompensation": "sbc"}
+
+
+def _from_financials(fin):
+    """把平台财务数据集（{"fields": {"Revenue": [...], ...}}）换成体检认得的 items。value 是字符串、最新一期在最前。"""
+    out = {"items": [], "revenue_hist": []}
+    if not isinstance(fin, dict):
+        return out
+    fields = fin.get("fields") or {}
+    for metric, rows in fields.items():
+        if not isinstance(rows, list) or not rows:
+            continue
+        name = FIN_MAP.get(metric)
+        if metric == "Revenue":
+            ann = [r for r in rows if str(r.get("basis")) == "annual"]
+            if len(ann) >= 2:
+                ann.sort(key=lambda r: str(r.get("period_end")))
+                out["revenue_hist"] = [float(r["value"]) for r in ann[-4:]]
+        if not name:
+            continue
+        r = rows[0]
+        try:
+            v = float(r.get("value"))
+        except Exception:
+            continue
+        b = str(r.get("basis") or "")
+        out["items"].append({"name": name, "value": v, "unit": "美元", "period": "ttm" if b == "ttm" else ("fy" if b == "annual" else b),
+                             "period_end": str(r.get("period_end") or "")[:10], "source": "公司披露（平台财务数据集 %s）" % (r.get("source_form") or "")})
+    return out
+
+
 def main(data=None, params=None):
     try:
         p = dict(params or {})
@@ -67,7 +100,15 @@ def main(data=None, params=None):
         if bad:
             return {"error": "不认识的参数：" + "、".join(bad), "能用的": sorted(ALLOWED)}
         data = data or {}
-        chk = data_check.main({"market": data.get("market")}, {k: p[k] for k in ("items", "revenue_hist", "revenue_hist_unit", "eps_hist", "splits", "as_of") if k in p})
+        # 平台财务数据集（12-22 起 execute_python 可直接要）：有就用它，模型手抄的同名数只当对照
+        fin = _from_financials(data.get("financials"))
+        items = list(fin["items"]) + list(p.get("items") or [])
+        pp = {k: p[k] for k in ("revenue_hist", "revenue_hist_unit", "eps_hist", "splits", "as_of") if k in p}
+        if fin["revenue_hist"]:
+            pp["revenue_hist"] = fin["revenue_hist"]
+            pp["revenue_hist_unit"] = "美元"
+        pp["items"] = items
+        chk = data_check.main({"market": data.get("market")}, pp)
         if "error" in chk:
             return chk
         c = chk["能用的数（百万美元 / 百万股）"]
