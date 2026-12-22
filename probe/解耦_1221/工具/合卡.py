@@ -24,7 +24,7 @@ NEW = {
     scripts=[],
     desc="按条件或一句话偏好批量找股票，给 3~5 只的名单：「便宜又在增长的」「市盈率低于 20、营收增长 30% 以上」「能长拿五年的好公司」「跌了很多但还在赚钱的」「小盘股」「高分红」「3 美元以下的」「半导体里便宜的」。用户说「给我几只」「帮我找」「筛一下」，或英文 screen / find stocks / give me some 时使用。只研究一家公司时不用。"),
  "xing-valuation": dict(main="xt-master-damodaran-valuation", refs={"implied-expectations":"xt-master-mauboussin-implied-expectations"},
-    scripts=["calc_valuation.py","valuation_run.py"],
+    scripts=["calc_valuation.py","valuation_run.py","fin_run.py"],
     desc="算一家公司值多少钱：现金流折现、同行倍数，给坏 / 中 / 好三种情况的价值区间和关键假设；反推现价押了多高的增长；回答贵不贵、合理价多少、安全边际在哪。用户说「值多少钱」「贵不贵」「合理估值」「目标价」「高估低估」，或英文 fair value / intrinsic value / overvalued / DCF 时使用。只查市盈率、市值这类单个数不用；要成文报告用 equity-research。"),
  "xing-earnings-analysis": dict(main="xt-master-earnings-quick-read",
     refs={"terms":"xt-master-financial-translation","red-flags":"xt-master-schilit-financial-red-flags","short-forensics":"xt-master-chanos-short-forensics"},

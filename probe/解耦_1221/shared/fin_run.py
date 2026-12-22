@@ -16,11 +16,13 @@
     actual_eps    可不给：数据集里有稀释每股收益就用数据集的
     guidance      财报速读用：{"NVDA":{"next_q_revenue":[63700,66300],"consensus_next_q_revenue":62000,"source":"…"}}（百万美元）
     release       财报速读用：{"NVDA":{"date":"2026-11-19","timing":"盘后"}}  盘后 → 看下一个交易日，盘前/盘中 → 看当天
+    mode "quick"  「值多少钱」快答：要 finq_<代码>（含 EarningsPerShareDiluted quarterly×5、Revenue quarterly×5）和 market_<代码>（一年日线）
+    target        快答用：{"TSLA":{"avg":407,"forward_pe":180,"source":"…","date":"…"}}（检索到的分析师平均目标价、预期市盈率）
     market_cap    对比用（可不给）：{"NVDA":4500000}（百万美元），给了才算市盈率、市现率
     lang          "zh" / "en"
 """
 
-ALLOWED = {"mode", "symbols", "consensus", "actual_eps", "guidance", "release", "market_cap", "lang"}
+ALLOWED = {"target", "mode", "symbols", "consensus", "actual_eps", "guidance", "release", "market_cap", "lang"}
 
 
 def _f(x):
@@ -152,6 +154,68 @@ def _reaction(bars, rel):
     return {"看的交易日": str(bars[idx].get("date"))[:10], "前一日收盘": c0, "当日收盘": c1, "涨跌": _s(_pct(c1, c0))}
 
 
+def _quick(sym, data, p):
+    """「值多少钱」快答：现价、最近四季每股收益和市盈率、一年高低点、营收增速，加上检索到的分析师平均目标价。"""
+    o = _one(sym, data)
+    bars = o.pop("_bars")
+    fq = data.get("finq_" + sym) or data.get("fin_q")
+    e = _rows(fq, "EarningsPerShareDiluted", "quarterly")
+    res = {"代码": sym}
+    px = o.get("现价")
+    if px:
+        res["现价"] = px
+        res["现价日期"] = o.get("现价日期")
+        yr = [b for b in bars if str(b.get("date"))[:10] >= str(_shift_year(o.get("现价日期")))]
+        closes = [_f(b.get("close")) for b in yr if _f(b.get("close"))]
+        if closes:
+            hi, lo = max(closes), min(closes)
+            res["一年最高收盘"], res["一年最低收盘"] = hi, lo
+            res["离一年高点"] = _s(_pct(px, hi))
+    if len(e) >= 4:
+        eps4 = round(sum(_f(x["value"]) for x in e[-4:]), 2)
+        res["最近四季每股收益"] = eps4
+        res["截至"] = str(e[-1].get("period_end"))[:10]
+        if px and eps4 > 0:
+            res["市盈率（最近四季）"] = round(px / eps4, 1)
+        elif eps4 <= 0:
+            res["市盈率（最近四季）"] = "最近四季亏损，没有市盈率"
+        if len(e) >= 8 or len(e) >= 5:
+            pass
+    else:
+        res["缺"] = "按季每股收益不到 4 期，算不了市盈率"
+    for k in ("营收同比", "净利润同比", "毛利率", "最近财年营收同比", "三年营收年均增速"):
+        if o.get(k) is not None:
+            res[k] = o[k]
+    t = (p.get("target") or {}).get(sym) if isinstance(p.get("target"), dict) else None
+    if isinstance(t, dict) and _f(t.get("avg")) and px:
+        res["分析师平均目标价"] = _f(t["avg"])
+        res["目标价比现价"] = _s(_pct(_f(t["avg"]), px))
+        res["目标价来源"] = "%s（%s）" % (t.get("source", "没写"), t.get("date", "没写日期"))
+        if _f(t.get("forward_pe")):
+            res["预期市盈率"] = _f(t["forward_pe"])
+    zh = "%s 现价 %s（%s）" % (sym, res.get("现价", "—"), res.get("现价日期", ""))
+    if isinstance(res.get("市盈率（最近四季）"), float):
+        zh += "，最近四季每股收益 %s，市盈率 %s 倍" % (res["最近四季每股收益"], res["市盈率（最近四季）"])
+    if res.get("预期市盈率"):
+        zh += "，预期市盈率 %s 倍" % res["预期市盈率"]
+    if res.get("营收同比") is not None:
+        zh += "；最近一季营收同比 %s" % _s(res["营收同比"])
+    if res.get("离一年高点"):
+        zh += "；离一年高点 %s" % res["离一年高点"]
+    if res.get("分析师平均目标价"):
+        zh += "；分析师平均目标价 %s，比现价 %s（%s）" % (res["分析师平均目标价"], res["目标价比现价"], res["目标价来源"])
+    res["中文"] = zh + "。"
+    return res
+
+
+def _shift_year(d):
+    try:
+        y, m, dd = str(d)[:10].split("-")
+        return "%04d-%s-%s" % (int(y) - 1, m, dd)
+    except Exception:
+        return "0000-00-00"
+
+
 def main(data=None, params=None):
     try:
         p = dict(params or {})
@@ -165,6 +229,8 @@ def main(data=None, params=None):
         if not syms:
             return {"error": "没认出是哪几家", "怎么办": "数据集 key 写成 fin_NVDA / finq_NVDA / market_NVDA，或传 symbols"}
         mode = p.get("mode") or ("compare" if len(syms) > 1 else "earnings")
+        if mode == "quick":
+            return _quick(syms[0], data, p)
         en = str(p.get("lang") or "").lower() == "en"
         res = {"模式": "财报速读" if mode == "earnings" else "并排比", "每家": []}
         zh = []

@@ -18,7 +18,30 @@ description: 一家公司值多少钱、贵不贵、和现价比差多少、现�
 
 🔴 **不许不跑程序就停。** 取到什么数就传什么数（旧的、期间对不上的也照传，写上 `period_end`），**由程序判断能不能算**：程序算出来就照它报；程序说某项太旧、现金流折现不出数，**就必须接着用同行倍数给坏 / 中 / 好三个数**（同行名单见下面）。只报市值、说「数据对不上、不报看似精确的数字」就停，算答错。
 
-## 一、三步做完（不多走一步）
+## 零、默认先快答（Lin 12-22 定：「值多少钱」先 30 秒给结论，完整估值等用户要了再算）
+
+用户问「××值多少钱 / 贵不贵 / 合理价多少」，**没说要算现金流折现、三种情况、DCF**：走快答，**整题一轮工具，同一步发出这两样**：
+1. 公开检索一次：「公司名 analyst average price target forward PE」，取分析师平均目标价、预期市盈率，记来源和日期。
+2. 调一次 `execute_python`：
+```
+{"code":"import fin_run\n\ndef main(data, params):\n    return fin_run.main(data, params)\n",
+ "datasets":[{"key":"finq_<代码>","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"quarterly","period_count":5},{"metric":"EarningsPerShareDiluted","basis":"quarterly","period_count":5}]},
+             {"key":"market_<代码>","symbol":"<代码>","interval":"1d","start_date":"<一年前>","end_date":"<最近一个已收盘的交易日>"}],
+ "params_json":"{\"mode\":\"quick\",\"symbols\":[\"<代码>\"],\"lang\":\"zh\"}",
+ "source_skill_files":["skills/xt-master-damodaran-valuation/scripts/fin_run.py"]}
+```
+   检索要是先回来，把目标价写进 `params_json` 的 `target`（`{"<代码>":{"avg":…,"forward_pe":…,"source":"…","date":"…"}}`）；没赶上就不传，回答里自己写检索到的目标价和来源。
+
+**快答写法（短，一屏的三分之一）**：
+- 第一句就是结论：**偏贵 / 合理 / 偏便宜**，带一个理由（「市盈率 412 倍，增速撑不起」）。
+- 一行数：现价、最近四季市盈率、预期市盈率、最近一季营收增速、分析师平均目标价（比现价高或低多少，写来源和日期）。数照程序和检索，不改。
+- 一句最大的分歧或风险。
+- 最后一行：「→ 要我按现金流折现给你算坏 / 中 / 好三种情况吗？」
+- 分析师目标价是别人的看法，要写「分析师平均」，不说成我们的估值。
+
+用户接着说「要」「算一下」「三种情况」「DCF」，或一开始就这么问：走下面的完整估值。
+
+## 一、完整估值：三步做完（用户要了才走）
 
 **第 1 步：一次取齐，同一步发出所有取数**（只重试失败的那几样；财务工具能一次要几项就一次要齐，不一项调一次）：
 - 行情：这只票和 SPY 最近两年日线（在第 2 步里一起取）。
