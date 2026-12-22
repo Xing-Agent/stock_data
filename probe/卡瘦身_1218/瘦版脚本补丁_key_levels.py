@@ -413,6 +413,9 @@ def main(data, params=None):
         lang = str(p.pop("lang", "")).lower()
         shares = p.pop("shares", None)
         cost = p.pop("cost", None)
+        short_cost = p.pop("short_cost", None)
+        if short_cost not in (None, ""):
+            p["side"] = "short"
         if need == "buy" and str(p.get("side", "")).lower() == "short":
             need = "short"
         full = _main(data, p)
@@ -492,6 +495,26 @@ def main(data, params=None):
                     "、".join(str(x) for x in ups) or "一年内没有", "、".join(str(x) for x in ext) or "没有", "、".join(str(x) for x in dns) or "一年内没有"),
                 "English": "Above, nearest first: %s; beyond those, by ATR: %s. Below, nearest first: %s. Once price clears one level, the next target is the level above it." % (
                     ", ".join(str(x) for x in ups) or "none within a year", ", ".join(str(x) for x in ext) or "none", ", ".join(str(x) for x in dns) or "none within a year")}
+        except Exception:
+            pass
+        try:                                      # v0.28：拿着空单（short_cost）：程序直接判保护线破没破（《1470》B：TQQQ 空单早破线却说「算不出止损」）
+            if short_cost not in (None, ""):
+                sc = float(short_cost)
+                px_ = _px(full)
+                lv = sorted({r2(x[0]) for k_ in ("上方阻力", "下方支撑") for x in (_first(full, k_) or [])})
+                above = [x for x in lv if x > sc]
+                a_ = float(full.get("ATR14") or 0)
+                prot = above[0] if above else (r2(sc + 2 * a_) if a_ > 0 else None)
+                pl = r2(sc - px_)
+                blk = {"空单成本": r2(sc), "现价": r2(px_), "空单保护线（成本上方最近一档，收盘站上就全平）": prot,
+                       "每股盈亏": pl, "盈亏比例": "%+.1f%%" % ((sc - px_) / sc * 100)}
+                if prot is not None and px_ > prot:
+                    blk["结论"] = "按规则该平了"
+                    blk["中文"] = "空单成本 %s，现价 %s 已经站上保护线 %s，按规则该平了；现在平掉每股亏 %s（%s）。不另找更远的止损顶替；用户说不想走，才给下一档并说清多扛的风险。" % (r2(sc), r2(px_), prot, r2(-pl), blk["盈亏比例"])
+                else:
+                    blk["结论"] = "还没破保护线"
+                    blk["中文"] = "空单成本 %s，现价 %s，保护线 %s（收盘站上就全平），现在每股%s %s（%s）。" % (r2(sc), r2(px_), prot, "赚" if pl >= 0 else "亏", abs(pl), blk["盈亏比例"])
+                out = {"拿着空单（照这一段答，第一句就是结论；数不许改）": blk, **out}
         except Exception:
             pass
         try:
