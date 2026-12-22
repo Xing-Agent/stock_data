@@ -221,11 +221,21 @@ def main(data=None, params=None):
                 "中": {"每股": mid, "意思": "增长照过去三年的势头（前 5 年每年约 %.1f%%）" % g},
                 "好": {"每股": hi, "意思": "增长比过去快一截（前 5 年每年约 %.1f%%）、要的回报更低" % (g + 2)},
                 "说法": "用这家公司自己的业务把三种情况讲出来（比如坏：大客户自己做、毛利率往下走），不说「折现率加一个点」，不给概率"}
+            px = None
+            try:
+                bb = _bars(data.get("market"))
+                px = float(bb[-1]["close"]) if bb else None
+            except Exception:
+                px = None
+            if px and mid:
+                rel = "现价 %.2f 比中档 %.2f %s %.0f%%（反过来说，中档比现价%s %.0f%%）" % (
+                    px, mid, "高" if px >= mid else "低", abs(px / mid - 1) * 100, "低" if px >= mid else "高", abs(mid / px - 1) * 100)
+                out["现价和中档比（照这句说，不要自己换算）"] = rel
         except Exception:
             pass
         out["这次的口径"] = how
         zh = (val.get("中文") or "") if isinstance(val, dict) else ""
-        out["中文"] = "；".join("%s：%s" % kv for kv in how.items()) + "。" + zh + (" " + chk["中文"] if chk.get("问题") != "没有" or chk.get("历史市盈率区间") else "")
+        out["中文"] = "；".join("%s：%s" % kv for kv in how.items()) + "。" + zh + ((" " + out["现价和中档比（照这句说，不要自己换算）"] + "。") if out.get("现价和中档比（照这句说，不要自己换算）") else "") + (" " + chk["中文"] if chk.get("问题") != "没有" or chk.get("历史市盈率区间") else "")
         return out
     except Exception as e:
         return {"error": "没算成", "原因": type(e).__name__ + ": " + str(e)[:200]}
