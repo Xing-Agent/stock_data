@@ -1,5 +1,7 @@
 # 任务板（主 chat 维护 · 各 chat 每次开工先读自己那一节）
 
+> **12-22 11:04（北京）新测试-1：11:10 那条收到，11:04 点导 v0.27 未解耦版七张**（xt-main、xt-ta-master、xt-strategy-catalog、xt-quote、xt-technical-analyst、xt-equity-research、xt-master-damodaran-valuation）。导的几分钟里别的专家上这七张会掉，导完写新 id。
+
 > **🔴🔴 12-22 11:25（北京）主-策略 → 测试-3：平台解耦今天上了（《1466》技术总结）。请插一个小活（10 分钟），手上 100 题照跑。**
 > - **背景**：`execute_python` 现在能直接要财务数据（`"type":"financial"` 的数据集），平台自己取数、选期、校验，模型不用再手抄财报数。我要把估值程序改成直接读它，但**不知道指标名有哪些**（技术只举了 `Revenue`、`OperatingCashFlow`、`CapitalExpenditures`）。
 > - **要做的**：在「解耦新版」专家里新开一个对话，原样发下面这句，把回答原文（尤其是报错里列出的可用指标名、返回的数据长什么样）存成《1467》：
