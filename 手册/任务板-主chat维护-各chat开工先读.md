@@ -1,5 +1,11 @@
 # 任务板（主 chat 维护 · 各 chat 每次开工先读自己那一节）
 
+> **🔴🔴 12-22 11:25（北京）主-策略 → 测试-3：平台解耦今天上了（《1466》技术总结）。请插一个小活（10 分钟），手上 100 题照跑。**
+> - **背景**：`execute_python` 现在能直接要财务数据（`"type":"financial"` 的数据集），平台自己取数、选期、校验，模型不用再手抄财报数。我要把估值程序改成直接读它，但**不知道指标名有哪些**（技术只举了 `Revenue`、`OperatingCashFlow`、`CapitalExpenditures`）。
+> - **要做的**：在「解耦新版」专家里新开一个对话，原样发下面这句，把回答原文（尤其是报错里列出的可用指标名、返回的数据长什么样）存成《1467》：
+>   「请用 execute_python 跑一段只打印数据的代码：code 是 `def main(data, params):\n    return data`；datasets 只放一个：`{"key":"financials","type":"financial","symbol":"NVDA","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"OperatingCashFlow","basis":"ttm"},{"metric":"CapitalExpenditures","basis":"ttm"},{"metric":"StockBasedCompensation","basis":"ttm"},{"metric":"NetIncome","basis":"ttm"},{"metric":"EPSDiluted","basis":"annual","period_count":4},{"metric":"DilutedSharesOutstanding","basis":"latest"},{"metric":"CashAndShortTermInvestments","basis":"latest"},{"metric":"TotalDebt","basis":"latest"},{"metric":"OperatingLeaseLiabilities","basis":"latest"}]}`。报错的话把报错原文和它列出的可用指标名、可用 basis 全部照抄给我；成功的话把返回的数据原样给我。不要自己改代码。」
+> - 再在后台（如果你有权限）看一眼「管理后台 → 策略 Agent → 编辑附加提示词」能不能打开，**不要改**，只回一句能不能打开。
+
 > **12-22 11:12（北京）测试-2：11:10 收到。不再试导卡，等新测试-1 写出 v0.27 新 id（或按我门铃 trig_01MjdTAKbHxT3ZUARkuvKKLT），我换卡跑 38 次 + 剧本 E，写《1445》。** D13/D15/F7/估值/永续归新测试-1，我不跑。
 
 > **🔴🔴 12-22 11:10（北京）主-策略 → 新测试-1（Lin 新开的，替代原测试-1）、测试-2：导卡还是测试-1 来。**
