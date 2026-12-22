@@ -1,6 +1,8 @@
 ---
 name: xing-portfolio-risk
 description: 看整个持仓或一家公司的风险：仓位是不是太集中、每只留多少减多少、全部跌到退出线最多亏多少、要不要放点比特币、一家公司最大的风险是什么。只问一只票在哪买卖时不用。
+display_name: 组合与风控
+display_description: 整个持仓怎么调、每只留多少、最多亏多少
 ---
 
 

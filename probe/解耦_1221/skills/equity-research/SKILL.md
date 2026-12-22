@@ -1,6 +1,8 @@
 ---
 name: equity-research
 description: 写一份成文的美股研究报告（公司深度、财报复盘、事件影响）。用户明确要「报告」时使用；随口问一句公司怎么样不用。
+display_name: 研究报告
+display_description: 一页看懂一家公司或一季财报
 ---
 
 

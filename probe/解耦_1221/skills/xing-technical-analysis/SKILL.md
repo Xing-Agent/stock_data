@@ -1,6 +1,8 @@
 ---
 name: xing-technical-analysis
 description: 分析美股、ETF 和 BTC、ETH 的走势、关键价位和交易计划：现在能不能买或空、在哪进、止损放哪、目标在哪、拿着的怎么办、睡前怎么挂单、两只谁强、看 K 线截图、大盘和板块在什么阶段、是不是见顶见底。只问报价、只问历史回测时不用。
+display_name: 技术分析
+display_description: 看走势和关键价位，给带条件的进场、止损和目标
 ---
 
 

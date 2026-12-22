@@ -1,6 +1,8 @@
 ---
 name: xing-valuation
 description: 算一家公司值多少：现金流折现、同行倍数、分部加总，给价值区间和关键假设；反推现价隐含的增长预期；回答贵不贵、安全边际在哪。只查市盈率、市值这类单个数时不用。
+display_name: 估值
+display_description: 这家公司值多少、贵不贵、现价押了多高的增长
 ---
 
 > 🟢 **这张卡一段对话只加载一次；取过的数、算过的结果，追问直接用，不重取、不重算**（用户改了假设才重算）。**不用再加载 `xing-stock-screening（参考 references/preferences.md）`**，脚本就在这张卡自己名下。

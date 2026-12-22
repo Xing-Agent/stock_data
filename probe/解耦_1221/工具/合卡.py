@@ -44,6 +44,18 @@ NEW = {
  "xing-trading-review": dict(main="xt-review", refs={"discipline":"xt-discipline-coach"}, scripts=[],
     desc="交易前后的纪律和复盘：下单前过一遍计划、写好什么时候认错和卖、复盘上一笔哪里做得好不好、有没有照计划做、当初买的理由还在不在。"),
 }
+DISPLAY = {  # 用户端展示名称和简介（平台 12-22 新增字段；不影响模型挑卡）
+ "xing-technical-analysis": ("技术分析", "看走势和关键价位，给带条件的进场、止损和目标"),
+ "xing-backtesting": ("策略回测", "拿过去的数据试一条规则或一种有名的打法"),
+ "xing-fundamental-analysis": ("基本面分析", "公司靠什么赚钱、财务质量、和同行比"),
+ "xing-stock-screening": ("选股", "用一句话或几个条件找股票"),
+ "xing-valuation": ("估值", "这家公司值多少、贵不贵、现价押了多高的增长"),
+ "xing-earnings-analysis": ("财报解读", "这季财报好不好、指引变了什么"),
+ "xing-investment-frameworks": ("投资大师方法", "巴菲特、林奇、达利欧等大师怎么看"),
+ "equity-research": ("研究报告", "一页看懂一家公司或一季财报"),
+ "xing-portfolio-risk": ("组合与风控", "整个持仓怎么调、每只留多少、最多亏多少"),
+ "xing-trading-review": ("交易复盘", "下单前过一遍计划，事后复盘做得好不好"),
+}
 NAME = {}
 for n, c in NEW.items():
     if c["main"]: NAME[c["main"]] = n
@@ -86,7 +98,8 @@ def copy_refs(card, dst):
 if os.path.exists(OUT): shutil.rmtree(OUT)
 for n, c in NEW.items():
     d = os.path.join(OUT, n); os.makedirs(os.path.join(d, "references"), exist_ok=True)
-    head = "---\nname: %s\ndescription: %s\n---\n\n" % (n, c["desc"])
+    dn, dd = DISPLAY.get(n, ("", ""))
+    head = "---\nname: %s\ndescription: %s\n" % (n, c["desc"]) + (("display_name: %s\ndisplay_description: %s\n" % (dn, dd)) if dn else "") + "---\n\n"
     reflist = ""
     if c["refs"]:
         reflist = "\n\n## 按需读的参考文件（只在用到时读，读一份）\n\n" + "\n".join("- `references/%s.md`：%s" % (r, re.sub(r"（.*", "", fix(open(os.path.join(SRC, x, "SKILL.md"), encoding="utf-8").read().split("description:")[1].split("\n")[0].strip()))[:80]) for r, x in c["refs"].items()) + "\n"

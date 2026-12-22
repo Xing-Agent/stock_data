@@ -1,6 +1,8 @@
 ---
 name: xing-fundamental-analysis
 description: 研究一家公司的基本面：靠什么赚钱、护城河、营收利润增长、财务质量（九项体检）、和同行比、拿着的理由还在不在、上下游供应链传导。批量选股、算估值、读单季财报细节时不用。
+display_name: 基本面分析
+display_description: 公司靠什么赚钱、财务质量、和同行比
 ---
 
 

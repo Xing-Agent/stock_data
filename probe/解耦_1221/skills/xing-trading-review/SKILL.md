@@ -1,6 +1,8 @@
 ---
 name: xing-trading-review
 description: 交易前后的纪律和复盘：下单前过一遍计划、写好什么时候认错和卖、复盘上一笔哪里做得好不好、有没有照计划做、当初买的理由还在不在。
+display_name: 交易复盘
+display_description: 下单前过一遍计划，事后复盘做得好不好
 ---
 
 

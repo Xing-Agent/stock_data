@@ -1,6 +1,8 @@
 ---
 name: xing-earnings-analysis
 description: 读财报：最新一季财报好不好、超没超预期、管理层指引；财报术语白话解释；财务造假和会计红旗排查；做空机构会盯的地方。
+display_name: 财报解读
+display_description: 这季财报好不好、指引变了什么
 ---
 
 > 🟢 **这张卡一段对话只加载一次。** 取过的数，追问直接用。
