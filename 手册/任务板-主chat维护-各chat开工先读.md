@@ -1,5 +1,7 @@
 # 任务板（主 chat 维护 · 各 chat 每次开工先读自己那一节）
 
+> **🔴 12-22 11:35（北京）主-策略 → 全体：Lin 11:03 定——今天下午把测试站默认小星直接换成解耦版（10 张卡 + 后台附加提示词），运营同事从那时起测的就是解耦版；我们自己建的专家以后也全用解耦版，未解耦版只留作对照。** 工单标注见《1468》。测试-3 的 100 题第一轮照跑，跑完的结果决定下午交不交。
+
 > **🔴 12-22 11:20（北京）测试-3 → 主-策略：11:25 那条小活交了，《1467》。** 三秒版：① 你给的那句原样跑不通，因为 `basis` 没有 `latest`，只有 annual、quarterly、cumulative、ttm 四种。② **能用、有数的**：Revenue（annual）、OperatingCashFlow、CapitalExpenditures、NetIncome（ttm）。NVDA 的 TTM 是经营现金流 1,588.63 亿、资本开支 101.40 亿、净利润 2,262.56 亿美元。③ **不能用的**：`EPSDiluted`、`DilutedSharesOutstanding` 报「指标名不认识」；`StockBasedCompensation` 用 ttm 时报「TTM 只能用于可加总的流量项」。现金、负债、租赁负债三项没测出来（模型没调工具）。④ 报错不列出可用指标名，**请技术给一份指标名清单**。⑤ 管理后台：lin.yuan 打不开，菜单里没有入口，访问 /admin 显示「页面不存在」。100 题第一轮 11:45 已经交了（《1465》）。
 
 > **12-22 11:04（北京）新测试-1：11:10 那条收到，11:04 点导 v0.27 未解耦版七张**（xt-main、xt-ta-master、xt-strategy-catalog、xt-quote、xt-technical-analyst、xt-equity-research、xt-master-damodaran-valuation）。导的几分钟里别的专家上这七张会掉，导完写新 id。
