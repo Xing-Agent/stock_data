@@ -21,19 +21,24 @@ description: 写一份成文的美股研究报告（公司深度、财报复盘�
 
 - 行情：最近一年日线（现价、一年涨跌、离高点多远）。
 - **最新一季财报**：营收、每股收益、毛利率，各带同比；下一季和全年指引；哪块业务拉动。取到了就不许写「确认不了」，真取不到写清是哪一季。
-- 估值要的数：最近四季经营现金流、资本开支（购建固定资产那一行）；最新一季稀释后股数、现金加短期投资、有息借款；近 4 个财年营收和每股收益。
+- 估值要的数：最近四季经营现金流、资本开支（购建固定资产那一行）、股权激励；最新一季稀释后股数、现金加短期投资、有息借款、租赁负债；近 4 个财年营收、每年的稀释每股收益和财年截止日；拆股记录。
 - 发布前的市场预期：平台取不到就公开检索一次（「公司名 季度 consensus」）；同一期、同一口径的才说「超预期」。
 - 事件研究再加：事件本身的公告或报道（新闻只当线索，以公司披露为准）。
 
-## 三、第 2 步：估值只调一次脚本
+## 三、第 2 步：估值只调一次程序（先体检、再算）
 
 ```
-{"code":"import calc_valuation\n\ndef main(data, params):\n    return calc_valuation.main(data, params)\n",
- "datasets":[{"key":"market","symbol":"<代码>","interval":"1d","start_date":"<一个月前>","end_date":"<最近一个交易日>"}],
- "params_json":"{\"tool\":\"dcf\",\"operating_cf\":…,\"capex\":…,\"revenue_hist\":[…],\"debt\":…,\"cash\":…,\"shares\":…,\"unit\":\"百万美元\",\"shares_unit\":\"百万股\"}",
- "source_skill_files":["skills/equity-research/scripts/calc_valuation.py"]}
+{"code":"import valuation_run\n\ndef main(data, params):\n    return valuation_run.main(data, params)\n",
+ "datasets":[{"key":"market","symbol":"<代码>","interval":"1d","start_date":"<两年前>","end_date":"<最近一个交易日>"},
+             {"key":"bench","symbol":"SPY","interval":"1d","start_date":"<两年前>","end_date":"<最近一个交易日>"}],
+ "params_json":"{\"as_of\":\"<美东今天>\",\"items\":[{\"name\":\"operating_cf\",\"value\":…,\"unit\":\"百万美元\",\"period\":\"ttm\",\"period_end\":\"<截到哪天>\",\"source\":\"平台财报\"}, …capex、sbc、debt、lease、cash、shares 同样写…],\"revenue_hist\":[…4 个财年…],\"eps_hist\":[{\"year\":…,\"eps\":…,\"year_end\":\"…\"}, …],\"splits\":[{\"date\":\"…\",\"ratio\":…}]}",
+ "source_skill_files":["skills/equity-research/scripts/valuation_run.py"]}
 ```
-增长、折现率、永续三个假设不传，由脚本定。自由现金流是负的，照脚本说的改 `"tool":"multiples"` 再调一次。增长率、利润率、市盈率这些用 `calculate_arithmetic` 算，不心算，不自己写代码。
+- 每个数都写 `unit`、`period`（`ttm` 最近四季合计 / `fy` 财年 / `point` 时点数）、`period_end`、`source`，**照财报原值，不自己换单位、不自己挑**——程序先做「数据体检」：太旧的、量级不对的、单季当全年的、几个来源对不上的，它会标出来并按固定规矩处理（借款现金太旧按 0），回答里照它的「问题」说。
+- 股权激励 `sbc` 一定取（Lin 12-22 定：当成本扣掉），回答里写一句「扣了股权激励 ×」。租赁负债 `lease` 取得到就传（算进负债）。
+- 拆过股的公司，把拆股日期和比例放进 `splits`（平台取不到就公开检索一次「代码 stock split history」）；每股收益照财报原值传，程序自己换算。
+- 折现率不传：程序用近两年每周涨跌和标普比算 beta，按「无风险利率 + beta × 风险溢价」和借款成本加权得出，夹在 6%~14%，并写出怎么算的。增长率、永续增长也不传（用户自己给了才传）。
+- 程序说缺数没算、或自由现金流是负的：改调同目录 `calc_valuation.py` 用倍数法（`"tool":"multiples"`）。增长率、利润率这些用 `calculate_arithmetic` 算，不心算，不自己写代码。
 
 ## 四、第 3 步：照这个顺序写
 

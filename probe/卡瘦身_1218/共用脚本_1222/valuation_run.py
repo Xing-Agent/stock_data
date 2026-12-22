@@ -1,0 +1,127 @@
+# -*- coding: utf-8 -*-
+"""估值一次跑完（2026-12-22）：数据体检 → 折现率按这家公司算 → 现金流折现。一次 execute_python 调完，模型不自己算。
+
+为什么有这个文件：估值、研报原来要模型自己把取来的数挑出来、换单位、再传给计算器，常出三种错
+（借款太旧、单位错、拆股没对齐），而且折现率所有公司都用 9%。这里把三步串起来，口径写死。
+
+用法：main(data, params)
+  data:   {"market": 这只票的日线（最近 2 年，用来拿现价和算 beta）, "bench": SPY 日线（同一段，可不给）}
+  params:
+    items         同 data_check（经营现金流 operating_cf、资本开支 capex、股权激励 sbc、借款 debt、租赁负债 lease、
+                  现金 cash、稀释股数 shares，各带 unit / period_end / period / source）
+    revenue_hist  近 4 个财年营收（从早到晚）；revenue_hist_unit
+    eps_hist、splits   给了就顺手算历史市盈率区间（同 data_check）
+    as_of         今天（美东）
+    deduct_sbc    股权激励当成本扣掉（默认 true）
+    rf_pct        无风险利率，默认 4.25（十年期美债大约水平，写明是默认）
+    erp_pct       股票风险溢价，默认 4.5（达摩达兰每年初公布的美股隐含风险溢价大致在 4%~5%）
+    growth_pct / terminal_pct   用户自己给了假设才传
+"""
+import math
+
+import calc_valuation
+import data_check
+
+ALLOWED = {"items", "revenue_hist", "revenue_hist_unit", "eps_hist", "splits", "as_of", "deduct_sbc", "rf_pct", "erp_pct",
+           "growth_pct", "terminal_pct", "discount_pct", "lang"}
+
+
+def _bars(x):
+    if isinstance(x, dict):
+        for k in ("bars", "data", "rows", "candles", "items", "prices", "results"):
+            if isinstance(x.get(k), list):
+                return x[k]
+    return x if isinstance(x, list) else []
+
+
+def _weekly(bars):
+    out, last = {}, None
+    for b in bars:
+        d = str(b.get("date") or "")[:10]
+        if not d or b.get("close") is None:
+            continue
+        import datetime as dt
+        y, w, _ = dt.date.fromisoformat(d).isocalendar()
+        out[(y, w)] = float(b["close"])
+    ks = sorted(out)
+    return {k: out[k] for k in ks}
+
+
+def _beta(stock, bench):
+    a, b = _weekly(stock), _weekly(bench)
+    ks = [k for k in a if k in b]
+    if len(ks) < 52:
+        return None
+    ra = [a[ks[i]] / a[ks[i - 1]] - 1 for i in range(1, len(ks))]
+    rb = [b[ks[i]] / b[ks[i - 1]] - 1 for i in range(1, len(ks))]
+    ma, mb = sum(ra) / len(ra), sum(rb) / len(rb)
+    cov = sum((x - ma) * (y - mb) for x, y in zip(ra, rb))
+    var = sum((y - mb) ** 2 for y in rb)
+    return cov / var if var else None
+
+
+def main(data=None, params=None):
+    try:
+        p = dict(params or {})
+        bad = [k for k in p if k not in ALLOWED]
+        if bad:
+            return {"error": "不认识的参数：" + "、".join(bad), "能用的": sorted(ALLOWED)}
+        data = data or {}
+        chk = data_check.main({"market": data.get("market")}, {k: p[k] for k in ("items", "revenue_hist", "revenue_hist_unit", "eps_hist", "splits", "as_of") if k in p})
+        if "error" in chk:
+            return chk
+        c = chk["能用的数（百万美元 / 百万股）"]
+        miss = [n for n in ("operating_cf", "capex", "shares") if n not in c]
+        out = {"数据体检": chk}
+        if miss:
+            out["没算"] = "缺 " + "、".join(miss) + "（或体检没通过），补齐再算；能先用倍数法的就先用倍数法"
+            out["中文"] = chk["中文"] + "缺 " + "、".join(miss) + "，现金流折现没算。"
+            return out
+        sbc = c.get("sbc", 0.0) if p.get("deduct_sbc", True) not in (False, "false", 0) else 0.0
+        fcf = c["operating_cf"] - c["capex"] - sbc
+        debt = c.get("debt", 0.0) + c.get("lease", 0.0)
+        cash = c.get("cash", 0.0)
+        # 折现率：股东要的回报 = 无风险利率 + beta × 风险溢价；借款成本 = 无风险利率 + 1.5 个点，扣 21% 税；按市值和借款加权
+        bars = _bars(data.get("market"))
+        px = float(bars[-1]["close"]) if bars else None
+        rf = float(p.get("rf_pct") or 4.25)
+        erp = float(p.get("erp_pct") or 4.5)
+        beta = _beta(bars, _bars(data.get("bench"))) if data.get("bench") else None
+        how = {}
+        if p.get("discount_pct"):
+            disc = float(p["discount_pct"])
+            how["折现率"] = "用户给的 %.1f%%" % disc
+        elif beta is not None and px:
+            b2 = min(max(beta, 0.6), 2.0)
+            coe = rf + b2 * erp
+            mcap = px * c["shares"]
+            kd = (rf + 1.5) * (1 - 0.21)
+            w = mcap / (mcap + debt) if (mcap + debt) else 1.0
+            disc = round(min(max(w * coe + (1 - w) * kd, 6.0), 14.0), 2)
+            how["折现率"] = ("按这家公司算：beta %.2f%s（近两年每周涨跌和标普比），股东要的回报 = %.2f%% + %.2f × %.1f%% = %.2f%%；"
+                          "借款成本税后 %.2f%%；按市值占 %.0f%%、借款占 %.0f%% 加权 = %.2f%%（夹在 6%%~14%%）") % (
+                beta, "（按 %.2f 算，夹在 0.6~2.0）" % b2 if b2 != beta else "", rf, b2, erp, coe, kd, w * 100, (1 - w) * 100, disc)
+        else:
+            disc = 9.0
+            how["折现率"] = "没给标普日线，算不了 beta，用默认 9%（美股大公司常用 8%~10%）"
+        how["无风险利率、风险溢价"] = "%.2f%%、%.1f%%（%s）" % (rf, erp, "用户给的" if p.get("rf_pct") or p.get("erp_pct") else "默认值")
+        how["自由现金流"] = "经营现金流 %s − 资本开支 %s%s = %s（百万美元）" % (
+            round(c["operating_cf"]), round(c["capex"]), (" − 股权激励 %s" % round(sbc)) if sbc else "", round(fcf))
+        if not sbc and p.get("deduct_sbc", True) not in (False, "false", 0):
+            how["股权激励"] = "没给股权激励的数，没扣；科技公司这一项常常不小，能取到就补上重算"
+        how["净债务"] = "借款 %s%s − 现金 %s（百万美元）" % (round(c.get("debt", 0.0)), (" + 租赁负债 %s" % round(c["lease"])) if c.get("lease") else "", round(cash))
+        vp = {"tool": "dcf", "fcf": fcf, "debt": debt, "cash": cash, "shares": c["shares"], "unit": "百万美元", "shares_unit": "百万股",
+              "discount_pct": disc}
+        if c.get("revenue_hist"):
+            vp["revenue_hist"] = c["revenue_hist"]
+        for k in ("growth_pct", "terminal_pct"):
+            if p.get(k) not in (None, ""):
+                vp[k] = p[k]
+        val = calc_valuation.main({"market": data.get("market")}, vp)
+        out["估值"] = val
+        out["这次的口径"] = how
+        zh = (val.get("中文") or "") if isinstance(val, dict) else ""
+        out["中文"] = "；".join("%s：%s" % kv for kv in how.items()) + "。" + zh + (" " + chk["中文"] if chk.get("问题") != "没有" or chk.get("历史市盈率区间") else "")
+        return out
+    except Exception as e:
+        return {"error": "没算成", "原因": type(e).__name__ + ": " + str(e)[:200]}
