@@ -167,7 +167,13 @@ def main(data=None, params=None):
             out["中文"] = chk["中文"] + out["没算"] + "。"
             return out
         if miss:
-            out["没算"] = "缺 " + "、".join(miss) + "（或体检没通过），补齐再算；能先用倍数法的就先用倍数法"
+            fix = []
+            if "operating_cf" in miss or "capex" in miss:
+                fix.append("datasets 里 financials 那份照卡第一节整段抄：要有 {\"metric\":\"OperatingCashFlow\",\"basis\":\"ttm\"}、{\"metric\":\"CapitalExpenditures\",\"basis\":\"ttm\"}；别的指标不加 ttm")
+            if "shares" in miss:
+                fix.append("items 里加 shares（稀释股数，单位写「股」或「百万股」）")
+            out["没算"] = "缺 " + "、".join(miss) + "，现金流折现没算。**先补齐重调一次（只重调这一次）**：" + "；".join(fix) + "。补了还不行，才改用倍数法"
+            out["怎么补（照做，重调一次）"] = fix
             out["中文"] = chk["中文"] + "缺 " + "、".join(miss) + "，现金流折现没算。"
             return out
         sbc = c.get("sbc", 0.0) if p.get("deduct_sbc", True) not in (False, "false", 0) else 0.0
