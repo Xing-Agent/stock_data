@@ -149,15 +149,15 @@ def main(data=None, params=None):
             disc = float(p["discount_pct"])
             how["折现率"] = "用户给的 %.1f%%" % disc
         elif beta is not None and px:
-            b2 = min(max(beta, 0.6), 2.0)
+            b2 = min(max(0.67 * beta + 0.33, 0.6), 1.8)     # 调整后 beta（往 1 拉一点，常用做法）；两年周线回归噪声大（Gemini《1464》）
             coe = rf + b2 * erp
             mcap = px * c["shares"]
             kd = (rf + 1.5) * (1 - 0.25)
             w = mcap / (mcap + debt) if (mcap + debt) else 1.0
-            disc = round(min(max(w * coe + (1 - w) * kd, 6.0), 14.0), 2)
-            how["折现率"] = ("按这家公司算：beta %.2f%s（近两年每周涨跌和标普比），股东要的回报 = %.2f%% + %.2f × %.1f%% = %.2f%%；"
-                          "借款成本税后 %.2f%%（税率按 25%%）；按市值占 %.0f%%、借款占 %.0f%% 加权 = %.2f%%（夹在 6%%~14%%）") % (
-                beta, "（按 %.2f 算，夹在 0.6~2.0）" % b2 if b2 != beta else "", rf, b2, erp, coe, kd, w * 100, (1 - w) * 100, disc)
+            disc = round(min(max(w * coe + (1 - w) * kd, 6.0), 12.0), 2)
+            how["折现率"] = ("按这家公司算：beta %.2f%s（近两年每周涨跌和标普比，再往 1 拉一点：0.67×原值+0.33），股东要的回报 = %.2f%% + %.2f × %.1f%% = %.2f%%；"
+                          "借款成本税后 %.2f%%（税率按 25%%）；按市值占 %.0f%%、借款占 %.0f%% 加权 = %.2f%%（夹在 6%%~12%%）") % (
+                beta, "→ 按 %.2f 算（夹在 0.6~1.8）" % b2, rf, b2, erp, coe, kd, w * 100, (1 - w) * 100, disc)
         else:
             disc = 9.0
             how["折现率"] = "没给标普日线，算不了 beta，用默认 9%（美股大公司常用 8%~10%）"
@@ -180,6 +180,15 @@ def main(data=None, params=None):
                 vp[k] = p[k]
         val = calc_valuation.main({"market": data.get("market")}, vp)
         out["估值"] = val
+        try:
+            a = val["算出来的"]; lo, hi = a["区间（每股）"]; mid = a["基准值（每股）"]; g = a["前 5 年增长率（%）"]
+            out["三种情况（照这个说，每种配一两条业务假设）"] = {
+                "坏": {"每股": lo, "意思": "增长比过去慢一截（前 5 年每年约 %.1f%%）、要的回报更高" % (g - 2)},
+                "中": {"每股": mid, "意思": "增长照过去三年的势头（前 5 年每年约 %.1f%%）" % g},
+                "好": {"每股": hi, "意思": "增长比过去快一截（前 5 年每年约 %.1f%%）、要的回报更低" % (g + 2)},
+                "说法": "用这家公司自己的业务把三种情况讲出来（比如坏：大客户自己做、毛利率往下走），不说「折现率加一个点」，不给概率"}
+        except Exception:
+            pass
         out["这次的口径"] = how
         zh = (val.get("中文") or "") if isinstance(val, dict) else ""
         out["中文"] = "；".join("%s：%s" % kv for kv in how.items()) + "。" + zh + (" " + chk["中文"] if chk.get("问题") != "没有" or chk.get("历史市盈率区间") else "")

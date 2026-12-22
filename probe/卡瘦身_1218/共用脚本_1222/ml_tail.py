@@ -1,0 +1,101 @@
+
+
+# ---- portfolio_plan 原样装进来（不改写）
+import types as _types
+_pp = _types.ModuleType("portfolio_plan")
+exec(compile('"""整个仓位怎么调：按「单只上限 + 整体最多亏多少」算每只留多少股、减多少股。只算数，同样的输入每次结果一样。\n\n用法：main(data, params)。params：\n  positions     [{"symbol":"NVDA","shares":567,"price":141.22,"stop":120.5,"cost":95}, ...]\n                price = 现价（日线收盘），stop = 这只票的退出线（技术面那一套算出来的保护线或作废线）。cost 可不给。\n  account_value 账户总额（美元）。不给就用「持仓市值合计 + cash」。\n  cash          现金，可不给。\n  max_single_pct 单只最多占账户的百分之几，默认 25。\n  max_loss      整体最多亏多少钱（美元），可不给；也可以给 max_loss_pct（占账户的百分之几）。都不给，默认 10%。\n"""\nimport math\n\nALLOWED = {"positions", "account_value", "capital", "cash", "max_single_pct", "max_loss", "max_loss_pct", "lang"}\nP_ALLOWED = {"symbol", "shares", "price", "stop", "cost"}\n\n\ndef _f(x):\n    return "{:,.0f}".format(x)\n\n\ndef main(data=None, params=None):\n    try:\n        p = dict(params or {})\n        bad = [k for k in p if k not in ALLOWED]\n        if bad:\n            return {"error": "不认识的参数：" + "、".join(bad), "能用的": sorted(ALLOWED)}\n        pos = p.get("positions") or []\n        if not pos:\n            return {"error": "没给持仓", "例子": \'{"positions":[{"symbol":"NVDA","shares":100,"price":140,"stop":125}],"account_value":200000,"max_loss":30000}\'}\n        rows = []\n        for q in pos:\n            bad = [k for k in q if k not in P_ALLOWED]\n            if bad:\n                return {"error": "持仓里不认识的名字：" + "、".join(bad), "能用的": sorted(P_ALLOWED)}\n            sh, px = float(q.get("shares") or 0), float(q.get("price") or 0)\n            if sh <= 0 or px <= 0:\n                return {"error": "%s 缺股数或现价" % q.get("symbol")}\n            st = q.get("stop")\n            st = float(st) if st not in (None, "") else None\n            if st is None or st <= 0 or st >= px:\n                st = None\n            rows.append({"symbol": str(q.get("symbol", "")).upper(), "shares": int(sh), "price": px, "stop": st, "cost": q.get("cost")})\n        mv = sum(r["shares"] * r["price"] for r in rows)\n        cash = float(p.get("cash") or 0)\n        acct = float(p.get("account_value") or p.get("capital") or 0) or (mv + cash)\n        if not cash and acct > mv:\n            cash = acct - mv\n        cap_pct = float(p.get("max_single_pct") or 25)\n        default_loss = not (p.get("max_loss") or p.get("max_loss_pct"))\n        max_loss = float(p.get("max_loss") or 0) or acct * float(p.get("max_loss_pct") or 10) / 100.0\n        # 第一步：单只上限\n        for r in rows:\n            cap_sh = int(math.floor(acct * cap_pct / 100.0 / r["price"]))\n            r["keep"] = min(r["shares"], cap_sh)\n            r["why"] = ["超过单只上限 %g%%" % cap_pct] if r["keep"] < r["shares"] else []\n        # 第二步：整体最多亏多少（每只按跌到退出线算；没给退出线的按跌 15% 算）\n        def risk(r):\n            return r["keep"] * (r["price"] - (r["stop"] if r["stop"] else r["price"] * 0.85))\n        tot = sum(risk(r) for r in rows)\n        if tot > max_loss and tot > 0:\n            f = max_loss / tot\n            for r in rows:\n                k2 = int(math.floor(r["keep"] * f))\n                if k2 < r["keep"]:\n                    r["why"].append("整体风险超过上限，按同一个比例减")\n                r["keep"] = k2\n        out_rows, zh_parts, en_parts = [], [], []\n        new_mv = 0.0\n        for r in rows:\n            cut = r["shares"] - r["keep"]\n            val = r["keep"] * r["price"]\n            new_mv += val\n            exit_line = r["stop"] if r["stop"] else round(r["price"] * 0.85, 2)\n            out_rows.append({"代码": r["symbol"], "现在": r["shares"], "留": r["keep"], "减": cut, "退出线": exit_line,\n                             "退出线怎么来的": "技术面算出来的" if r["stop"] else "没给，按现价下方 15% 估的",\n                             "留下的占账户": "%.0f%%" % (val / acct * 100), "跌到退出线亏": round(r["keep"] * (r["price"] - exit_line)),\n                             "为什么减": "；".join(r["why"]) if cut else "不用减"})\n            pl = ("，成本 %s、现在%s %s 美元" % (r["cost"], "浮盈" if r["price"] >= float(r["cost"]) else "浮亏", _f(abs((r["price"] - float(r["cost"])) * r["shares"])))) if r.get("cost") else ""\n            zh_parts.append("%s %s（留 %d 股，占 %.0f%%，退出线 %s%s）" % (r["symbol"], ("减 %d 股" % cut) if cut else "不动", r["keep"], val / acct * 100, exit_line, pl))\n            en_parts.append("%s: %s (keep %d, %.0f%% of the account, exit line %s)" % (r["symbol"], ("sell %d" % cut) if cut else "no change", r["keep"], val / acct * 100, exit_line))\n        new_tot = sum(x["跌到退出线亏"] for x in out_rows)\n        sold = sum((r["shares"] - r["keep"]) * r["price"] for r in rows)\n        gap = acct - mv - cash\n        new_cash = cash + sold if p.get("cash") not in (None, "") else acct - new_mv\n        res = {"账户总额": round(acct), "单只上限": "%g%%" % cap_pct,\n               "整体最多亏": {"金额": round(max_loss), "来源": "默认值（账户的 10%，用户可以改）" if default_loss else "用户给的"},\n               "每只": out_rows, "调完以后": {"现金": round(new_cash), "现金占": "%.0f%%" % (new_cash / acct * 100), "全部跌到退出线合计亏": new_tot,\n                                         "占账户": "%.1f%%" % (new_tot / acct * 100)},\n               "调之前": {"全部跌到退出线合计亏": round(tot if tot else 0)}}\n        res["中文"] = "按单只不超过账户 %g%%、整体最多亏 %s%s 算：" % (cap_pct, _f(max_loss), "（默认值，你可以改）" if default_loss else "") + "；".join(zh_parts) + \\\n                    "。调完现金约 %s（占 %.0f%%）；全部跌到退出线合计亏约 %s，占账户 %.1f%%。" % (_f(new_cash), new_cash / acct * 100, _f(new_tot), new_tot / acct * 100) + (("（调完现金 = 你报的现金 %s + 卖出所得 %s；你报的账户总额比持仓加现金多 %s，这笔差额没当成现金，请核一下）" % (_f(cash), _f(sold), _f(gap))) if (p.get("cash") not in (None, "") and abs(gap) > 1) else "")\n        res["English"] = "With a %g%% cap per position and a total loss limit of $%s%s: " % (cap_pct, _f(max_loss), " (a default you can change)" if default_loss else "") + "; ".join(en_parts) + \\\n                         ". After that, cash is about $%s (%.0f%%); if every exit line is hit the total loss is about $%s, %.1f%% of the account." % (_f(new_cash), new_cash / acct * 100, _f(new_tot), new_tot / acct * 100)\n        lang = str(p.get("lang") or "").lower()\n        if lang == "zh":\n            res.pop("English")\n        elif lang == "en":\n            res.pop("中文")\n        return res\n    except Exception as e:\n        return {"error": "没算成", "原因": type(e).__name__ + ": " + str(e)[:200]}\n', "portfolio_plan.py", "exec"), _pp.__dict__)
+
+
+# ===== 多只一起算（卡瘦身 v0.7，2026-12-19）：比强弱、整个仓位怎么调，都只调这一次 =====
+# data 里每只票两份：market_代码（日线）、intraday_代码（5 分钟线）。params：
+#   比强弱：    {"symbols":["TQQQ","SOXL"],"lang":"zh"}
+#   整个仓位：  {"positions":[{"symbol":"NVDA","weight_pct":40},{"symbol":"TSLA","shares":153,"cost":300}],
+#               "account_value":200000,"max_loss":30000,"max_single_pct":25,"lang":"zh"}
+#   每只给 shares（股数）、weight_pct（占账户百分之几）、value（市值）三样里的一样就行。
+_one_main = main
+
+
+def _sub(data, sym):
+    d = _as_data(data) or {}
+    def g(prefix):
+        for k in (prefix + "_" + sym, prefix + "_" + sym.lower(), sym + "_" + prefix, sym.lower() + "_" + prefix):
+            if k in d:
+                return d[k]
+        return None
+    mk, it = g("market"), g("intraday")
+    if mk is None:
+        return None
+    return {"market": mk, **({"intraday": it} if it is not None else {})}
+
+
+def _blk(o, prefix):
+    return next((v for k, v in o.items() if k.startswith(prefix)), None)
+
+
+def main(data, params=None):
+    try:
+        p = _as_params(params)
+        p = dict(p) if isinstance(p, dict) else {}
+        lang = str(p.get("lang", "")).lower()
+        pos = p.get("positions")
+        syms = [str(q.get("symbol", "")).upper() for q in pos] if pos else [str(x).upper() for x in (p.get("symbols") or [])]
+        if not syms:
+            return {"error": "没说是哪几只", "怎么办": "比强弱传 symbols；整个仓位传 positions。只有一只票的，用 key_levels.py。"}
+        miss = [s for s in syms if _sub(data, s) is None]
+        if miss:
+            return {"error": "没收到这几只的行情：" + "、".join(miss), "怎么办": "datasets 里每只票两份，key 写成 market_代码、intraday_代码（比如 market_NVDA、intraday_NVDA），照卡里的模板重调一次。"}
+        if not pos:                                    # ---------- 比强弱
+            out, zh, en = {}, [], []
+            for s in syms:
+                r = _one_main(_sub(data, s), {"symbol": s, "need": "levels", "lang": "both"})
+                if "error" in r:
+                    return {"error": "%s 没算成" % s, "原因": r.get("error"), "怎么办": r.get("怎么办")}
+                w = _blk(r, "位置一行")
+                out[s] = {k: v for k, v in w.items() if k not in ("中文", "English")}
+                zh.append(w["中文"]); en.append(w["English"])
+            o = {"每只的位置": out, "中文": " ".join(zh), "English": " ".join(en)}
+            return _only_lang(o, "en" if lang == "en" else "zh")
+        acct = float(p.get("account_value") or p.get("capital") or 0)
+        rows, each = [], {}
+        for q in pos:                                  # ---------- 整个仓位
+            s = str(q.get("symbol", "")).upper()
+            sub = _sub(data, s)
+            sh = q.get("shares")
+            if not sh:
+                r0 = _one_main(sub, {"symbol": s, "need": "levels", "lang": "both"})
+                if "error" in r0:
+                    return {"error": "%s 没算成" % s, "原因": r0.get("error"), "怎么办": r0.get("怎么办")}
+                px0 = float(_blk(r0, "位置一行")["现价"])
+                val = float(q.get("value") or 0) or (acct * float(q.get("weight_pct") or 0) / 100.0)
+                sh = int(val // px0) if px0 > 0 else 0
+                if sh <= 0:
+                    return {"error": "%s 没给股数，也算不出股数" % s, "怎么办": "每只给 shares、weight_pct（要同时有 account_value）、value 三样里的一样。"}
+            r = _one_main(sub, {"symbol": s, "shares": float(sh), "lang": "both", **({"cost": q["cost"]} if q.get("cost") else {})})
+            if "error" in r:
+                return {"error": "%s 没算成" % s, "原因": r.get("error"), "怎么办": r.get("怎么办")}
+            h = _blk(r, "持仓动作")
+            dn = h["往下"]
+            line = dn.get("收盘跌破") or (dn.get("第一道（保护线）") or {}).get("收盘跌破")
+            rows.append({"symbol": s, "shares": int(sh), "price": h["现价"], "stop": line, **({"cost": q["cost"]} if q.get("cost") else {})})
+            each[s] = (sub, q.get("cost"))
+        pp = _pp.main(None, {"positions": rows, **{k: p[k] for k in ("account_value", "capital", "cash", "max_single_pct", "max_loss", "max_loss_pct") if p.get(k) not in (None, "")}})
+        if "error" in pp:
+            return pp
+        steps, zh, en = {}, [pp.get("中文", "")], [pp.get("English", "")]
+        for row in pp.get("每只") or []:                # 留下来的股数，各自到哪卖多少、破哪走多少
+            s, keep = row["代码"], int(row["留"])
+            if keep < 1:
+                continue
+            sub, cost = each[s]
+            r = _one_main(sub, {"symbol": s, "shares": float(keep), "lang": "both", **({"cost": cost} if cost else {})})
+            h = _blk(r, "持仓动作") if "error" not in r else None
+            if not h:
+                continue
+            steps[s] = {"留": keep, "往上": h["往上"], "往下": h["往下"]}
+            mz = _re.search(r"涨到.*?全走。", h["中文"]); me = _re.search(r"at [0-9.]+ \(.*?(?:sell all \d+|sell the remaining \d+)\.", h["English"])
+            if mz: zh.append("%s 留下的 %d 股：%s" % (s, keep, mz.group(0)))
+            if me: en.append("%s, the %d shares kept: %s" % (s, keep, me.group(0)))
+        o = {"整个仓位": {k: v for k, v in pp.items() if k not in ("中文", "English")}, "留下的每只怎么走": steps, "中文": "".join(zh), "English": " ".join(x for x in en if x)}
+        return _only_lang(o, "en" if lang == "en" else "zh")
+    except Exception as e:
+        return {"error": "没算成", "原因": type(e).__name__ + ": " + str(e)[:200], "怎么办": "照卡里的模板原样再调一次（不要自己写代码拼）；还不成就照实说这次没算出来，不编数。"}

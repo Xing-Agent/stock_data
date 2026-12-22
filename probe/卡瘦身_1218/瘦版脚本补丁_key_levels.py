@@ -219,7 +219,7 @@ def _holding(full, shares, cost, capital=0):
             return pb
     winning = have_cost and last > cost
     # 到上方那一档以后，剩下的止损：赚着的挪到成本；还亏着的（成本在更上面）放保护线
-    trail = max(r2(cost), line) if (winning and cost < up) else line     # 赚着的挪到成本；成本远在保护线下面的，用保护线
+    trail = max(r2(cost), line) if (have_cost and cost < up) else line     # v0.19c：到了上方那一档时已经是赚的，剩下的止损挪到成本（不看现在赚没赚，《942》F7）
     o = {"现价": r2(last), "股数": n, "往上": {"到": up, "这是": up_why, "先平": half, "剩下": rest, "剩下的止损挪到": trail}}
     if void is not None:
         o["往下"] = {"第一道（保护线）": {"收盘跌破": line, "先走": half, "剩下": rest},
