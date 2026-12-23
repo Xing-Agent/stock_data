@@ -343,6 +343,15 @@ def _quick(sym, data, p):
     band = None
     if eps4 and eps4 > 0 and len(hist) >= 3:
         band = _band(eps4, hist, "市盈率")
+    if band is None:      # 平台没给每股收益：净利润也能当同一把尺子（股价 ÷ 净利润，默认股数没大变）
+        nw = _windows(_quarters(fq, fin, "NetIncome"))
+        na = [(str(r.get("period_end"))[:10], _f(r["value"])) for r in _rows(fin, "NetIncome", "annual")]
+        now = nw[-1] if nw else (na[-1] if na else None)
+        nh = [_close_on(bars, d) / v for d, v in (nw if len(nw) >= 3 else na) if v > 0 and _close_on(bars, d)]
+        if now and now[1] > 0 and len(nh) >= 3 and eps4 is None:
+            band = _band(now[1], nh, "市盈率")
+            band.pop("倍数", None)
+            band["提醒"] = "平台没给每股收益，按净利润算的，默认股数没大变；这几年增发、回购或拆股多的公司会有偏差"
     if band is None:      # 亏损、或每股收益凑不齐：换成「市值是营收的几倍」这把尺子
         rv = _windows(_quarters(fq, fin, "Revenue")) or [(str(r.get("period_end"))[:10], _f(r["value"])) for r in _rows(fin, "Revenue", "annual")]
         rh = [(_close_on(bars, d) / v) for d, v in rv if v > 0 and _close_on(bars, d)]
