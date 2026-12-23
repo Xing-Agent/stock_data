@@ -18,7 +18,7 @@ NEW = {
  "xing-fundamental-analysis": dict(main="xt-fundamental-analyst",
     refs={"preferences-and-thesis":"xt-fa-master","growth-quality":"xt-master-growth-quality","piotroski":"xt-master-piotroski-f-score",
           "supply-chain":"xt-master-supply-chain-transmission"},
-    scripts=["fscore.py","fin_run.py"],
+    scripts=["fscore.py","fin_run.py","key_levels.py"],
     desc="研究一家公司的基本面，或几家公司并排比：靠什么赚钱、护城河、营收利润增速、利润率和现金流、财务安不安全（九项体检）、A 和 B 谁财务更健康、拿着的理由还在不在、上下游供应链影响。用户说「基本面怎么样」「这家公司怎么样」「A 和 B 哪个好」「财务健康吗」，或英文 fundamentals / compare / moat 时使用。批量选股用 xing-stock-screening，算值多少钱用 xing-valuation，单读最新一季财报用 xing-earnings-analysis。"),
  "xing-stock-screening": dict(main="xt-screener", refs={"preferences":"xt-fa-master"},
     scripts=[],

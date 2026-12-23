@@ -18,11 +18,23 @@ display_description: 公司靠什么赚钱、财务质量、和同行比
 - 取不到的写「这一项没取到」，不写 0，不跳过，不拿印象补。
 - 每个数带是哪一期（「截至 2026 年 9 月那一季」）；同一段里用了不同期的数，点一句。
 - 平台没有的（港股、A 股、没收录的公司）：用公开检索，带来源和日期。
-- 🔴 **快的取法（「基本面怎么样」「A 和 B 哪个好」「最近几季增长」都用）：营收、净利、现金流、增速、利润率一次取齐，只调一次 `execute_python`，不一样一样取、不自己算。** 几家就写几组 `fin_/finq_/market_`：
+- 🔴 **「××怎么样」「介绍一下××」只问一家：下面这一次调用就够，生意、贵不贵、走势、支撑压力一起出，不再另调技术面程序、不再逐项取数**（两家以上并排比才用下一条）：
 ```
 {"code":"import fin_run\n\ndef main(data, params):\n    return fin_run.main(data, params)\n",
- "datasets":[{"key":"fin_NVDA","type":"financial","symbol":"NVDA","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"NetIncome","basis":"ttm"},{"metric":"OperatingCashFlow","basis":"ttm"},{"metric":"CapitalExpenditures","basis":"ttm"}]},
-             {"key":"finq_NVDA","type":"financial","symbol":"NVDA","financial_inputs":[{"metric":"Revenue","basis":"quarterly","period_count":5},{"metric":"NetIncome","basis":"quarterly","period_count":5},{"metric":"GrossProfit","basis":"quarterly","period_count":5},{"metric":"OperatingIncomeLoss","basis":"quarterly","period_count":5},{"metric":"ShareBasedCompensation","basis":"quarterly","period_count":4}]},
+ "datasets":[{"key":"fin_INTC","type":"financial","symbol":"INTC","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"NetIncome","basis":"annual","period_count":4},{"metric":"EarningsPerShareDiluted","basis":"annual","period_count":4},{"metric":"ShareBasedCompensation","basis":"annual","period_count":1},{"metric":"OperatingCashFlow","basis":"ttm"},{"metric":"CapitalExpenditures","basis":"ttm"}]},
+             {"key":"finq_INTC","type":"financial","symbol":"INTC","financial_inputs":[{"metric":"Revenue","basis":"quarterly","period_count":12},{"metric":"NetIncome","basis":"quarterly","period_count":12},{"metric":"EarningsPerShareDiluted","basis":"quarterly","period_count":12},{"metric":"GrossProfit","basis":"quarterly","period_count":5},{"metric":"OperatingIncomeLoss","basis":"quarterly","period_count":5},{"metric":"ShareBasedCompensation","basis":"quarterly","period_count":5}]},
+             {"key":"market_INTC","symbol":"INTC","interval":"1d","include_actions":true,"include_quote":true,"start_date":"<三年前>","end_date":"<美东今天>"},
+             {"key":"intraday_INTC","symbol":"INTC","interval":"5min","include_actions":true,"start_date":"<三个月前>","end_date":"<最近一个已收盘的交易日>"}],
+ "params_json":"{\"mode\":\"company\",\"symbols\":[\"INTC\"],\"lang\":\"zh\"}",
+ "source_skill_files":["skills/xing-fundamental-analysis/scripts/fin_run.py","skills/xing-fundamental-analysis/scripts/key_levels.py"]}
+```
+  同一步可以再公开检索一次「它最近发生了什么」，然后直接写。**回答里市盈率、走势一句、上方压力一个价、下方支撑一个价，四样每家都要有**；程序说没算出来的写「没取到」。
+
+- 🔴 **并排比或认真看基本面的取法（「基本面怎么样」「A 和 B 哪个好」「最近几季增长」都用）：营收、净利、现金流、增速、利润率一次取齐，只调一次 `execute_python`，不一样一样取、不自己算。** 几家就写几组 `fin_/finq_/market_`：
+```
+{"code":"import fin_run\n\ndef main(data, params):\n    return fin_run.main(data, params)\n",
+ "datasets":[{"key":"fin_NVDA","type":"financial","symbol":"NVDA","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"ShareBasedCompensation","basis":"annual","period_count":1},{"metric":"NetIncome","basis":"ttm"},{"metric":"OperatingCashFlow","basis":"ttm"},{"metric":"CapitalExpenditures","basis":"ttm"}]},
+             {"key":"finq_NVDA","type":"financial","symbol":"NVDA","financial_inputs":[{"metric":"Revenue","basis":"quarterly","period_count":5},{"metric":"NetIncome","basis":"quarterly","period_count":5},{"metric":"GrossProfit","basis":"quarterly","period_count":5},{"metric":"OperatingIncomeLoss","basis":"quarterly","period_count":5},{"metric":"ShareBasedCompensation","basis":"quarterly","period_count":5}]},
              {"key":"market_NVDA","symbol":"NVDA","interval":"1d","start_date":"<一个月前>","end_date":"<最近一个已收盘的交易日>"},
              …AMD 同样三份…],
  "params_json":"{\"mode\":\"compare\",\"symbols\":[\"NVDA\",\"AMD\"],\"lang\":\"zh\"}",
@@ -36,7 +48,7 @@ display_description: 公司靠什么赚钱、财务质量、和同行比
 
 | 用户在问 | 必须有 |
 |---|---|
-| 这家公司怎么样（随口一问） | 一句现状判断；两三个最要紧的数（营收增速、利润率、现金和负债里挑）；**市盈率（写明按最近四季还是预期）和现在的走势一句（在哪条线上方 / 下方，最近的支撑压力各一个价，同一步调技术面程序取）**；最大的一个风险；接下来该盯的一件事。短，30 秒内 |
+| 这家公司怎么样（随口一问） | 一句现状判断；两三个最要紧的数（营收增速、利润率、现金和负债里挑）；**市盈率（写明按最近四季还是预期）和现在的走势一句（在哪条线上方 / 下方，最近的支撑压力各一个价，上面那一次调用里就有）**；最大的一个风险；接下来该盯的一件事。短，30 秒内 |
 | 基本面怎么样（认真问） | **财务安不安全先说**（现金、有息负债、利息盖不盖得住；查过没问题也要说一句「查了这几样，没发现硬伤」；没取到就说缺哪样）→ 增长（近几年和最近几季，带同比）→ 赚钱能力（毛利率、营业利润率、自由现金流）→ 护城河有没有证据 → 现在的价格要求它做到什么（市盈率，写明每股收益和截到哪一季）→ **最强的反方理由** → 什么情况下要重新看 |
 | 最近一季财报怎么样 | 第一句结论；营收、每股收益、毛利率各带同比；和市场预期比（取不到就说取不到，不许把「比去年好」说成「超预期」）；哪块业务好、哪块拖；下季指引；财报后股价怎么反应（写清是哪个交易日） |
 | A 和 B 哪个好 | 先说两家可不可比；同一期、同一口径的几个数并排；各自强在哪；**一句话：看重什么选哪个**。用户直接问「你选哪个」，给你的倾向和理由，说清这是在什么前提下 |

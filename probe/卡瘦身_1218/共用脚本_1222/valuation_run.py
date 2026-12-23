@@ -23,6 +23,7 @@ import math
 
 import calc_valuation
 import data_check
+import fin_run
 
 ALLOWED = {"items", "revenue_hist", "revenue_hist_unit", "eps_hist", "splits", "as_of", "deduct_sbc", "rf_pct", "erp_pct",
            "growth_pct", "terminal_pct", "discount_pct", "lang"}
@@ -76,31 +77,33 @@ def _from_financials(fin):
         if not isinstance(rows, list) or not rows:
             continue
         name = FIN_MAP.get(metric)
+        if metric.startswith("EarningsPerShare"):
+            continue                     # 每股收益只给「自己过去的市盈率」那把尺子用，不进百万美元的表
         if metric == "Revenue":
             ann = [r for r in rows if str(r.get("basis")) == "annual"]
             if len(ann) >= 2:
                 ann.sort(key=lambda r: str(r.get("period_end")))
                 out["revenue_hist"] = [float(r["value"]) for r in ann[-4:]]
-        q = sorted([r for r in rows if str(r.get("basis")) == "quarterly"], key=lambda r: str(r.get("period_end")))
-        if len(q) >= 5:
+        q = fin_run._quarters({"fields": {metric: rows}}, None, metric)     # 缺第四季就用全年减前三季补上
+        ya, pv = fin_run._year_ago(q), fin_run._back(q, 75, 105)
+        if q and ya:
             try:
-                a, b = float(q[-1]["value"]), float(q[-5]["value"])
+                a, b = float(q[-1]["value"]), float(ya["value"])
                 out["quarter"][metric] = {"最新一季": "%s %s（截至 %s）" % (q[-1].get("fiscal_year", ""), q[-1].get("fiscal_period", ""), str(q[-1].get("period_end"))[:10]),
                                           "值（百万美元）": round(a / 1e6, 1), "去年同季（百万美元）": round(b / 1e6, 1),
                                           "同比": ("%+.1f%%" % ((a / b - 1) * 100)) if b > 0 else "去年同季为负，不算同比"}
-                if len(q) >= 2 and float(q[-2]["value"]) > 0:
-                    out["quarter"][metric]["环比"] = "%+.1f%%" % ((a / float(q[-2]["value"]) - 1) * 100)
+                if pv and float(pv["value"]) > 0:
+                    out["quarter"][metric]["环比"] = "%+.1f%%" % ((a / float(pv["value"]) - 1) * 100)
             except Exception:
                 pass
         if not name:
             continue
-        cand = [x for x in rows if str(x.get("basis")) == "ttm"] or [x for x in rows if str(x.get("basis")) == "annual"]
+        v4 = fin_run._last4(q)
+        cand = [x for x in rows if str(x.get("basis")) == "ttm"]
+        if not cand and not (name in ("sbc", "operating_cf", "capex", "interest") and v4 is not None):
+            cand = sorted([x for x in rows if str(x.get("basis")) == "annual"], key=lambda x: str(x.get("period_end")), reverse=True)
         if not cand:      # 只有按季的（fin_q 那份）：流量项有 4 季就加成最近四季合计，其余只拿来算同比环比
-            if name in ("sbc", "operating_cf", "capex", "interest") and len(q) >= 4:
-                try:
-                    v4 = sum(float(x["value"]) for x in q[-4:])
-                except Exception:
-                    continue
+            if name in ("sbc", "operating_cf", "capex", "interest") and v4 is not None:
                 out["items"].append({"name": name, "value": v4, "unit": "美元", "period": "ttm",
                                      "period_end": str(q[-1].get("period_end") or "")[:10], "source": "公司披露（平台财务数据集，最近四季相加）"})
             continue
@@ -144,6 +147,8 @@ def main(data=None, params=None):
         c = chk["能用的数（百万美元 / 百万股）"]
         u = chk.get("每项截到哪、从哪来") or {}
         for n in ("operating_cf", "capex", "sbc"):     # 现金流一律最近四季合计，同一只票问几遍口径都一样（《1461》特斯拉 29.97 对 45）
+            if n == "sbc" and n in c and str(u.get(n, {}).get("口径", "")).lower() in ("fy", "财年"):
+                continue        # 股权激励四季凑不齐时用最近一个财年的，比当成 0 强（下面口径里写明）
             if n in c and str(u.get(n, {}).get("口径", "")).lower() not in ("ttm", "最近四季"):
                 c.pop(n)
                 chk.setdefault("问题", [])
@@ -218,7 +223,7 @@ def main(data=None, params=None):
         if fin.get("quarter"):
             out["最新一季（平台财报数据，同比 / 环比已算好）"] = fin["quarter"]
             m = {"Revenue": "营收", "NetIncome": "净利润"}
-            out["最新一季一句话"] = "；".join("%s %s 百万美元，同比 %s" % (m.get(k, k), v["值（百万美元）"], v["同比"]) for k, v in fin["quarter"].items())
+            out["最新一季一句话"] = "；".join("%s %s 百万美元，同比 %s" % (m.get(k, k), v["值（百万美元）"], v["同比"]) for k, v in fin["quarter"].items() if k in m)
         out["估值"] = val
         try:
             a = val["算出来的"]; lo, hi = a["区间（每股）"]; mid = a["基准值（每股）"]; g = a["前 5 年增长率（%）"]
@@ -246,6 +251,32 @@ def main(data=None, params=None):
             pass
         out["这次的口径"] = how
         zh = (val.get("中文") or "") if isinstance(val, dict) else ""
+        # 第二把尺子：按它自己过去的市盈率 / 市销率给的区间，和现金流折现并排（《1483》第 10 题：折现 21~33 对现价 206 没把关就报了）
+        band = None
+        try:
+            sym = str((data.get("market") or {}).get("symbol") or "这只").upper()
+            qk = fin_run._quick(sym, {"financials": data.get("financials"), "fin_q": data.get("fin_q"), "market": data.get("market")}, {})
+            band = qk.get("按它自己过去的估值算的合理价")
+            if band:
+                out["第二把尺子：按它自己过去的估值"] = dict(band, 现价落在哪=qk.get("现价落在哪"))
+        except Exception:
+            pass
+        gate = out.get("先把关（差太多，不许直接报成结论）")
+        if gate:
+            out.pop("三种情况（照这个说，每种配一两条业务假设）", None)
+            out.pop("现价和中档比（照这句说，不要自己换算）", None)
+            head = "现金流折现这把尺子不适合这家公司现在的样子（按过去的增长算只值 %.2f，现价 %.2f），不把它当合理价" % (mid, px)
+            if band:
+                head += "；合理价改用%s：大约 %s~%s，中间 %s，现价%s" % (band["尺子"], band["偏低"], band["偏高"], band["中间"], qk.get("现价落在哪", ""))
+            out["结论照这句说"] = head + "。"
+            out["中文"] = head + "。" + "；".join("%s：%s" % kv for kv in how.items()) + "。"
+            return out
+        if band and fcf <= 0:
+            out["结论照这句说"] = "这家公司最近四季的自由现金流是负的（%s 百万美元），现金流折现算不出数；合理价用%s：大约 %s~%s，中间 %s，现价%s。" % (
+                round(fcf), band["尺子"], band["偏低"], band["偏高"], band["中间"], qk.get("现价落在哪", ""))
+            zh += " " + out["结论照这句说"]
+        elif band:
+            zh += " 第二把尺子（%s）：大约 %s~%s，中间 %s。" % (band["尺子"], band["偏低"], band["偏高"], band["中间"])
         out["中文"] = "；".join("%s：%s" % kv for kv in how.items()) + "。" + zh + ((" " + out["现价和中档比（照这句说，不要自己换算）"] + "。") if out.get("现价和中档比（照这句说，不要自己换算）") else "") + (" " + chk["中文"] if chk.get("问题") != "没有" or chk.get("历史市盈率区间") else "")
         return out
     except Exception as e:

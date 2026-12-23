@@ -545,7 +545,7 @@ def main(data, params=None):
             pass
         if coin:
             try:
-                cb = _coin_block(full, out, p.get("capital"), coins, cost)
+                cb = _coin_block(full, out, p.get("capital") or (None if coins else 100000), coins, cost)
                 if cb:
                     out = {"币的数量和动作（按枚算好了，可以是小数；回答用这里的数，不用别处写「股」的数）": cb, **out}
             except Exception:

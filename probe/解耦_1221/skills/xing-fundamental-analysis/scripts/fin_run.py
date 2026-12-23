@@ -16,11 +16,16 @@
     actual_eps    可不给：数据集里有稀释每股收益就用数据集的
     guidance      财报速读用：{"NVDA":{"next_q_revenue":[63700,66300],"consensus_next_q_revenue":62000,"source":"…"}}（百万美元）
     release       财报速读用：{"NVDA":{"date":"2026-11-19","timing":"盘后"}}  盘后 → 看下一个交易日，盘前/盘中 → 看当天
-    mode "quick"  「值多少钱」快答：要 finq_<代码>（含 EarningsPerShareDiluted quarterly×12、Revenue quarterly×5）和 market_<代码>（三年日线）
+    mode "quick"  「值多少钱」快答：要 finq_<代码>（EarningsPerShareDiluted、NetIncome、Revenue 都 quarterly×12）、
+                  fin_<代码>（同样三项 annual×4，用来补公司不单独报的第四季）和 market_<代码>（三年日线）
+    mode "company" 「这家公司怎么样」：quick 那几份数据，加 GrossProfit、OperatingIncomeLoss quarterly×5、OperatingCashFlow / CapitalExpenditures ttm、
+                  intraday_<代码>（5 分钟线，三个月）；source_skill_files 里同时带 key_levels.py，走势和支撑压力一起给
     target        快答用：{"TSLA":{"avg":407,"forward_pe":180,"source":"…","date":"…"}}（检索到的分析师平均目标价、预期市盈率）
     market_cap    对比用（可不给）：{"NVDA":4500000}（百万美元），给了才算市盈率、市现率
     lang          "zh" / "en"
 """
+
+import datetime as _dt
 
 ALLOWED = {"target", "mode", "symbols", "consensus", "actual_eps", "guidance", "release", "market_cap", "lang"}
 
@@ -48,6 +53,67 @@ def _rows(fin, metric, basis):
     return sorted(rows, key=lambda r: str(r.get("period_end")))
 
 
+def _days(a, b):
+    """b 比 a 晚几天；日期读不出来给 None。"""
+    try:
+        return (_dt.date.fromisoformat(str(b)[:10]) - _dt.date.fromisoformat(str(a)[:10])).days
+    except Exception:
+        return None
+
+
+def _quarters(fq, fin, metric):
+    """按季的行，去重、按日期排好；公司不单独报第四季时，用全年减前三季补上（补的那行带 _derived）。"""
+    seen = {}
+    for r in _rows(fq, metric, "quarterly"):
+        ps, pe = r.get("period_start"), str(r.get("period_end"))[:10]
+        d = _days(ps, pe) if ps else None
+        if d is not None and not (75 <= d <= 105):     # 半年、九个月的累计数混进来就丢掉
+            continue
+        seen[pe] = r
+    for a in _rows(fin, metric, "annual") + _rows(fq, metric, "annual"):
+        end = str(a.get("period_end"))[:10]
+        if any(abs(_days(e, end) or 0) <= 10 for e in seen if _days(e, end) is not None):
+            continue
+        part = [r for e, r in seen.items() if 60 <= (_days(e, end) or 0) <= 290]
+        if len(part) == 3:
+            seen[end] = {"value": _f(a["value"]) - sum(_f(r["value"]) for r in part), "period_end": end, "basis": "quarterly",
+                         "fiscal_year": a.get("fiscal_year"), "fiscal_period": "Q4", "filed_at": a.get("filed_at"), "_derived": True}
+    return [seen[k] for k in sorted(seen)]
+
+
+def _back(rows, lo, hi, i=-1):
+    """从第 i 行往前找相隔 lo~hi 天的那一行（去年同季、上一季都按日期认，不按「往前数几行」认）。"""
+    if not rows:
+        return None
+    end = rows[i].get("period_end")
+    for r in rows:
+        d = _days(r.get("period_end"), end)
+        if d is not None and lo <= d <= hi:
+            return r
+    return None
+
+
+def _year_ago(rows):
+    return _back(rows, 350, 380)
+
+
+def _windows(rows):
+    """每一组连着的四个季度（中间缺一季就不算）。返回 [(截至日, 四季合计), …]。"""
+    out = []
+    for j in range(4, len(rows) + 1):
+        w = rows[j - 4:j]
+        gaps = [_days(w[k].get("period_end"), w[k + 1].get("period_end")) for k in range(3)]
+        if all(g is not None and 75 <= g <= 105 for g in gaps):
+            out.append((str(w[-1].get("period_end"))[:10], sum(_f(x["value"]) for x in w)))
+    return out
+
+
+def _last4(rows):
+    """最近四季合计；最新一季不在那四季里（中间缺一季）就给 None。"""
+    w = _windows(rows)
+    return w[-1][1] if w and rows and w[-1][0] == str(rows[-1].get("period_end"))[:10] else None
+
+
 def _pct(a, b):
     if a is None or b is None or b <= 0:
         return None
@@ -65,40 +131,43 @@ def _m(v):   # 美元 → 百万美元，一位小数
 def _one(sym, data):
     fin, fq = data.get("fin_" + sym) or data.get("financials"), data.get("finq_" + sym) or data.get("fin_q")
     out = {"代码": sym, "缺": []}
-    rq, nq = _rows(fq, "Revenue", "quarterly"), _rows(fq, "NetIncome", "quarterly")
-    if len(rq) >= 2:
+    rq, nq = _quarters(fq, fin, "Revenue"), _quarters(fq, fin, "NetIncome")
+    if rq:
         last = rq[-1]
         fd = str(last.get("filed_at") or "")[:10]
         out["最新一季"] = "%s %s（截至 %s%s）" % (last.get("fiscal_year", ""), last.get("fiscal_period", ""), str(last.get("period_end"))[:10], ("，%s 申报" % fd) if fd else "")
         a = _f(last["value"])
         out["营收（百万美元）"] = _m(a)
-        out["营收同比"] = _pct(a, _f(rq[-5]["value"])) if len(rq) >= 5 else None
-        out["营收环比"] = _pct(a, _f(rq[-2]["value"]))
-        if len(rq) < 5:
-            out["缺"].append("去年同季营收（按季少于 5 期）")
+        ya, pv = _year_ago(rq), _back(rq, 75, 105)
+        out["营收同比"] = _pct(a, _f(ya["value"])) if ya else None
+        out["营收环比"] = _pct(a, _f(pv["value"])) if pv else None
+        if not ya:
+            out["缺"].append("去年同季营收")
     else:
         out["缺"].append("按季营收")
     if nq:
         n = _f(nq[-1]["value"])
         out["净利润（百万美元）"] = _m(n)
-        out["净利润同比"] = _pct(n, _f(nq[-5]["value"])) if len(nq) >= 5 else None
+        out["净利润同比"] = _pct(n, _f(_year_ago(nq)["value"])) if _year_ago(nq) else None
         if rq and str(nq[-1].get("period_end"))[:10] == str(rq[-1].get("period_end"))[:10]:
             out["净利率"] = round(n / _f(rq[-1]["value"]) * 100, 1)
-            if len(nq) >= 5 and len(rq) >= 5 and _f(rq[-5]["value"]):
-                out["净利率去年同季"] = round(_f(nq[-5]["value"]) / _f(rq[-5]["value"]) * 100, 1)
+            ny, ry = _year_ago(nq), _year_ago(rq)
+            if ny and ry and _f(ry["value"]):
+                out["净利率去年同季"] = round(_f(ny["value"]) / _f(ry["value"]) * 100, 1)
     else:
         out["缺"].append("按季净利润")
     for m, k in (("GrossProfit", "毛利率"), ("OperatingIncomeLoss", "营业利润率")):
-        g = _rows(fq, m, "quarterly")
+        g = _quarters(fq, fin, m)
         if g and rq and str(g[-1].get("period_end"))[:10] == str(rq[-1].get("period_end"))[:10] and _f(rq[-1]["value"]):
             out[k] = round(_f(g[-1]["value"]) / _f(rq[-1]["value"]) * 100, 1)
-            if len(g) >= 5 and len(rq) >= 5 and _f(rq[-5]["value"]):
-                out[k + "去年同季"] = round(_f(g[-5]["value"]) / _f(rq[-5]["value"]) * 100, 1)
-    e = _rows(fq, "EarningsPerShareDiluted", "quarterly")
+            gy, ry = _year_ago(g), _year_ago(rq)
+            if gy and ry and _f(ry["value"]):
+                out[k + "去年同季"] = round(_f(gy["value"]) / _f(ry["value"]) * 100, 1)
+    e = _quarters(fq, fin, "EarningsPerShareDiluted")
     if e:
         out["稀释每股收益"] = round(_f(e[-1]["value"]), 2)
-        if len(e) >= 5:
-            out["稀释每股收益去年同季"] = round(_f(e[-5]["value"]), 2)
+        if _year_ago(e):
+            out["稀释每股收益去年同季"] = round(_f(_year_ago(e)["value"]), 2)
     ra = _rows(fin, "Revenue", "annual")
     if len(ra) >= 2:
         out["近几个财年营收（百万美元）"] = {str(r.get("fiscal_year") or str(r.get("period_end"))[:4]): _m(_f(r["value"])) for r in ra}
@@ -112,15 +181,19 @@ def _one(sym, data):
             ttm[k] = _m(_f(r[-1]["value"]))
             ttm["截至"] = str(r[-1].get("period_end"))[:10]
         else:
-            rq4 = _rows(fq, m, "quarterly")
-            if len(rq4) >= 4:      # 按季 4 期加成最近四季（股权激励按 ttm 有的公司会被平台退）
-                ttm[k] = _m(sum(_f(x["value"]) for x in rq4[-4:]))
+            v4 = _last4(_quarters(fq, fin, m))     # 连着四季才加（股权激励按 ttm 有的公司会被平台退）
+            an = _rows(fin, m, "annual") + _rows(fq, m, "annual")
+            if v4 is not None:
+                ttm[k] = _m(v4)
+            elif an:
+                ttm[k] = _m(_f(an[-1]["value"]))
+                ttm[k + "口径"] = "最近一个财年（四季凑不齐）"
     if ttm:
         if "经营现金流" in ttm and "资本开支" in ttm:
             ttm["自由现金流（扣股权激励）"] = round(ttm["经营现金流"] - abs(ttm["资本开支"]) - (ttm.get("股权激励") or 0), 1)
-        # 最近四季营收：按季加总（有 4 期才算）
-        if len(rq) >= 4:
-            rev4 = sum(_f(r["value"]) for r in rq[-4:]) / 1e6
+        # 最近四季营收：连着四季才加
+        if _last4(rq):
+            rev4 = _last4(rq) / 1e6
             ttm["营收"] = round(rev4, 1)
             if "净利润" in ttm:
                 ttm["净利率"] = round(ttm["净利润"] / rev4 * 100, 1)
@@ -154,12 +227,101 @@ def _reaction(bars, rel):
     return {"看的交易日": str(bars[idx].get("date"))[:10], "前一日收盘": c0, "当日收盘": c1, "涨跌": _s(_pct(c1, c0))}
 
 
+def _close_on(bars, d):
+    """那一天（休市就往前找最近一个交易日，最多 10 天）的收盘价。"""
+    hit = None
+    for b in bars:
+        bd = str(b.get("date"))[:10]
+        if bd > d:
+            break
+        hit = b
+    if hit is None or (_days(hit.get("date"), d) or 0) > 10:
+        return None
+    return _f(hit.get("close"))
+
+
+def _split_fix(e, n):
+    """拆股前申报的每股收益换成现在的股数口径：净利润 ÷ 每股收益 = 股数，股数一下翻 1.8 倍以上就是拆股。"""
+    ni = {str(r.get("period_end"))[:10]: _f(r["value"]) for r in n}
+    out, k, prev = [], 1.0, None
+    for r in reversed(e):
+        d, v = str(r.get("period_end"))[:10], _f(r["value"])
+        sh = ni[d] / v if d in ni and v else None
+        if sh and sh > 0 and prev:
+            q = prev / sh
+            if q >= 1.8:
+                k *= round(q) if abs(q - round(q)) / q < 0.12 else q
+            elif q <= 0.55:
+                k /= round(1 / q) if abs(1 / q - round(1 / q)) * q < 0.12 else 1 / q
+        if sh and sh > 0:
+            prev = sh
+        out.append(dict(r, value=v / k))
+    return out[::-1]
+
+
+def _eps_series(fq, fin, bars):
+    """返回（现在的每股收益, 截至, 过去各时点市盈率, 口径）。先用连着四季的合计；凑不齐就用净利润除以股数；再不行用财年。"""
+    rowsq = {"fields": {m: [r for f in (fq, fin) if isinstance(f, dict) for r in ((f.get("fields") or {}).get(m) or [])] for m in ("NetIncome", "EarningsPerShareDiluted")}}
+    nq, eq_ = _rows(rowsq, "NetIncome", "quarterly"), _rows(rowsq, "EarningsPerShareDiluted", "quarterly")
+    na, ea = _rows(rowsq, "NetIncome", "annual"), _rows(rowsq, "EarningsPerShareDiluted", "annual")
+    both = sorted([dict(r, _b="q") for r in eq_] + [dict(r, _b="a") for r in ea], key=lambda r: str(r.get("period_end")))
+    nall = nq + na
+    if nall and both:
+        # 按季、按年各自配自己的净利润认拆股，再合到一起
+        nk = {("q", str(r.get("period_end"))[:10]): r for r in nq}
+        nk.update({("a", str(r.get("period_end"))[:10]): r for r in na})
+        e2, n2 = [], []
+        for i, r in enumerate(both):
+            d = "%04d" % i
+            x = nk.get((r["_b"], str(r.get("period_end"))[:10]))
+            e2.append(dict(r, _real=r.get("period_end"), period_end=d))
+            if x:
+                n2.append({"period_end": d, "value": x["value"]})
+        both = [dict(r, period_end=r["_real"]) for r in _split_fix(e2, n2)]
+    fx = {"fields": {"EarningsPerShareDiluted": both, "NetIncome": nall}}
+    eq2 = _quarters(fx, None, "EarningsPerShareDiluted")
+    ea2 = [r for r in both if r["_b"] == "a"]
+    w = _windows(eq2)
+    newest = str(eq2[-1].get("period_end"))[:10] if eq2 else ""
+    if not (w and w[-1][0] == newest):       # 每股收益缺一季：净利润四季合计 ÷ 最近一季的股数
+        nw = _windows(_quarters(fx, None, "NetIncome"))
+        last = eq2[-1] if eq2 else None
+        lv = _f(last["value"]) if last else None
+        ln = {str(r.get("period_end"))[:10]: _f(r["value"]) for r in nq}.get(newest)
+        if nw and lv and ln and ln / lv > 0 and nw[-1][0] == newest:
+            sh = ln / lv
+            w = [(d, v / sh) for d, v in nw]
+    kind = "最近四季合计"
+    if not w and ea2:
+        w = [(str(r.get("period_end"))[:10], _f(r["value"])) for r in ea2]
+        kind = "最近一个财年"
+    if not w:
+        return None, None, [], None
+    if len(w) < 3 and len(ea2) >= 3:
+        hs = [(str(r.get("period_end"))[:10], _f(r["value"])) for r in ea2]
+    else:
+        hs = w
+    pes = [_close_on(bars, d) / v for d, v in hs if v > 0 and _close_on(bars, d)]
+    return w[-1][1], w[-1][0], pes, kind
+
+
+def _band(now, hist, name):
+    h = sorted(hist)
+    n = len(h)
+    lo, mid, hi = h[n // 4], h[n // 2], h[min((n * 3) // 4, n - 1)]
+    b = {"偏低": round(now * lo, 2), "中间": round(now * mid, 2), "偏高": round(now * hi, 2), "用了几个时点": n, "尺子": "它自己过去的" + name}
+    if name == "市盈率":
+        b["倍数"] = "%.0f~%.0f 倍（中间 %.0f 倍）" % (lo, hi, mid)
+    b["说法"] = "这是按「它自己过去 %d 个财报时点的%s」给的区间，不是现金流折现；业绩变了区间就要变" % (n, name)
+    return b
+
+
 def _quick(sym, data, p):
     """「值多少钱」快答：现价、最近四季每股收益和市盈率、一年高低点、营收增速，加上检索到的分析师平均目标价。"""
     o = _one(sym, data)
     bars = o.pop("_bars")
     fq = data.get("finq_" + sym) or data.get("fin_q")
-    e = _rows(fq, "EarningsPerShareDiluted", "quarterly")
+    fin = data.get("fin_" + sym) or data.get("financials")
     res = {"代码": sym}
     px = o.get("现价")
     if px:
@@ -171,38 +333,29 @@ def _quick(sym, data, p):
             hi, lo = max(closes), min(closes)
             res["一年最高收盘"], res["一年最低收盘"] = hi, lo
             res["离一年高点"] = _s(_pct(px, hi))
-    if len(e) >= 4:
-        eps4 = round(sum(_f(x["value"]) for x in e[-4:]), 2)
-        res["最近四季每股收益"] = eps4
-        res["截至"] = str(e[-1].get("period_end"))[:10]
-        if px and eps4 > 0:
-            res["市盈率（最近四季）"] = round(px / eps4, 1)
-        elif eps4 <= 0:
-            res["市盈率（最近四季）"] = "最近四季亏损，没有市盈率"
-        if len(e) >= 8 or len(e) >= 5:
-            pass
-        # 自己过去的市盈率区间 × 现在的每股收益 = 快答的合理价区间（《1473》：问值多少钱要给一个价）
-        try:
-            pes = []
-            for j in range(4, len(e) + 1):
-                win = e[j - 4:j]
-                eps_t = sum(_f(x["value"]) for x in win)
-                end = str(win[-1].get("period_end"))[:10]
-                pb = [b for b in bars if str(b.get("date"))[:10] <= end]
-                if eps_t > 0 and pb:
-                    pes.append(_f(pb[-1].get("close")) / eps_t)
-            if len(pes) >= 3 and eps4 > 0:
-                pes.sort()
-                lo_, mid_, hi_ = pes[len(pes) // 4], pes[len(pes) // 2], pes[(len(pes) * 3) // 4]
-                res["按它自己过去的市盈率算的合理价"] = {"偏低": round(eps4 * lo_, 2), "中间": round(eps4 * mid_, 2), "偏高": round(eps4 * hi_, 2),
-                                                "用了几个季末": len(pes), "市盈率区间": "%.0f~%.0f 倍（中间 %.0f 倍）" % (lo_, hi_, mid_),
-                                                "说法": "这是「按它自己过去 %d 个季末的市盈率」给的区间，不是现金流折现；业绩变了这个区间就要变" % len(pes)}
-                if px:
-                    res["现价落在哪"] = "偏贵" if px > eps4 * hi_ else ("偏便宜" if px < eps4 * lo_ else "区间里面")
-        except Exception:
-            pass
+    eps4, end4, hist, base = _eps_series(fq, fin, bars)
+    if eps4 is not None:
+        res["每股收益"], res["每股收益口径"], res["截至"] = round(eps4, 2), base, end4
+        if eps4 <= 0:
+            res["市盈率"] = "亏损，没有市盈率"
+        elif px:
+            res["市盈率"] = round(px / eps4, 1)
+    band = None
+    if eps4 and eps4 > 0 and len(hist) >= 3:
+        band = _band(eps4, hist, "市盈率")
+    if band is None:      # 亏损、或每股收益凑不齐：换成「市值是营收的几倍」这把尺子
+        rv = _windows(_quarters(fq, fin, "Revenue")) or [(str(r.get("period_end"))[:10], _f(r["value"])) for r in _rows(fin, "Revenue", "annual")]
+        rh = [(_close_on(bars, d) / v) for d, v in rv if v > 0 and _close_on(bars, d)]
+        if len(rh) >= 3 and rv[-1][1] > 0:
+            band = _band(rv[-1][1], rh, "市销率")
+            band["提醒"] = "按股数没大变算的；这几年增发或回购多的公司会有偏差"
+    if band:
+        res["按它自己过去的估值算的合理价"] = band
+        if px:
+            res["现价落在哪"] = "偏贵" if px > band["偏高"] else ("偏便宜" if px < band["偏低"] else "区间里面")
+            res["现价比中间价"] = _s(_pct(px, band["中间"]))
     else:
-        res["缺"] = "按季每股收益不到 4 期，算不了市盈率"
+        res["缺"] = "历史每股收益和营收都凑不满 3 个时点，给不了合理价区间；改用分析师平均目标价说，并照实说明"
     for k in ("营收同比", "净利润同比", "毛利率", "最近财年营收同比", "三年营收年均增速"):
         if o.get(k) is not None:
             res[k] = o[k]
@@ -214,20 +367,72 @@ def _quick(sym, data, p):
         if _f(t.get("forward_pe")):
             res["预期市盈率"] = _f(t["forward_pe"])
     zh = "%s 现价 %s（%s）" % (sym, res.get("现价", "—"), res.get("现价日期", ""))
-    if isinstance(res.get("市盈率（最近四季）"), float):
-        zh += "，最近四季每股收益 %s，市盈率 %s 倍" % (res["最近四季每股收益"], res["市盈率（最近四季）"])
+    if isinstance(res.get("市盈率"), float):
+        zh += "，%s每股收益 %s，市盈率 %s 倍" % ("最近四季" if res["每股收益口径"] == "最近四季合计" else "最近一个财年", res["每股收益"], res["市盈率"])
     if res.get("预期市盈率"):
         zh += "，预期市盈率 %s 倍" % res["预期市盈率"]
     if res.get("营收同比") is not None:
         zh += "；最近一季营收同比 %s" % _s(res["营收同比"])
     if res.get("离一年高点"):
         zh += "；离一年高点 %s" % res["离一年高点"]
-    fv = res.get("按它自己过去的市盈率算的合理价")
-    if fv:
-        zh += "；按它自己过去 %d 个季末的市盈率（%s），合理价大约 %s~%s（中间 %s），现价%s" % (fv["用了几个季末"], fv["市盈率区间"], fv["偏低"], fv["偏高"], fv["中间"], res.get("现价落在哪", ""))
+    if band:
+        zh += "；按%s%s，合理价大约 %s~%s（中间 %s），现价%s" % (band["尺子"], ("（%s）" % band["倍数"]) if band.get("倍数") else "", band["偏低"], band["偏高"], band["中间"], res.get("现价落在哪", ""))
     if res.get("分析师平均目标价"):
         zh += "；分析师平均目标价 %s，比现价 %s（%s）" % (res["分析师平均目标价"], res["目标价比现价"], res["目标价来源"])
     res["中文"] = zh + "。"
+    return res
+
+
+def _levels(sym, data, bars, p):
+    """走势和支撑压力：直接用技术面那支程序，和用户单问「能不能买」时是同一套价位。"""
+    try:
+        import key_levels
+    except Exception:
+        return None
+    mk = data.get("market_" + sym) or data.get("market")
+    if not bars or not isinstance(mk, dict):
+        return None
+    cut = str(_shift_year(str(bars[-1].get("date"))[:10]))
+    one = dict(mk)
+    for k in ("bars", "data", "rows", "candles", "items", "prices", "results"):
+        if isinstance(one.get(k), list):
+            one[k] = [b for b in one[k] if str(b.get("date"))[:10] >= cut]
+            break
+    d = {"market": one}
+    intra = data.get("intraday_" + sym) or data.get("intraday")
+    if intra:
+        d["intraday"] = intra
+    try:
+        r = key_levels.main(d, {"symbol": sym, "need": "levels", "lang": str(p.get("lang") or "zh")})
+    except Exception:
+        return None
+    if not isinstance(r, dict) or r.get("error"):
+        return None
+    for k, v in r.items():
+        if k.startswith("位置一行"):
+            return v
+    return None
+
+
+def _company(sym, data, p):
+    """「这家公司怎么样」：生意、贵不贵、走势和支撑压力，一次给全。"""
+    q = _quick(sym, data, p)
+    o = _one(sym, data)
+    bars = o.pop("_bars")
+    res = {"代码": sym, "贵不贵": q, "生意": o}
+    zh = q.get("中文", "")
+    t = o.get("最近四季合计（百万美元）") or {}
+    more = [("毛利率", o.get("毛利率")), ("营业利润率", o.get("营业利润率")), ("最近四季净利率", t.get("净利率")), ("最近四季自由现金流率（扣股权激励）", t.get("自由现金流率"))]
+    more = ["%s %s%%" % kv for kv in more if kv[1] is not None]
+    if more:
+        zh += "生意：" + "，".join(more) + "。"
+    lv = _levels(sym, data, bars, p)
+    if lv:
+        res["走势和支撑压力"] = lv
+        zh += "走势：" + str(lv.get("中文", ""))
+    else:
+        res["缺走势"] = "走势和支撑压力没算出来（缺行情或缺 key_levels.py）；照实说没取到，不要编价位"
+    res["中文"] = zh
     return res
 
 
@@ -248,12 +453,15 @@ def main(data=None, params=None):
         data = data or {}
         syms = [str(s).upper() for s in (p.get("symbols") or [])]
         if not syms:
-            syms = sorted({k.split("_", 1)[1].upper() for k in data if "_" in k and k.split("_", 1)[0] in ("fin", "finq", "market") and k != "fin_q"})
+            syms = sorted({k.split("_", 1)[1].upper() for k in data if "_" in k and k.split("_", 1)[0] in ("fin", "finq", "market", "intraday") and k != "fin_q"})
         if not syms:
             return {"error": "没认出是哪几家", "怎么办": "数据集 key 写成 fin_NVDA / finq_NVDA / market_NVDA，或传 symbols"}
         mode = p.get("mode") or ("compare" if len(syms) > 1 else "earnings")
         if mode == "quick":
             return _quick(syms[0], data, p)
+        if mode == "company":
+            each = [_company(x, data, p) for x in syms[:3]]
+            return each[0] if len(each) == 1 else {"每家": each, "中文": "\n".join(x["中文"] for x in each)}
         en = str(p.get("lang") or "").lower() == "en"
         res = {"模式": "财报速读" if mode == "earnings" else "并排比", "每家": []}
         zh = []

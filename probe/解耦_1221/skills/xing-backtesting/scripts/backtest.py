@@ -101,6 +101,25 @@ _PCT = r"(\d+(?:\.\d+)?)\s*(?:%|％|个点|个百分点)"
 _CN = {"一": 1, "两": 2, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "半": 0.5}
 
 
+def _dip_from_high(bars, pct=5):
+    """从高点每再跌一档 X% 就算一次：−X%、−2X%、−3X%…各算一次；收盘创新高以后重新数。只用当天和以前的收盘。"""
+    p = float(pct) / 100
+    peak, hit, out = None, 0, []
+    for b in bars:
+        c = float(b["close"])
+        if peak is None or c > peak:
+            peak, hit = c, 0
+            out.append(False)
+            continue
+        k = int((1 - c / peak) / p + 1e-9)
+        out.append(k > hit)
+        hit = max(hit, k)
+    return out
+
+
+backtest_rules.RULES["dip_from_high"] = (_dip_from_high, "从高点每跌 X%", ["从高点跌", "每跌", "回撤买"], {"pct": 5}, "收盘从最近高点每再跌一档 {pct}% 算一次，创新高后重新数")
+
+
 def _hold_from(t):
     m = _re3.search(r"(?:拿|持有|放|等)\s*(\d+|[一两二三四五六半])\s*(个)?\s*(交易日|天|日|周|星期|个月|月|年)", t)
     if not m:
@@ -139,10 +158,14 @@ def _read_text(t):
         x = float(m.group(1))
         if _re3.search(r"连跌|连续|均线|日线", t):
             return None
-        if _re3.search(r"从高点|高点回|高位回|回撤|回落|回调|累计|每周|一周|每月|一个月跌|单周|单月", t):
-            o["note"] = "你说的是一段时间里合起来跌 %g%%（从高点回落，或者一周、一个月里跌），现成的规则里没有这一条。下面是按最接近的一种算的：单日收盘比前一天跌 %g%% 或更多。两者不是一回事，照实告诉用户这是近似。" % (x, x)
-        o["set"] = {"rule": "big_drop", "rule_args": {"pct": x}}
-        o["say"] = "我按「单日收盘比前一天跌 %g%% 或更多，第二天开盘买」算的。" % x
+        if _re3.search(r"每周|一周|单周|每月|单月|一个月跌", t):
+            o["note"] = "你说的是一周或一个月里合起来跌 %g%%，现成的规则里没有这一条，下面用「从高点每跌 %g%%」这种最接近的算。" % (x, x)
+        if _re3.search(r"单日|一天|当天|当日|一日|日内|大跌|暴跌", t):
+            o["set"] = {"rule": "big_drop", "rule_args": {"pct": x}}
+            o["say"] = "我按「单日收盘比前一天跌 %g%% 或更多，第二天开盘买」算的。" % x
+        else:
+            o["set"] = {"rule": "dip_from_high", "rule_args": {"pct": x}}
+            o["say"] = "我按「收盘从最近高点每跌 %g%% 算一次（跌 %g%%、%g%%、%g%%…各一次，创新高后重新数），第二天开盘买」算的。" % (x, x, 2 * x, 3 * x)
     if hd:
         o["set"]["hold_days"] = hd
         o["say"] = o["say"][:-1] + "，" + hs + "。"
