@@ -252,7 +252,7 @@ def _split_fix(e, n):
     out, k, prev = [], 1.0, None
     for r in reversed(e):
         d, v = str(r.get("period_end"))[:10], _f(r["value"])
-        sh = ni[d] / v if d in ni and v else None
+        sh = ni[d] / v if d in ni and abs(v) >= 0.05 else None      # 每股收益只有几分钱时，四舍五入会让股数差很多，不拿它认拆股
         if sh and sh > 0 and prev:
             q = prev / sh
             if q >= 1.8:
@@ -293,7 +293,7 @@ def _eps_series(fq, fin, bars):
     nw = _windows(nqs)
     if nw and not (w and w[-1][0] >= nw[-1][0]):     # 平台按季不给每股收益：最近四季净利润 ÷ 股数（股数 = 最近一期净利润 ÷ 每股收益）
         nd = {(b_, str(r.get("period_end"))[:10]): _f(r["value"]) for b_, rs in (("q", nq), ("a", na)) for r in rs}
-        for r in reversed(both):
+        for r in sorted(both, key=lambda r: (abs(_f(r["value"])) >= 0.3, str(r.get("period_end"))), reverse=True):   # 最近一期、且每股收益不太小的（英特尔 2025 年 −0.06，拿它除股数会偏）
             v, n_ = _f(r["value"]), nd.get((r["_b"], str(r.get("period_end"))[:10]))
             if v and n_ and n_ / v > 0:
                 w = [(d, x / (n_ / v)) for d, x in nw]
@@ -444,6 +444,8 @@ def _company(sym, data, p):
     zh = q.get("中文", "")
     t = o.get("最近四季合计（百万美元）") or {}
     more = [("毛利率", o.get("毛利率")), ("营业利润率", o.get("营业利润率")), ("最近四季净利率", t.get("净利率")), ("最近四季自由现金流率（扣股权激励）", t.get("自由现金流率"))]
+    if o.get("毛利率") is None:
+        res["毛利率"] = "这家公司没单列毛利，改看营业利润率"
     more = ["%s %s%%" % kv for kv in more if kv[1] is not None]
     if more:
         zh += "生意：" + "，".join(more) + "。"
