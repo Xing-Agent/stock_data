@@ -146,7 +146,10 @@ def _plan_buy(full, n, cost, last, by_plan=False):
     try:
         _b0 = _first(full, "第二种走法：突破") or _breakout(full, 0) or {}
         _bp = _b0.get("突破位") if isinstance(_b0.get("突破位"), (int, float)) else None
-        if str(lp.get("这一段的状态", "")).startswith("有效"):
+        sp_ = _bounce_plan(full)                   # V0.30.2：下跌行情里先认逆势单，它代替做多计划（卡里就是这么说的）
+        if sp_ and sp_["买点"] * 0.997 <= cost <= sp_["买点"] + tol:
+            which = ("支撑位抢反弹", "the bounce plan at support", sp_["止损"], sp_["第一目标"])
+        if which is None and not sp_ and str(lp.get("这一段的状态", "")).startswith("有效"):
             wz = lp.get("等待区") or {}
             near = _first(wz, "近的一头")
             far = _first(wz, "远的一头")
@@ -156,8 +159,7 @@ def _plan_buy(full, n, cost, last, by_plan=False):
         bp = bo.get("突破位")
         if which is None and isinstance(bp, (int, float)) and (abs(cost / bp - 1) <= 0.005 or bp <= cost <= bp + tol or (by_plan and cost >= bp * 0.995)):
             which = ("突破", "the breakout plan", bo.get("止损"), bo.get("第一目标"))
-        sp_ = _bounce_plan(full) if which is None else None
-        if sp_ and (by_plan or sp_["买点"] * 0.997 <= cost <= sp_["买点"] + tol):
+        if which is None and sp_ and by_plan:
             which = ("支撑位抢反弹", "the bounce plan at support", sp_["止损"], sp_["第一目标"])
     except Exception:
         which = None
@@ -591,14 +593,16 @@ def main(data, params=None):
                 six = _first(lp, "照这六行排")
                 dead = _first(lp, "🔴 这一段已经失效")
                 bo_ = _first(out, "第二种走法")
+                sp = _bounce_plan(full) if any(k.startswith("下跌行情里") for k in out) else None
+                if sp:                            # 下跌行情里只留逆势单这一份，正常的等回踩计划不再并排给（两份数会打架）
+                    six = None
                 zs, es = [], []
                 if isinstance(six, dict):
                     cut = lambda t: _re.split(r"[（，,]", str(t))[0].strip()
                     zs.append("等回踩：等 %s 一带，1 小时线出止跌信号再进，止损 %s，第一目标 %s；%s。" % (six.get("等待区"), cut(six.get("止损")), cut(six.get("第一目标")), six.get("什么算错")))
                     nums = _re.findall(r"[0-9]+(?:\.[0-9]+)?", str(six.get("等待区")))
                     es.append("Pullback: wait for %s, enter on a 1-hour reversal signal, stop %s, first target %s." % (" to ".join(nums[:2]), cut(six.get("止损")), cut(six.get("第一目标"))))
-                sp = _bounce_plan(full) if any(k.startswith("下跌行情里") for k in out) else None
-                if sp and not isinstance(six, dict):
+                if sp:
                     out["他要是照支撑位抢反弹那份买了（成交价高一点也算），止损就用这一条，不换成保护线"] = "止损 %s，日线收盘跌破就走，不补仓；第一目标 %s，到了先卖一半，剩下的止损挪到买入价。" % (sp["止损"], sp["第一目标"])
                     zs.append("等支撑（逆势单，仓位减半）：等 %s 附近，1 小时线出止跌信号再进，止损 %s，第一目标 %s。" % (sp["买点"], sp["止损"], sp["第一目标"]))
                     es.append("At support (counter-trend, half size): wait for %s, enter on a 1-hour reversal signal, stop %s, first target %s." % (sp["买点"], sp["止损"], sp["第一目标"]))
