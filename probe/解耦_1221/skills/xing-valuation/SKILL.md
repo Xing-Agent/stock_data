@@ -32,14 +32,15 @@ display_description: 这家公司值多少、贵不贵、现价押了多高的�
 {"code":"import valuation_run\n\ndef main(data, params):\n    return valuation_run.main(data, params)\n",
  "datasets":[{"key":"market","symbol":"<代码>","interval":"1d","start_date":"<三年前>","end_date":"<最近一个已收盘的交易日>"},
              {"key":"bench","symbol":"SPY","interval":"1d","start_date":"<两年前>","end_date":"<最近一个已收盘的交易日>"},
-             {"key":"financials","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"NetIncome","basis":"annual","period_count":4},{"metric":"DilutedEPS","basis":"annual","period_count":4},{"metric":"OperatingCashFlow","basis":"ttm"},{"metric":"CapitalExpenditures","basis":"ttm"},{"metric":"ShareBasedCompensation","basis":"ttm"},{"metric":"InterestExpense","basis":"annual","period_count":1}]},
+             {"key":"financials","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"NetIncome","basis":"annual","period_count":4},{"metric":"DilutedEPS","basis":"annual","period_count":4},{"metric":"OperatingCashFlow","basis":"ttm"},{"metric":"CapitalExpenditures","basis":"ttm"},{"metric":"ShareBasedCompensation","basis":"ttm"}]},
              {"key":"fin_q","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"quarterly","period_count":6},{"metric":"NetIncome","basis":"quarterly","period_count":6}]},
              {"key":"balance","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"CashAndCashEquivalentsAtCarryingValue","basis":"quarterly","period_count":1},{"metric":"ShortTermInvestments","basis":"quarterly","period_count":1},{"metric":"MarketableSecuritiesCurrent","basis":"quarterly","period_count":1},{"metric":"LongTermDebt","basis":"quarterly","period_count":1},{"metric":"DebtCurrent","basis":"quarterly","period_count":1},{"metric":"OperatingLeaseLiability","basis":"quarterly","period_count":1},{"metric":"WeightedAverageDilutedShares","basis":"quarterly","period_count":1}]}],
  "params_json":"{\"as_of\":\"<美东今天>\"}",
  "source_skill_files":["skills/xing-valuation/scripts/valuation_run.py"]}
 ```
-- 🔴 **`datasets` 五份整段照抄，只换代码和日期**，不加指标、不改口径。现金、借款、股数、利息、股权激励都在里面，**不要再另外取任何财务数、不要先查后算**。
+- 🔴 **`datasets` 五份整段照抄，只换代码和日期**，不加指标、不改口径。现金、借款、股数、股权激励都在里面，**不要再另外取任何财务数、不要先查后算**。
 - 平台说参数不合格（is not valid under any of the given schemas）：多半抄漏了一个字段（最常漏 `"type":"financial"`），对着补齐，原样再发一次。
+- **平台报 `incomplete_price_data`：这只票上市不到三年**（比如 SNDK），把 `market` 的 `start_date` 改成一年前再发一次；还不行就用三个月前。不许因此改去别的工具一项项取。
 - **第一句照程序的「结论照这句说」写。** 数照程序，一个不改；程序列在「没取到的」里的，回答里点一句，不再去补取。
 - 程序真的没给出任何区间（没有「结论照这句说」），才改调一次 `calc_valuation.py` 倍数法（`"tool":"multiples"`，`metric` 用 `revenue` 或 `net_income`，同行倍数 `peers` 给 4 家以上）。
 - 日期：行情不带 `include_quote`，`end_date` 填最近一个已收盘的交易日。

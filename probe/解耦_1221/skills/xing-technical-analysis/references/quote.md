@@ -16,7 +16,7 @@
  "source_skill_files":["skills/xing-technical-analysis/scripts/key_levels.py"],
  "params_json":"{\"symbol\":\"NVDA\",\"lang\":\"zh\"}"}
 ```
-🔴 **日期这样填（填错平台会报错）：带 `include_quote` 的日线那份，`end_date` 填美东时间的今天**（北京时间早上 6 点前是美东的前一天）；不带 `include_quote` 的（5 分钟线那份）填最近一个已收盘的交易日。**调这个脚本报错了：照报错改一次再调**（说缺「today's cutoff」就是日线那份 `end_date` 没填美东今天）；还不行，把 `include_quote` 去掉再调一次。**不许自己写代码去算价位**；两次都不行就照实说「这次价位没算出来」，下一句再问时重新调，不要因为前面失败就不再调。
+🔴 **日期这样填（填错平台会报错）：带 `include_quote` 的日线那份，`end_date` 填美东时间的今天**（冬天北京时间下午 1 点前、夏天中午 12 点前，美东还是前一天；过了就和北京同一天）；不带 `include_quote` 的（5 分钟线那份）填最近一个已收盘的交易日。**调这个脚本报错了：照报错改一次再调**（说缺「today's cutoff」就是日线那份 `end_date` 没填美东今天）；还不行，把 `include_quote` 去掉再调一次。**不许自己写代码去算价位**；两次都不行就照实说「这次价位没算出来」，下一句再问时重新调，不要因为前面失败就不再调。
 
 用户说了手里有多少股、成本多少，加 `"shares"`、`"cost"`；说了本金加 `"capital"`。价位、股数只用它算出来的，一个不改。模板里日线那份的 `"include_quote":true` 会让平台把最新报价放进数据，脚本自己读来当现价，不用另调 `get_market_data`、也不用往 `params_json` 里放报价；BTC、ETH 直接用平台的现货行情（`asset_type` 写 `crypto`，盘中那份 `interval` 用 `4h`、`lookback_bars` 500），不用 IBIT、ETHA 代替。**平台返回 `data_unavailable`（盘中那份缺几根）**：把 `intraday` 那份的 `interval` 换成 `1h` 原样再调一次（脚本认得 1 小时线）；还不行就去掉 `intraday` 那份、只带日线再调一次。两步都走完才许说没算出来；能算出来就正常给价位，最多在最后带一句「盘中数据缺了几根」。
 - 基本面和新闻：最新一季财报、估值、近两周的大事，用平台工具和公开检索取，和上面那一步同时发出；带是哪一期、哪天公布的。
