@@ -66,7 +66,7 @@ def _template(data, p):
             day = str((b.get("date") or b.get("time") or b.get("timestamp") or "") if isinstance(b, dict) else b[0])[:10] or day
         except Exception:
             px = None
-        r = {"买什么": s, "占几成": "%g%%" % w, "多少钱": mon(amt), "上一个收盘": r2(px) if px else "没取到", "约几股": ("%.1f" % (amt / px) if amt / px < 20 else "%d" % int(amt / px)) if px else "没算", "一句理由": why}
+        r = {"买什么": s, "占几成": "%g%%" % w, "多少钱": mon(amt), "上一个收盘": r2(px) if px else "下单时看", "约几股": ("%.1f" % (amt / px) if amt / px < 20 else "%d" % int(amt / px)) if px else "钱数 ÷ 下单时的价", "一句理由": why}
         rows.append(r)
         zh.append("%s %g%%，%s 美元%s（%s）" % (s, w, mon(amt), ("，约 %s 股" % r["约几股"]) if px else "", why))
     cash = cap - used

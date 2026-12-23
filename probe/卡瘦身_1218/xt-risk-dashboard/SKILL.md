@@ -21,7 +21,6 @@ description: 风险看板（瘦版试验）。用户问一家公司「风险有�
 ```
 {"code":"import multi_levels\n\ndef main(data, params):\n    return multi_levels.main(data, params)\n",
  "datasets":[{"key":"market_VTI","symbol":"VTI","interval":"1d","include_actions":true,"start_date":"<一个月前>","end_date":"<最近一个已收盘的交易日>"},
-             {"key":"market_VXUS","symbol":"VXUS","interval":"1d","include_actions":true,"start_date":"<一个月前>","end_date":"<最近一个已收盘的交易日>"},
              {"key":"market_SGOV","symbol":"SGOV","interval":"1d","include_actions":true,"start_date":"<一个月前>","end_date":"<最近一个已收盘的交易日>"}],
  "params_json":"{\"template\":\"starter\",\"capital\":20000}",
  "source_skill_files":["skills/xt-risk-dashboard/scripts/multi_levels.py"]}
@@ -29,7 +28,7 @@ description: 风险看板（瘦版试验）。用户问一家公司「风险有�
 
 | 他问的 | `template` | `datasets` 换成哪几只 |
 |---|---|---|
-| 新手从哪开始、有一笔钱该买什么、想稳一点 | `starter` | VTI、VXUS、SGOV |
+| 新手从哪开始、有一笔钱该买什么、想稳一点 | `starter` | VTI、SGOV（VXUS 平台暂时没有行情，不要放，程序照样会给它的比例和钱数） |
 | 配一个科技股组合 | `tech5` | MSFT、GOOGL、AMZN、NVDA、AAPL |
 | 定投 QQQ 还是 SPY、每月定投什么 | `dca` | SPY（`capital` 填每月的钱） |
 | 别的主题、别的只数 | 不填 `template`，填 `"items":[{"symbol":"…","weight_pct":18,"why":"一句理由"},…]` | 你选的那几只：市值大、在赚钱、生意不重样，单只不超过 25%，留一到两成现金 |

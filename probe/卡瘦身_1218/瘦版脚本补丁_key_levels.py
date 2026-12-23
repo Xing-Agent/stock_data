@@ -121,6 +121,23 @@ def _first(d, prefix):
     return None
 
 
+def _support_plan(full, cap=0):
+    """V0.30.0：等回踩那一段已经走坏、日线又不是下跌时，用最近的支撑给一份明确的回踩计划。
+    原来程序只说「没有位置」，小星自己拿支撑位拼一个（英伟达 125.52 买、117.83 止损），下一轮再问就换成保护线，前后对不上（《1527》《1530》）。
+    止损取支撑下 1 个 ATR，和做空条件单的「压力上方 1 个 ATR」对称；第一目标取上方离买点至少 1 个 ATR 的第一档阻力。"""
+    lp = ((full.get("计划") or {}).get("long") or {})
+    if not isinstance(_first(lp, "🔴 这一段已经失效"), dict) or "下跌" in str(full.get("日线行情") or ""):
+        return None
+    a, px = float(full.get("ATR14") or 0), _px(full)
+    sup = [float(x[0]) for x in (_first(full, "下方支撑") or []) if float(x[0]) < px]
+    if a <= 0 or not sup:
+        return None
+    s = max(sup)
+    ups = [float(x[0]) for x in (_first(full, "上方阻力") or []) if float(x[0]) >= s + a]
+    cap = float(cap or 0) or 100000.0
+    return {"买点": r2(s), "止损": r2(s - a), "第一目标": r2(min(ups) if ups else s + 2 * a), "股数": int(min(cap * 0.005 / a, cap * 0.25 / s)), "本金": cap}
+
+
 def _plan_buy(full, n, cost, last, by_plan=False):
     """用户的买入价落在回踩那套的等待区里、或贴着突破位：止损、目标、分步全用那一套自己的，不按现价重算。"""
     lp = ((full.get("计划") or {}).get("long") or {})
@@ -139,6 +156,9 @@ def _plan_buy(full, n, cost, last, by_plan=False):
         bp = bo.get("突破位")
         if which is None and isinstance(bp, (int, float)) and (abs(cost / bp - 1) <= 0.005 or bp <= cost <= bp + tol or (by_plan and cost >= bp * 0.995)):
             which = ("突破", "the breakout plan", bo.get("止损"), bo.get("第一目标"))
+        sp_ = _support_plan(full) if which is None else None
+        if sp_ and (by_plan or sp_["买点"] * 0.997 <= cost <= sp_["买点"] + tol):
+            which = ("回踩", "the pullback plan", sp_["止损"], sp_["第一目标"])
     except Exception:
         which = None
     if not which or not isinstance(which[2], (int, float)) or not isinstance(which[3], (int, float)):
@@ -575,6 +595,17 @@ def main(data, params=None):
                     zs.append("等回踩：等 %s 一带，1 小时线出止跌信号再进，止损 %s，第一目标 %s；%s。" % (six.get("等待区"), cut(six.get("止损")), cut(six.get("第一目标")), six.get("什么算错")))
                     nums = _re.findall(r"[0-9]+(?:\.[0-9]+)?", str(six.get("等待区")))
                     es.append("Pullback: wait for %s, enter on a 1-hour reversal signal, stop %s, first target %s." % (" to ".join(nums[:2]), cut(six.get("止损")), cut(six.get("第一目标"))))
+                sp = None if any(k.startswith("下跌行情里") for k in out) else _support_plan(full, p.get("capital"))
+                if sp and not isinstance(six, dict):
+                    cut = lambda t: str(t)
+                    six = {"止损": sp["止损"], "第一目标": sp["第一目标"]}
+                    zs.append("等回踩：等 %s 附近（下方最近的支撑），1 小时线出止跌信号再进，止损 %s，盘中跌到就走，第一目标 %s；按 %s美元本金、这笔最多亏 0.5%%，约 %d 股；还没买之前日线收盘跌破 %s，这份计划作废。" % (
+                        sp["买点"], sp["止损"], sp["第一目标"], "%g 万" % (sp["本金"] / 10000.0), sp["股数"], sp["买点"]))
+                    es.append("Pullback: wait for %s (nearest support), enter on a 1-hour reversal signal, stop %s, first target %s, about %d shares at 0.5%% risk; void on a daily close below %s before entry." % (sp["买点"], sp["止损"], sp["第一目标"], sp["股数"], sp["买点"]))
+                    if isinstance(out.get("计划"), dict) and "long" in out["计划"]:      # 相反的那段「没有等待区、止损、目标」不再一起返回
+                        out["计划"] = {k: v for k, v in out["计划"].items() if k != "long"}
+                        if not out["计划"]:
+                            out.pop("计划")
                 elif isinstance(dead, dict):
                     zs.append("等回踩：" + str(dead.get("中文", "")))
                     es.append("Pullback: " + str(dead.get("English", "")))
