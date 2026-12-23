@@ -168,6 +168,29 @@ def _from_balance(bal, merged):
     return items, lack
 
 
+def _implied(fcf, disc, term, net_debt, shares, px):
+    """现价撑得住，前五年每年要增长百分之几：和 calc_valuation 同一套两段折现（前 5 年 g，第 6~10 年线性降到永续），二分找 g。"""
+    try:
+        d, tg = disc / 100.0, term / 100.0
+        def per(g):
+            cf, v = float(fcf), 0.0
+            for y in range(1, 11):
+                gy = g if y <= 5 else g + (tg - g) * (y - 5) / 5.0
+                cf *= 1 + gy; v += cf / (1 + d) ** y
+            return (v + cf * (1 + tg) / (d - tg) / (1 + d) ** 10 - net_debt) / shares
+        if fcf <= 0 or d <= tg:
+            return None
+        lo, hi = -0.5, 3.0
+        if per(hi) < px:
+            return None
+        for _ in range(80):
+            m = (lo + hi) / 2
+            lo, hi = (m, hi) if per(m) < px else (lo, m)
+        return hi * 100
+    except Exception:
+        return None
+
+
 def main(data=None, params=None):
     try:
         p = dict(params or {})
@@ -326,10 +349,24 @@ def main(data=None, params=None):
         if gate:
             out.pop("三种情况（照这个说，每种配一两条业务假设）", None)
             out.pop("现价和中档比（照这句说，不要自己换算）", None)
-            head = "现金流折现这把尺子不适合这家公司现在的样子（按过去的增长算只值 %.2f，现价 %.2f），不把它当合理价" % (mid, px)
-            if band:
-                head += "；合理价改用%s：大约 %s~%s，现价%s" % (band["尺子"], band["偏低"], band["偏高"], qk.get("现价落在哪", ""))
-            head = ("%s：" % ("偏贵" if mid < px else "不贵，但要小心")) + head
+            # V0.29.9：差一倍以上时，折现那几个数一个都不返回（工单 C-1223-10：现价 205，研报里还列 24/29/35）；改说现价押了多高的增长
+            out.pop("估值", None); out.pop("先把关（差太多，不许直接报成结论）", None)
+            tg_ = float(p.get("terminal_pct") or 2.5)
+            imp = _implied(fcf, disc, tg_, debt - cash, c["shares"], px) if mid < px else None
+            rng = ("；按%s，大约 %s~%s，现价%s" % (band["尺子"], band["偏低"], band["偏高"], qk.get("现价落在哪", ""))) if band else ""
+            if mid < px:
+                if imp is None or imp >= 30 or not band:
+                    vd = "偏贵"
+                else:
+                    vd = "偏贵" if px > band["偏高"] else ("偏便宜" if px < band["偏低"] else "合理")
+                why = ("现价 %.2f 要它往后五年每年增长约 %.0f%% 才撑得住" % (px, imp)) if imp is not None else ("现价 %.2f 押的增长远高于它过去的样子" % px)
+                head = "%s：%s，差一点就撑不住这个价%s" % (vd, why, rng) if vd == "偏贵" else "%s：%s%s" % (vd, why, rng)
+            else:
+                head = "看着便宜，但要小心：按过去的增长往后推，算出来比现价 %.2f 高一倍以上，多半是利润正在景气高点，或市场担心它往后掉%s" % (px, rng)
+            if head.startswith("偏贵") and "便宜" in str(qk.get("现价落在哪", "")):
+                head += "（可那是增长更快的时候市场肯给的价，增长慢下来就给不了了）"
+            out["现价押了多高的增长（照这句说）"] = head
+            out["不给坏中好三个数的原因（用户问到才说）"] = "这家公司现在的现金流，和市场押的将来差太远，用现金流折现算出来的数没有参考价值"
             out["结论照这句说"] = head + "。"
             out["中文"] = head + "。" + "；".join("%s：%s" % kv for kv in how.items()) + "。最后写一行分析师平均目标价（照这次公开检索的结果写，带来源和日期；检索里没有就写「没查到分析师目标价」）。"
             return out
