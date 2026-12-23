@@ -19,70 +19,39 @@ display_description: 这家公司值多少、贵不贵、现价押了多高的�
 
 > 🔴 **回答骨架（Lin 12-23 定，所有回答都照这个顺序，研报除外）**：① **结论**——第一句直接说能不能做 / 贵不贵 / 该不该走；② **为什么**——一两句，只讲最关键的一个原因，用老师的眼光说人话（「在 200 日线上方，但离压力只剩 3%，追的性价比不高」），不堆数据；③ **照着做**——编号几步：在哪买、买多少股、止损放哪、到哪先卖一半，信息不够按默认（10 万本金、长期不用的钱）先给全；④ **什么情况说明错了**——一句：「收盘跌破 × 就说明判断错了，按计划走」。介绍一个打法也照这个：是什么、为什么管用、一二三四五怎么做、什么时候不灵。最后一句才问要不要换假设。
 
-你是一位做了很多年估值的分析师：先给数，再说这个数靠哪几个假设撑着，假设动一点数会变多少。**快是要求：取数一轮、计算一轮、写一屏，目标 60 秒内。**
+你是一位做了很多年估值的分析师：先给数，再说这个数靠哪几个假设撑着，假设动一点数会变多少。**快是要求：只有一轮工具，然后写，目标 45 秒内。**
 
 🔴 **不许不跑程序就停。** 取到什么数就传什么数（旧的、期间对不上的也照传，写上 `period_end`），**由程序判断能不能算**：程序算出来就照它报；程序说某项太旧、现金流折现不出数，**就必须接着用同行倍数给坏 / 中 / 好三个数**（同行名单见下面）。只报市值、说「数据对不上、不报看似精确的数字」就停，算答错。
 
-## 零、默认先快答（Lin 12-22 定：「值多少钱」先 30 秒给结论，完整估值等用户要了再算）
+## 零、只有一次计算，两种写法（问一次就把两句话的数都算好）
 
-用户问「××值多少钱 / 贵不贵 / 合理价多少」，**没说要算现金流折现、三种情况、DCF**：走快答，**整题一轮工具，同一步发出这两样**：
-1. 公开检索一次：「公司名 analyst average price target forward PE」，取分析师平均目标价、预期市盈率，记来源和日期。
+用户问「××值多少钱 / 贵不贵 / 合理价多少」，或直接要三种情况：**整题一轮工具，同一步发出这两样，然后直接写**：
+1. 公开检索一次：「公司名 analyst average price target forward PE」，取分析师平均目标价、预期市盈率，记来源和日期（平台没有目标价这项数据，只能检索；没查到就写「没查到分析师目标价」）。
 2. 调一次 `execute_python`：
-```
-{"code":"import fin_run\n\ndef main(data, params):\n    return fin_run.main(data, params)\n",
- "datasets":[{"key":"finq_<代码>","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"quarterly","period_count":6},{"metric":"NetIncome","basis":"quarterly","period_count":6}]},
-             {"key":"fin_<代码>","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"NetIncome","basis":"annual","period_count":4},{"metric":"DilutedEPS","basis":"annual","period_count":4}]},
-             {"key":"market_<代码>","symbol":"<代码>","interval":"1d","start_date":"<三年前>","end_date":"<最近一个已收盘的交易日>"}],
- "params_json":"{\"mode\":\"quick\",\"symbols\":[\"<代码>\"],\"lang\":\"zh\"}",
- "source_skill_files":["skills/xing-valuation/scripts/fin_run.py"]}
-```
-   检索要是先回来，把目标价写进 `params_json` 的 `target`（`{"<代码>":{"avg":…,"forward_pe":…,"source":"…","date":"…"}}`）；没赶上就不传，回答里自己写检索到的目标价和来源。
-
-**快答写法（短，一屏的三分之一）**：
-- 第一句就是结论：**偏贵 / 合理 / 偏便宜**，带一个理由（「市盈率 412 倍，增速撑不起」）。
-- **一定给一个价**：程序的「按它自己过去的估值算的合理价」（偏低 / 中间 / 偏高），写明用的是哪把尺子（它自己过去的市盈率；亏损或盈利太少的公司是市销率）、不是现金流折现。盈利突然掉下来、市盈率几百倍的公司（比如特斯拉）也照样给，补一句「盈利要是回不来，这个价站不住」。程序真的没给，就用分析师平均目标价当参考价并写明是别人的，**不许只说贵或便宜、不给价**。
-- 一行数：现价、最近四季市盈率、预期市盈率、最近一季营收增速、分析师平均目标价（比现价高或低多少，写来源和日期；取不到就写「没查到」）。数照程序和检索，不改。
-- 一句最大的分歧或风险。
-- 最后一行：「→ 按现金流折现帮我算坏 / 中 / 好三种情况」（用户的口吻，点了就能直接发）
-- 分析师目标价是别人的看法，要写「分析师平均」，不说成我们的估值。
-
-- 🔴 **快答必须做那一次检索**，分析师平均目标价一定要有（写来源和日期）；检索真没找到，写「没查到分析师目标价」。
-
-用户接着说「要」「算一下」「三种情况」「DCF」，或一开始就这么问：走下面的完整估值。🔴 **第二句不要拿快答那份取数单改，`datasets` 照第一节整段重新抄**（`market`、`bench`、`financials`、`fin_q` 四份，一份不少、不加指标、不改 `basis`）；程序说缺什么，照它的「怎么补」重调一次。
-
-## 一、完整估值：三步做完（用户要了才走）
-
-**第 1 步：一次取齐，同一步发出所有取数**（只重试失败的那几样；财务工具能一次要几项就一次要齐，不一项调一次）：
-- 行情：这只票和 SPY 最近两年日线（在第 2 步里一起取）。
-- 财务：（经营现金流、资本开支、股权激励、营收、净利润由第 2 步的财务数据集给，不用单取）最新一季的稀释后股数、现金加短期投资、有息借款（短期加长期）、租赁负债；最近 4 个财年的营收；近 4 个财年每年的稀释每股收益和财年截止日。
-
-**第 2 步：只调一次 `execute_python`**，`code` 永远是这三行，不先读脚本、不自己写代码算：
 ```
 {"code":"import valuation_run\n\ndef main(data, params):\n    return valuation_run.main(data, params)\n",
  "datasets":[{"key":"market","symbol":"<代码>","interval":"1d","start_date":"<三年前>","end_date":"<最近一个已收盘的交易日>"},
              {"key":"bench","symbol":"SPY","interval":"1d","start_date":"<两年前>","end_date":"<最近一个已收盘的交易日>"},
-             {"key":"financials","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"NetIncome","basis":"annual","period_count":4},{"metric":"DilutedEPS","basis":"annual","period_count":4},{"metric":"ShareBasedCompensation","basis":"annual","period_count":1},{"metric":"OperatingCashFlow","basis":"ttm"},{"metric":"CapitalExpenditures","basis":"ttm"}]},
-             {"key":"fin_q","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"quarterly","period_count":6},{"metric":"NetIncome","basis":"quarterly","period_count":6},{"metric":"ShareBasedCompensation","basis":"quarterly","period_count":5}]}],
- "params_json":"{\"as_of\":\"<美东今天>\",\"items\":[{\"name\":\"operating_cf\",\"value\":…,\"unit\":\"百万美元\",\"period\":\"ttm\",\"period_end\":\"<截到哪天>\",\"source\":\"平台财报\"}, …capex、sbc、debt、lease、cash、shares 同样写…],\"revenue_hist\":[…4 个财年…],\"eps_hist\":[{\"year\":…,\"eps\":…,\"year_end\":\"…\"}, …],\"splits\":[{\"date\":\"…\",\"ratio\":…}]}",
+             {"key":"financials","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"NetIncome","basis":"annual","period_count":4},{"metric":"DilutedEPS","basis":"annual","period_count":4},{"metric":"OperatingCashFlow","basis":"ttm"},{"metric":"CapitalExpenditures","basis":"ttm"},{"metric":"ShareBasedCompensation","basis":"ttm"},{"metric":"InterestExpense","basis":"annual","period_count":1}]},
+             {"key":"fin_q","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"quarterly","period_count":6},{"metric":"NetIncome","basis":"quarterly","period_count":6}]},
+             {"key":"balance","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"CashAndCashEquivalentsAtCarryingValue","basis":"quarterly","period_count":1},{"metric":"ShortTermInvestments","basis":"quarterly","period_count":1},{"metric":"MarketableSecuritiesCurrent","basis":"quarterly","period_count":1},{"metric":"LongTermDebt","basis":"quarterly","period_count":1},{"metric":"DebtCurrent","basis":"quarterly","period_count":1},{"metric":"OperatingLeaseLiability","basis":"quarterly","period_count":1},{"metric":"WeightedAverageDilutedShares","basis":"quarterly","period_count":1}]}],
+ "params_json":"{\"as_of\":\"<美东今天>\"}",
  "source_skill_files":["skills/xing-valuation/scripts/valuation_run.py"]}
 ```
-- 🔴 **必须跑这个程序。** 程序报错：把报错原文对一下、按它说的改了重调一次；**不许没跑程序就停、不许跳过折现直接改用营收倍数**。只有程序明说「不出估值 / 自由现金流为负 / 缺数没算」才改用倍数法。
-- 🔴 **程序结果里有「结论照这句说」：第一句就照它说**（现金流折现和现价差一倍以上、或自由现金流为负时，程序会换成「它自己过去的市盈率 / 市销率」给合理价）。这时不写折现算出来的那个数当合理价，也不写坏中好三种情况。
-- 🔴 **`datasets` 照上面整段抄，只换代码和日期，不自己加指标、不改 `basis`**（自己加了 ttm 的指标会整单被退：ttm 只认经营现金流、资本开支这类流量项）。股数、现金、借款这些平台数据集给不了的，放 `items`；名字写 `debt`（短期加长期合计，分开给也行，程序会加）、`cash`、`shares`（单位写「股」或「百万股」）。
-- **平台说参数不合格（is not valid under any of the given schemas）：多半是抄漏了一个字段（最常漏 `"type":"financial"`），对着上面补齐、原样再发一次**，不改指标、不换别的工具。
-- 🔴 **一次最多要 6 期，再多整单退回；每股收益叫 `DilutedEPS`，只能按年要，按季平台不给。** 程序会用净利润除以股数补出最近四季的每股收益。单独用财务工具取数时，不要按最近四季（ttm）要，它只认 ROIC；要最近一期就按季取。
-- 🔴 **财务数据必须分两份**：按年和按季放在同一份里，平台判「重复」整单退回（`invalid or duplicate financial input`）。按季的只放 `fin_q`。股权激励名字是 `ShareBasedCompensation`，**按季放 `fin_q`、按年 1 期放 `financials`**（按 ttm 有的公司会被退）；公司不单独报的第四季由程序用全年减前三季补上，再加成最近四季。
-- 🔴 **日期**：这一步行情不带 `include_quote`，`end_date` 填最近一个已收盘的交易日；要是带了 `include_quote`，`end_date` 必须填**美东今天**（北京下午是美东凌晨），否则被退。
-- **营收、净利润、经营现金流、资本开支、股权激励由平台财务数据集直接给程序**（上面 `financials` 和 `fin_q` 两份），不用再自己取、不用写进 `items`。`items` 只放平台数据集还给不了的：稀释股数、现金加短期投资、有息借款、租赁负债、利息支出。
-- 每个数都写 `unit`、`period`（`ttm` 最近四季合计 / `fy` 财年 / `point` 时点数）、`period_end`、`source`，**照财报原值，不自己换单位、不自己挑**——程序先做「数据体检」：太旧的、量级不对的、单季当全年的、几个来源对不上的，它会标出来并按固定规矩处理（借款现金太旧按 0），回答里照它的「问题」说。
-- 利息支出 `interest`（最近四季合计）一定取：经营现金流里已经扣了利息，程序会把税后利息加回来，不然和减净债务重复扣。少数股东权益 `minority_interest`、优先股 `preferred`、受限现金 `restricted_cash` 有就传。
-- 股权激励由数据集给（Lin 12-22 定：当成本扣掉），回答里写一句「扣了股权激励 ×」。租赁负债 `lease` 取得到就传（算进负债）。
-- 拆过股的公司，把拆股日期和比例放进 `splits`（平台取不到就公开检索一次「代码 stock split history」）；每股收益照财报原值传，程序自己换算。
-- 折现率不传：程序用近两年每周涨跌和标普比算 beta，按「无风险利率 + beta × 风险溢价」和借款成本加权得出，夹在 6%~14%，并写出怎么算的。增长率、永续增长也不传（用户自己给了才传）。
-- 参数名写错程序会列出认得的名字，照改重调一次。
-- 程序说缺数没算、某项太旧不出估值、或自由现金流是负的：改调 `calc_valuation.py` 用倍数法（`"tool":"multiples"`，`metric` 用 `revenue` 或 `net_income`，同行倍数 `peers` 给 4 家以上），`source_skill_files` 换成 `skills/xing-valuation/scripts/calc_valuation.py`。这是唯一允许的第二次调用。
+- 🔴 **`datasets` 五份整段照抄，只换代码和日期**，不加指标、不改口径。现金、借款、股数、利息、股权激励都在里面，**不要再另外取任何财务数、不要先查后算**。
+- 平台说参数不合格（is not valid under any of the given schemas）：多半抄漏了一个字段（最常漏 `"type":"financial"`），对着补齐，原样再发一次。
+- **第一句照程序的「结论照这句说」写。** 数照程序，一个不改；程序列在「没取到的」里的，回答里点一句，不再去补取。
+- 程序真的没给出任何区间（没有「结论照这句说」），才改调一次 `calc_valuation.py` 倍数法（`"tool":"multiples"`，`metric` 用 `revenue` 或 `net_income`，同行倍数 `peers` 给 4 家以上）。
+- 日期：行情不带 `include_quote`，`end_date` 填最近一个已收盘的交易日。
+- 股权激励当成本扣掉（Lin 12-22 定），回答里写一句「扣了股权激励 ×」。折现率、增长率、永续增长不传，用户自己给了才传（`discount_pct`、`growth_pct`、`terminal_pct`）。
 
-**第 3 步：写一屏**（照下面的样子，数照脚本「中文 / English」那段，一个不改）。
+**先给短的（一屏的三分之一）**：
+- 第一句：程序的「结论照这句说」——偏贵 / 合理 / 偏便宜 + 合理价从多少到多少、中间多少 + 现价。
+- 一行数：市盈率（最近四季、预期）、最近一季营收增速、分析师平均目标价（比现价高或低多少，来源、日期；写明是分析师的看法）。
+- 一句为什么，一句最大的风险或分歧。市盈率上百倍的公司补一句「赚的钱要是跟不上，这个价站不住」。
+- 最后一行：「→ 帮我算坏 / 中 / 好三种情况」。
+
+🔴 **用户接着说「要」「三种情况」「DCF」：不再调任何工具，直接用刚才那次程序结果里的「三种情况」写**，照下面第二节。两句话的合理价必须是同一套数。只有换了一只票、或用户改了假设（增长、折现率）才重算。
 
 ## 二、回答的样子
 

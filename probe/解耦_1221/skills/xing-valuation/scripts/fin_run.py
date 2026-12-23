@@ -314,12 +314,27 @@ def _eps_series(fq, fin, bars):
 def _band(now, hist, name):
     h = sorted(hist)
     n = len(h)
-    lo, mid, hi = h[n // 4], h[n // 2], h[min((n * 3) // 4, n - 1)]
+    def at(f):          # 点数少，两个点之间按比例取，不然中间值会贴着上沿（《1492》特斯拉 355 对 357）
+        x = f * (n - 1)
+        i = int(x)
+        return h[i] + (h[min(i + 1, n - 1)] - h[i]) * (x - i)
+    lo, mid, hi = at(.25), at(.5), at(.75)
     b = {"偏低": round(now * lo, 2), "中间": round(now * mid, 2), "偏高": round(now * hi, 2), "用了几个时点": n, "尺子": "它自己过去的" + name}
     if name == "市盈率":
         b["倍数"] = "%.0f~%.0f 倍（中间 %.0f 倍）" % (lo, hi, mid)
     b["说法"] = "这是按「它自己过去 %d 个财报时点的%s」给的区间，不是现金流折现；业绩变了区间就要变" % (n, name)
     return b
+
+
+def _shares(fin, fq):
+    """稀释股数：最近一期、每股收益不太小的那一期，净利润 ÷ 每股收益。"""
+    for b in ("annual", "quarterly"):
+        ni = {str(r.get("period_end"))[:10]: _f(r["value"]) for f in (fin, fq) for r in _rows(f, "NetIncome", b)}
+        for r in sorted(_rows(fin, "EarningsPerShareDiluted", b) + _rows(fq, "EarningsPerShareDiluted", b), key=lambda r: str(r.get("period_end")), reverse=True):
+            d, v = str(r.get("period_end"))[:10], _f(r["value"])
+            if d in ni and abs(v) >= 0.3 and ni[d] / v > 0:
+                return ni[d] / v, d
+    return None, None
 
 
 def _quick(sym, data, p):

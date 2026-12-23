@@ -25,36 +25,26 @@ display_description: 一页看懂一家公司或一季财报
 
 ## 二、第 1 步：一次发齐（同一步发出，只重试失败的；目标：整份研报 90 秒内）
 
-**只有两轮工具调用：这一轮取数，下一轮调一次程序，然后直接写。** 不一项一项地取，不取完再想起来补。这一轮同时发：
-- 财务工具：最新一季的稀释股数、现金加短期投资、有息借款、租赁负债、利息支出（最近四季）、股权激励（最近四季）；近 4 个财年每年的稀释每股收益和财年截止日；拆股记录。
-- 公开检索一次：最新财报的公司指引、发布后盘后 / 次日涨跌、有没有发布前的市场一致预期（搜「公司名 季度 earnings guidance consensus」）。事件研究再搜一次事件本身。
-- **营收（年度和最近 5 个季度）、净利润（最近 5 个季度）、经营现金流、资本开支不用取**：下一步程序从平台财务数据集直接拿，最新一季的同比、环比它会算好。
-
-## 三、第 2 步：只调一次程序（数据体检 + 最新一季同比 + 估值一起出）
-
+**整份研报只有一轮工具：下面几样同一步发出，回来就写。** 不一项一项地取，不取完再想起来补，不逐条取证。
+1. 公开检索一次：最新财报的公司指引、发布后盘后 / 次日涨跌、有没有发布前的市场一致预期（搜「公司名 季度 earnings guidance consensus」）。
+2. 公开检索一次：这家公司靠什么赚钱、最大的反方观点（事件研究改搜事件本身）。
+3. 调一次程序（数据体检、最新一季同比环比、估值一起出）：
 ```
 {"code":"import valuation_run\n\ndef main(data, params):\n    return valuation_run.main(data, params)\n",
  "datasets":[{"key":"market","symbol":"<代码>","interval":"1d","start_date":"<三年前>","end_date":"<最近一个已收盘的交易日>"},
              {"key":"bench","symbol":"SPY","interval":"1d","start_date":"<两年前>","end_date":"<最近一个已收盘的交易日>"},
-             {"key":"financials","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"NetIncome","basis":"annual","period_count":4},{"metric":"DilutedEPS","basis":"annual","period_count":4},{"metric":"ShareBasedCompensation","basis":"annual","period_count":1},{"metric":"OperatingCashFlow","basis":"ttm"},{"metric":"CapitalExpenditures","basis":"ttm"}]},
-             {"key":"fin_q","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"quarterly","period_count":6},{"metric":"NetIncome","basis":"quarterly","period_count":6},{"metric":"ShareBasedCompensation","basis":"quarterly","period_count":5}]}],
- "params_json":"{\"as_of\":\"<美东今天>\",\"items\":[{\"name\":\"operating_cf\",\"value\":…,\"unit\":\"百万美元\",\"period\":\"ttm\",\"period_end\":\"<截到哪天>\",\"source\":\"平台财报\"}, …capex、sbc、debt、lease、cash、shares 同样写…],\"revenue_hist\":[…4 个财年…],\"eps_hist\":[{\"year\":…,\"eps\":…,\"year_end\":\"…\"}, …],\"splits\":[{\"date\":\"…\",\"ratio\":…}]}",
+             {"key":"financials","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"NetIncome","basis":"annual","period_count":4},{"metric":"DilutedEPS","basis":"annual","period_count":4},{"metric":"OperatingCashFlow","basis":"ttm"},{"metric":"CapitalExpenditures","basis":"ttm"},{"metric":"ShareBasedCompensation","basis":"ttm"},{"metric":"InterestExpense","basis":"annual","period_count":1}]},
+             {"key":"fin_q","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"quarterly","period_count":6},{"metric":"NetIncome","basis":"quarterly","period_count":6}]},
+             {"key":"balance","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"CashAndCashEquivalentsAtCarryingValue","basis":"quarterly","period_count":1},{"metric":"ShortTermInvestments","basis":"quarterly","period_count":1},{"metric":"MarketableSecuritiesCurrent","basis":"quarterly","period_count":1},{"metric":"LongTermDebt","basis":"quarterly","period_count":1},{"metric":"DebtCurrent","basis":"quarterly","period_count":1},{"metric":"OperatingLeaseLiability","basis":"quarterly","period_count":1},{"metric":"WeightedAverageDilutedShares","basis":"quarterly","period_count":1}]}],
+ "params_json":"{\"as_of\":\"<美东今天>\"}",
  "source_skill_files":["skills/equity-research/scripts/valuation_run.py"]}
 ```
-- 🔴 **必须跑这个程序。** 程序报错：把报错原文对一下、按它说的改了重调一次；**不许没跑程序就停、不许跳过折现直接改用营收倍数**。只有程序明说「不出估值 / 自由现金流为负 / 缺数没算」才改用倍数法。
-- 🔴 **程序结果里有「结论照这句说」：第一句就照它说**（现金流折现和现价差一倍以上、或自由现金流为负时，程序会换成「它自己过去的市盈率 / 市销率」给合理价）。这时不写折现算出来的那个数当合理价，也不写坏中好三种情况。
-- 🔴 **`datasets` 照上面整段抄，只换代码和日期，不自己加指标、不改 `basis`**（自己加了 ttm 的指标会整单被退：ttm 只认经营现金流、资本开支这类流量项）。股数、现金、借款这些平台数据集给不了的，放 `items`；名字写 `debt`（短期加长期合计，分开给也行，程序会加）、`cash`、`shares`（单位写「股」或「百万股」）。
-- **平台说参数不合格（is not valid under any of the given schemas）：多半是抄漏了一个字段（最常漏 `"type":"financial"`），对着上面补齐、原样再发一次**，不改指标、不换别的工具。
-- 🔴 **一次最多要 6 期，再多整单退回；每股收益叫 `DilutedEPS`，只能按年要，按季平台不给。** 程序会用净利润除以股数补出最近四季的每股收益。单独用财务工具取数时，不要按最近四季（ttm）要，它只认 ROIC；要最近一期就按季取。
-- 🔴 **财务数据必须分两份**：按年和按季放在同一份里，平台判「重复」整单退回（`invalid or duplicate financial input`）。按季的只放 `fin_q`。股权激励名字是 `ShareBasedCompensation`，**按季放 `fin_q`、按年 1 期放 `financials`**（按 ttm 有的公司会被退）；公司不单独报的第四季由程序用全年减前三季补上，再加成最近四季。
-- 🔴 **日期**：这一步行情不带 `include_quote`，`end_date` 填最近一个已收盘的交易日；要是带了 `include_quote`，`end_date` 必须填**美东今天**（北京下午是美东凌晨），否则被退。
-- **营收、净利润、经营现金流、资本开支、股权激励由平台财务数据集直接给程序**（上面 `financials` 和 `fin_q` 两份），不用再自己取、不用写进 `items`。`items` 只放平台数据集还给不了的：稀释股数、现金加短期投资、有息借款、租赁负债、利息支出。
-- 每个数都写 `unit`、`period`（`ttm` 最近四季合计 / `fy` 财年 / `point` 时点数）、`period_end`、`source`，**照财报原值，不自己换单位、不自己挑**——程序先做「数据体检」：太旧的、量级不对的、单季当全年的、几个来源对不上的，它会标出来并按固定规矩处理（借款现金太旧按 0），回答里照它的「问题」说。
-- 利息支出 `interest`（最近四季合计）一定取：程序会把税后利息加回来。少数股东权益、优先股、受限现金有就传。
-- 股权激励由数据集给（Lin 12-22 定：当成本扣掉），回答里写一句「扣了股权激励 ×」。租赁负债 `lease` 取得到就传（算进负债）。
-- 拆过股的公司，把拆股日期和比例放进 `splits`（平台取不到就公开检索一次「代码 stock split history」）；每股收益照财报原值传，程序自己换算。
-- 折现率不传：程序用近两年每周涨跌和标普比算 beta，按「无风险利率 + beta × 风险溢价」和借款成本加权得出，夹在 6%~14%，并写出怎么算的。增长率、永续增长也不传（用户自己给了才传）。
-- 程序说缺数没算、或自由现金流是负的：改调同目录 `calc_valuation.py` 用倍数法（`"tool":"multiples"`）。增长率、利润率这些用 `calculate_arithmetic` 算，不心算，不自己写代码。
+- 🔴 **`datasets` 五份整段照抄，只换代码和日期**，不加指标、不改口径。现金、借款、股数、利息、股权激励都在里面，**不要再另外取任何财务数、不要先查后算**。
+- 平台说参数不合格（is not valid under any of the given schemas）：多半抄漏了一个字段（最常漏 `"type":"financial"`），对着补齐，原样再发一次。
+- **第一句照程序的「结论照这句说」写。** 数照程序，一个不改；程序列在「没取到的」里的，回答里点一句，不再去补取。
+- 程序真的没给出任何区间（没有「结论照这句说」），才改调一次 `calc_valuation.py` 倍数法（`"tool":"multiples"`，`metric` 用 `revenue` 或 `net_income`，同行倍数 `peers` 给 4 家以上）。
+- 日期：行情不带 `include_quote`，`end_date` 填最近一个已收盘的交易日。
+- 股权激励当成本扣掉（Lin 12-22 定），回答里写一句「扣了股权激励 ×」。折现率、增长率、永续增长不传，用户自己给了才传（`discount_pct`、`growth_pct`、`terminal_pct`）。
 
 ## 四、第 3 步：照这个顺序写（一页版约 2,200~2,500 字，倒金字塔）
 

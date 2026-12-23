@@ -2775,6 +2775,20 @@ def t4_mkt_lights(ctx):
     zh += '拿标普 1928–2021 年的数据试过：13 个大顶两种灯都亮了，但亮灯时一般已经离最高点跌了一成上下（黄灯 9.6%、红灯 13.7%）；虚惊也不少，黄灯 29 次、红灯 13 次。所以亮灯是「该小心了」，不是「大顶到了」，也不拿它当做空的理由。'
     if bc:
         zh += ' ' + ' '.join(out['大周期体检'])
+    if key:
+        try:
+            cap = float(ctx['p'].get('capital') or 100000)
+        except Exception:
+            cap = 100000.0
+        w = lambda x: ('%g 万' % round(x / 10000.0, 2)) if x >= 10000 else '%d ' % round(x)
+        if ron:
+            pos = '红灯亮着：现金提到四成以上（%s美元以上），每笔最多亏 0.125%%（%d 美元）' % (w(cap * .4), cap * .00125)
+        elif yon:
+            pos = '黄灯亮着：先不加新的多单；非要开，每笔最多亏减半到 0.25%%（%d 美元）；现金留两到三成（%s~%s美元）' % (cap * .0025, w(cap * .2), w(cap * .3))
+        else:
+            pos = '两盏灯都没亮：股票放七到八成（%s~%s美元），现金留两到三成（%s~%s美元），每笔最多亏 0.5%%（%d 美元）。以后亮黄灯，每笔风险减半；亮红灯，减到四分之一，现金提到四成以上' % (w(cap * .7), w(cap * .8), w(cap * .2), w(cap * .3), cap * .005)
+        out['仓位（照这句说）'] = pos
+        zh += ' 仓位（按 %s美元本金）：%s。好处和代价：2005–2014 年（含 2008 年）这样做，最深亏损浅了约三分之一，但每年没多赚；2015–2021 年每年还少赚。这条是防大熊市的，平时会让你少赚一点。' % (w(cap), pos)
     en = 'Big-cycle lights (%s): yellow %s, red %s. On S&P 500 data 1928–2021 both lights caught all 13 major tops, but typically after a 10%%-ish decline (yellow 9.6%%, red 13.7%%), with 29 and 13 false alarms. A light means be careful, not that the top is in; never a reason to short.' % (src, 'n/a' if yon is None else 'ON' if yon else 'off', 'n/a' if ron is None else 'ON' if ron else 'off')
     return {'算出来的': out, '中文': zh, 'English': en}
 

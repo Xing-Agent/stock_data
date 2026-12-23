@@ -118,6 +118,48 @@ def _from_financials(fin):
     return out
 
 
+BAL = {"CashAndCashEquivalentsAtCarryingValue": ("cash_and_equivalents", "美元"), "OperatingLeaseLiability": ("lease", "美元"), "WeightedAverageDilutedShares": ("shares", "股")}
+
+
+def _latest(fd, metric):
+    rows = [r for r in (fd.get(metric) or []) if str(r.get("basis")) in ("quarterly", "annual") and r.get("value") not in (None, "")]
+    return max(rows, key=lambda r: str(r.get("period_end"))) if rows else None
+
+
+def _from_balance(bal, merged):
+    """平台的余额数据集（balance）→ 现金、短期投资、借款、租赁、稀释股数。没给的不当 0，写进「没取到」。"""
+    fd = (bal or {}).get("fields") or {}
+    items, lack = [], []
+
+    def put(name, r, unit):
+        items.append({"name": name, "value": float(r["value"]), "unit": unit, "period": "point", "period_end": str(r.get("period_end") or "")[:10],
+                      "source": "公司披露（平台财务数据集）"})
+    for m, (n, u) in BAL.items():
+        r = _latest(fd, m)
+        if r:
+            put(n, r, u)
+        elif n == "cash_and_equivalents":
+            lack.append("现金")
+    st = _latest(fd, "ShortTermInvestments") or _latest(fd, "MarketableSecuritiesCurrent")
+    if st and any(i["name"] == "cash_and_equivalents" for i in items):
+        put("short_term_investments", st, "美元")
+    elif not st:
+        lack.append("短期投资（现金可能少算）")
+    ltd, dc = _latest(fd, "LongTermDebt"), _latest(fd, "DebtCurrent")
+    if ltd:                      # 长期债务这一项通常已含一年内到期的部分，不再加流动债务，免得重复算
+        put("debt", ltd, "美元")
+    elif dc:
+        put("debt", dc, "美元")
+        lack.append("长期借款（只取到一年内到期的）")
+    else:
+        lack.append("借款")
+    if not any(i["name"] == "shares" for i in items):
+        sh, d = fin_run._shares(merged, None)
+        if sh:
+            items.append({"name": "shares", "value": sh, "unit": "股", "period": "point", "period_end": None, "source": "公司披露（净利润 ÷ 稀释每股收益，截至 %s）" % d})
+    return items, lack
+
+
 def main(data=None, params=None):
     try:
         p = dict(params or {})
@@ -135,7 +177,15 @@ def main(data=None, params=None):
                     if isinstance(rows, list):
                         merged["fields"].setdefault(m, []).extend(rows)
         fin = _from_financials(merged)
-        items = list(fin["items"]) + list(p.get("items") or [])
+        end = max([str(r.get("period_end"))[:10] for r in merged["fields"].get("Revenue", [])] or [""])
+        fin["items"] = [i for i in fin["items"] if not (i["name"] == "interest" and end and (fin_run._days(i.get("period_end"), end) or 0) > 460)]   # 利息停在好几年前的不用
+        bal_items, lack = _from_balance(data.get("balance"), merged)
+        have = set()
+        for i in fin["items"] + bal_items:
+            have.add(data_check.ALIAS.get(i["name"], i["name"]))
+        extra = [i for i in (p.get("items") or []) if isinstance(i, dict) and data_check.ALIAS.get(str(i.get("name", "")).strip().lower(), str(i.get("name", "")).strip().lower()) not in have]
+        items = list(fin["items"]) + bal_items + extra
+        lack = [x for x in lack if not (x == "借款" and any("debt" in str(i.get("name", "")).lower() for i in extra)) and not (x == "现金" and any("cash" in str(i.get("name", "")).lower() for i in extra))]
         pp = {k: p[k] for k in ("revenue_hist", "revenue_hist_unit", "eps_hist", "splits", "as_of") if k in p}
         if fin["revenue_hist"]:
             pp["revenue_hist"] = fin["revenue_hist"]
@@ -225,6 +275,7 @@ def main(data=None, params=None):
             m = {"Revenue": "营收", "NetIncome": "净利润"}
             out["最新一季一句话"] = "；".join("%s %s 百万美元，同比 %s" % (m.get(k, k), v["值（百万美元）"], v["同比"]) for k, v in fin["quarter"].items() if k in m)
         out["估值"] = val
+        lo = mid = hi = None
         try:
             a = val["算出来的"]; lo, hi = a["区间（每股）"]; mid = a["基准值（每股）"]; g = a["前 5 年增长率（%）"]
             out["三种情况（照这个说，每种配一两条业务假设）"] = {
@@ -252,7 +303,7 @@ def main(data=None, params=None):
         out["这次的口径"] = how
         zh = (val.get("中文") or "") if isinstance(val, dict) else ""
         # 第二把尺子：按它自己过去的市盈率 / 市销率给的区间，和现金流折现并排（《1483》第 10 题：折现 21~33 对现价 206 没把关就报了）
-        band = None
+        band, qk = None, {}
         try:
             sym = str((data.get("market") or {}).get("symbol") or "这只").upper()
             qk = fin_run._quick(sym, {"financials": data.get("financials"), "fin_q": data.get("fin_q"), "market": data.get("market")}, {})
@@ -261,6 +312,8 @@ def main(data=None, params=None):
                 out["第二把尺子：按它自己过去的估值"] = dict(band, 现价落在哪=qk.get("现价落在哪"))
         except Exception:
             pass
+        if lack:
+            how["没取到的"] = "、".join(lack) + "，没算进净债务，回答里点一句"
         gate = out.get("先把关（差太多，不许直接报成结论）")
         if gate:
             out.pop("三种情况（照这个说，每种配一两条业务假设）", None)
@@ -268,14 +321,26 @@ def main(data=None, params=None):
             head = "现金流折现这把尺子不适合这家公司现在的样子（按过去的增长算只值 %.2f，现价 %.2f），不把它当合理价" % (mid, px)
             if band:
                 head += "；合理价改用%s：大约 %s~%s，中间 %s，现价%s" % (band["尺子"], band["偏低"], band["偏高"], band["中间"], qk.get("现价落在哪", ""))
+            head = ("%s：" % ("偏贵" if mid < px else "不贵，但要小心")) + head
             out["结论照这句说"] = head + "。"
             out["中文"] = head + "。" + "；".join("%s：%s" % kv for kv in how.items()) + "。"
             return out
         if band and fcf <= 0:
-            out["结论照这句说"] = "这家公司最近四季的自由现金流是负的（%s 百万美元），现金流折现算不出数；合理价用%s：大约 %s~%s，中间 %s，现价%s。" % (
-                round(fcf), band["尺子"], band["偏低"], band["偏高"], band["中间"], qk.get("现价落在哪", ""))
+            out["结论照这句说"] = "%s：这家公司最近四季扣完投资和股权激励，剩下的现金是负的（%s 百万美元），不能用现金流折现；合理价用%s：大约 %s~%s，中间 %s，现价 %.2f %s。" % (
+                "偏贵" if px and px > band["中间"] else "不算贵，但它还没赚到现钱", round(fcf), band["尺子"], band["偏低"], band["偏高"], band["中间"], px or 0, qk.get("现价落在哪", ""))
             zh += " " + out["结论照这句说"]
-        elif band:
+        elif isinstance(val, dict) and px and mid and lo and hi:
+            verdict = "偏贵" if px > hi else ("偏便宜" if px < lo else "价格合理（比中间价%s %.0f%%）" % ("高" if px >= mid else "低", abs(px / mid - 1) * 100))
+            s1 = "%s：合理价大约 %.0f~%.0f，中间 %.0f，现价 %.2f" % (verdict, lo, hi, mid, px)
+            if qk.get("市盈率") and isinstance(qk["市盈率"], float):
+                s1 += "；市盈率 %.1f 倍" % qk["市盈率"]
+                if band:
+                    s1 += "（%s）" % qk.get("现价落在哪", "")
+            if qk.get("营收同比") is not None:
+                s1 += "；最近一季营收同比 %+.1f%%" % qk["营收同比"]
+            out["结论照这句说"] = s1 + "。"
+            zh = s1 + "。" + zh
+        if band and fcf > 0 and not gate:
             zh += " 第二把尺子（%s）：大约 %s~%s，中间 %s。" % (band["尺子"], band["偏低"], band["偏高"], band["中间"])
         out["中文"] = "；".join("%s：%s" % kv for kv in how.items()) + "。" + zh + ((" " + out["现价和中档比（照这句说，不要自己换算）"] + "。") if out.get("现价和中档比（照这句说，不要自己换算）") else "") + (" " + chk["中文"] if chk.get("问题") != "没有" or chk.get("历史市盈率区间") else "")
         return out
