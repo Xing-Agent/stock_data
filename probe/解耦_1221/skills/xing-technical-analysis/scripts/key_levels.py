@@ -1103,20 +1103,23 @@ def _first(d, prefix):
     return None
 
 
-def _plan_buy(full, n, cost, last):
+def _plan_buy(full, n, cost, last, by_plan=False):
     """用户的买入价落在回踩那套的等待区里、或贴着突破位：止损、目标、分步全用那一套自己的，不按现价重算。"""
     lp = ((full.get("计划") or {}).get("long") or {})
     which = None
+    tol = 0.5 * float(full.get("ATR14") or 0)        # V0.29.8：等 1 小时信号再买，成交价常比计划价高一点；高不到半个 ATR 也算照计划买的（产品-1《1275》：135.55 的计划买在 136 就换了一套止损）
     try:
+        _b0 = _first(full, "第二种走法：突破") or _breakout(full, 0) or {}
+        _bp = _b0.get("突破位") if isinstance(_b0.get("突破位"), (int, float)) else None
         if str(lp.get("这一段的状态", "")).startswith("有效"):
             wz = lp.get("等待区") or {}
             near = _first(wz, "近的一头")
             far = _first(wz, "远的一头")
-            if isinstance(near, (int, float)) and isinstance(far, (int, float)) and far * 0.997 <= cost <= near * 1.003:
+            if isinstance(near, (int, float)) and isinstance(far, (int, float)) and (by_plan or far * 0.997 <= cost <= max(near * 1.003, near + tol)) and not (_bp and abs(cost - _bp) < abs(cost - near)):
                 which = ("回踩", "the pullback plan", lp.get("暂定止损"), _first(lp, "第一目标"))
         bo = _first(full, "第二种走法：突破") or _breakout(full, 0) or {}
         bp = bo.get("突破位")
-        if which is None and isinstance(bp, (int, float)) and abs(cost / bp - 1) <= 0.005:
+        if which is None and isinstance(bp, (int, float)) and (abs(cost / bp - 1) <= 0.005 or bp <= cost <= bp + tol or (by_plan and cost >= bp * 0.995)):
             which = ("突破", "the breakout plan", bo.get("止损"), bo.get("第一目标"))
     except Exception:
         which = None
@@ -1196,7 +1199,7 @@ def _holding(full, shares, cost, capital=0):
     rest = n - half
     have_cost = isinstance(cost, (int, float)) and cost > 0
     if have_cost:                                 # v0.19：买入价就是前面某套计划里的价（回踩/突破）→ 止损目标照那一套（测试《1441》《1442》）
-        pb = _plan_buy(full, n, float(cost), last)
+        pb = _plan_buy(full, n, float(cost), last, bool(full.get("_by_plan")))
         if pb:
             return pb
     winning = have_cost and last > cost
@@ -1225,9 +1228,9 @@ def _holding(full, shares, cost, capital=0):
         worst = (line - cost) * half + (void - cost) * rest if void is not None else (line - cost) * n
         o["两道都被打掉的合计盈亏" if void is not None else "在保护线全走的盈亏"] = round(worst)
         zh = "你 %d 股、成本 %s，现价 %s，现在浮动%s约 %s（%+.1f%%）。" % (n, r2(cost), r2(last), "盈利" if pnl >= 0 else "亏损", "{:,.0f}".format(abs(pnl)), (last / cost - 1) * 100) + zh[zh.index("：") + 1:]
-        zh += "照这样走到底，合计%s约 %s。" % ("赚" if worst >= 0 else "亏", "{:,.0f}".format(abs(worst)))
+        zh += "要是没涨到目标、直接在保护线全走，合计%s约 %s。" % ("赚" if worst >= 0 else "亏", "{:,.0f}".format(abs(worst)))
         en = "You hold %d shares at a cost of %s; at %s that is an open %s of about $%s (%+.1f%%). " % (n, r2(cost), r2(last), "gain" if pnl >= 0 else "loss", "{:,.0f}".format(abs(pnl)), (last / cost - 1) * 100) + en[en.index(":") + 2:]
-        en += " If every exit is hit, the total result is a %s of about $%s." % ("gain" if worst >= 0 else "loss", "{:,.0f}".format(abs(worst)))
+        en += " If the target is never reached and you exit on the protective line, the total result is a %s of about $%s." % ("gain" if worst >= 0 else "loss", "{:,.0f}".format(abs(worst)))
     # v0.6：挂单清单（睡前、没法盯盘时用）。默认：目标位挂限价卖；保护线看收盘，不挂止损单。
     o["挂单清单"] = {
         "默认": [{"单": "限价卖单", "价位": up, "股数": half, "怎么成交": "涨到这个价自动卖出"}],
@@ -1419,6 +1422,7 @@ def main(data, params=None):
             if shares is not None and float(shares) > 0 and (str(p.get("side", "")).lower() == "short" or need == "short"):
                 shares = None                   # v0.19b：空单持仓不走多单的持仓动作（《1461》第二轮 TQQQ 空单被当成回踩买入）
             if shares is not None and float(shares) > 0:
+                full["_by_plan"] = str(p.get("by_plan", "")).lower() in ("1", "true", "yes")
                 hold = _holding(full, float(shares), float(cost) if cost not in (None, "") else None, p.get("capital") or p.get("account_value") or 0)
         except Exception:
             hold = None
