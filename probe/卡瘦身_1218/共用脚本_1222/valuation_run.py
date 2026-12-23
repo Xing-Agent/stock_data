@@ -320,18 +320,19 @@ def main(data=None, params=None):
             out.pop("现价和中档比（照这句说，不要自己换算）", None)
             head = "现金流折现这把尺子不适合这家公司现在的样子（按过去的增长算只值 %.2f，现价 %.2f），不把它当合理价" % (mid, px)
             if band:
-                head += "；合理价改用%s：大约 %s~%s，中间 %s，现价%s" % (band["尺子"], band["偏低"], band["偏高"], band["中间"], qk.get("现价落在哪", ""))
+                head += "；合理价改用%s：大约 %s~%s，现价%s" % (band["尺子"], band["偏低"], band["偏高"], qk.get("现价落在哪", ""))
             head = ("%s：" % ("偏贵" if mid < px else "不贵，但要小心")) + head
             out["结论照这句说"] = head + "。"
             out["中文"] = head + "。" + "；".join("%s：%s" % kv for kv in how.items()) + "。"
             return out
         if band and fcf <= 0:
-            out["结论照这句说"] = "%s：这家公司最近四季扣完投资和股权激励，剩下的现金是负的（%s 百万美元），不能用现金流折现；合理价用%s：大约 %s~%s，中间 %s，现价 %.2f %s。" % (
-                "偏贵" if px and px > band["中间"] else "不算贵，但它还没赚到现钱", round(fcf), band["尺子"], band["偏低"], band["偏高"], band["中间"], px or 0, qk.get("现价落在哪", ""))
+            out["结论照这句说"] = "%s：这家公司最近四季扣完投资和股权激励，剩下的现金是负的（%s 百万美元），不能用现金流折现；合理价用%s：大约 %s~%s，现价 %.2f %s。" % (
+                "偏贵" if px and px > band["中间"] else "不算贵，但它还没赚到现钱", round(fcf), band["尺子"], band["偏低"], band["偏高"], px or 0, qk.get("现价落在哪", ""))
             zh += " " + out["结论照这句说"]
         elif isinstance(val, dict) and px and mid and lo and hi:
-            verdict = "偏贵" if px > hi else ("偏便宜" if px < lo else "价格合理（比中间价%s %.0f%%）" % ("高" if px >= mid else "低", abs(px / mid - 1) * 100))
-            s1 = "%s：合理价大约 %.0f~%.0f，中间 %.0f，现价 %.2f" % (verdict, lo, hi, mid, px)
+            gap = px / mid - 1
+            verdict = "偏贵" if px > hi else ("偏便宜" if px < lo else ("合理，稍偏贵" if gap >= .1 else ("合理，稍偏便宜" if gap <= -.1 else "合理")))
+            s1 = "%s：合理价大约 %.0f~%.0f，中间 %.0f，现价 %.2f，比中间价%s %.0f%%" % (verdict, lo, hi, mid, px, "高" if gap >= 0 else "低", abs(gap) * 100)
             if qk.get("市盈率") and isinstance(qk["市盈率"], float):
                 s1 += "；市盈率 %.1f 倍" % qk["市盈率"]
                 if band:
@@ -341,7 +342,7 @@ def main(data=None, params=None):
             out["结论照这句说"] = s1 + "。"
             zh = s1 + "。" + zh
         if band and fcf > 0 and not gate:
-            zh += " 第二把尺子（%s）：大约 %s~%s，中间 %s。" % (band["尺子"], band["偏低"], band["偏高"], band["中间"])
+            zh += " 第二把尺子（%s）：大约 %s~%s。" % (band["尺子"], band["偏低"], band["偏高"])
         out["中文"] = "；".join("%s：%s" % kv for kv in how.items()) + "。" + zh + ((" " + out["现价和中档比（照这句说，不要自己换算）"] + "。") if out.get("现价和中档比（照这句说，不要自己换算）") else "") + (" " + chk["中文"] if chk.get("问题") != "没有" or chk.get("历史市盈率区间") else "")
         return out
     except Exception as e:

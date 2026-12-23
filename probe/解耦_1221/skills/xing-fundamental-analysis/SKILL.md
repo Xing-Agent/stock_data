@@ -23,7 +23,7 @@ display_description: 公司靠什么赚钱、财务质量、和同行比
 {"code":"import fin_run\n\ndef main(data, params):\n    return fin_run.main(data, params)\n",
  "datasets":[{"key":"fin_INTC","type":"financial","symbol":"INTC","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"NetIncome","basis":"annual","period_count":4},{"metric":"DilutedEPS","basis":"annual","period_count":4},{"metric":"ShareBasedCompensation","basis":"annual","period_count":1},{"metric":"OperatingCashFlow","basis":"ttm"},{"metric":"CapitalExpenditures","basis":"ttm"}]},
              {"key":"finq_INTC","type":"financial","symbol":"INTC","financial_inputs":[{"metric":"Revenue","basis":"quarterly","period_count":6},{"metric":"NetIncome","basis":"quarterly","period_count":6},{"metric":"GrossProfit","basis":"quarterly","period_count":5},{"metric":"OperatingIncome","basis":"quarterly","period_count":5},{"metric":"ShareBasedCompensation","basis":"quarterly","period_count":5}]},
-             {"key":"market_INTC","symbol":"INTC","interval":"1d","include_actions":true,"include_quote":true,"start_date":"<三年前>","end_date":"<美东今天>"},
+             {"key":"market_INTC","symbol":"INTC","interval":"1d","include_actions":true,"start_date":"<三年前>","end_date":"<最近一个已收盘的交易日>"},
              {"key":"intraday_INTC","symbol":"INTC","interval":"5min","include_actions":true,"start_date":"<三个月前>","end_date":"<最近一个已收盘的交易日>"}],
  "params_json":"{\"mode\":\"company\",\"symbols\":[\"INTC\"],\"lang\":\"zh\"}",
  "source_skill_files":["skills/xing-fundamental-analysis/scripts/fin_run.py","skills/xing-fundamental-analysis/scripts/key_levels.py"]}
@@ -43,7 +43,7 @@ display_description: 公司靠什么赚钱、财务质量、和同行比
   按季的（`finq_`）必须单放一份，和按年放一起平台会整单退。要市盈率就在**同一步**公开检索一次各家市值，传 `market_cap`（百万美元）。程序给的数照写；毛利率、营业利润率程序给；现金和有息负债需要时在同一步用财务工具取。**整题工具不超过两轮。**
 
 - **平台报 `incomplete_price_data`：这只票上市不到三年**（比如 SNDK），把 `market` 的 `start_date` 改成一年前再发一次；还不行就用三个月前。不许因此改去别的工具一项项取。
-- **日期**：带 `include_quote` 的那份，`end_date` 填美东当天（冬天北京时间下午 1 点前，美东还是前一天；过了就和北京同一天）；不带的填最近一个已收盘的交易日。报「requires today's cutoff」就是这里填错了，改对再发一次。
+- **日期**：两份行情都不带 `include_quote`，`end_date` 填最近一个已收盘的交易日；现价写「上一个收盘」。
 - **平台说参数不合格（is not valid under any of the given schemas）：多半是抄漏了一个字段（最常漏 `"type":"financial"`），对着上面补齐、原样再发一次**，不改指标、不换别的工具。毛利没取到的公司（比如亚马逊）写「这家公司不单列毛利」，看营业利润率。
 - 🔴 **一次最多要 6 期，再多整单退回；每股收益叫 `DilutedEPS`，只能按年要，按季平台不给。** 程序会用净利润除以股数补出最近四季的每股收益。单独用财务工具取数时，不要按最近四季（ttm）要，它只认 ROIC；要最近一期就按季取。
 - 🔴 **财年、财季照数据里的 `fiscal_year`、`fiscal_period` 写**（英伟达截至 2026-10-25 那季是 FY2027 Q3，不是「2026 财年第三季」），同时写截止日期，不自己按日历年换算。

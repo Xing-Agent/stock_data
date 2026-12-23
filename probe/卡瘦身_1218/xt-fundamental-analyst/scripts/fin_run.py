@@ -410,7 +410,7 @@ def _quick(sym, data, p):
     if res.get("离一年高点"):
         zh += "；离一年高点 %s" % res["离一年高点"]
     if band:
-        zh += "；按%s%s，合理价大约 %s~%s（中间 %s），现价%s" % (band["尺子"], ("（%s）" % band["倍数"]) if band.get("倍数") else "", band["偏低"], band["偏高"], band["中间"], res.get("现价落在哪", ""))
+        zh += "；按%s%s，合理价大约 %s~%s，现价%s" % (band["尺子"], ("（%s）" % band["倍数"]) if band.get("倍数") else "", band["偏低"], band["偏高"], res.get("现价落在哪", ""))
         if band.get("必须跟着说"):
             zh += "（" + band["必须跟着说"] + "）"
     if res.get("分析师平均目标价"):

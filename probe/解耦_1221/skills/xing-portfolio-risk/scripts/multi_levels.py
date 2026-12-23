@@ -1499,6 +1499,39 @@ def main(data, params=None):
                 out = {"拿着空单（照这一段答，第一句就是结论；数不许改）": blk, **out}
         except Exception:
             pass
+        try:                                      # V0.29.3：问做空时，条件单、10 万本金、三成仓三句由程序写好（《1492》《1497》两次漏了）
+            if need == "short" and short_cost in (None, ""):
+                num = lambda t: [float(x) for x in _re.findall(r"[0-9]+(?:\.[0-9]+)?", str(t))]
+                sh_ = ((full.get("计划") or {}).get("short") or {})
+                sp = _first(sh_, "照这六行排") or _first(sh_, "计划六样") or _first((((out.get("计划") or {}) if isinstance(out.get("计划"), dict) else {}).get("short") or {}), "计划六样") or {}
+                px_, a_ = _px(full), float(full.get("ATR14") or 0)
+                ups = [float(x[0]) for x in (_first(full, "上方阻力") or []) if float(x[0]) > px_]
+                dns = [float(x[0]) for x in (_first(full, "下方支撑") or []) if float(x[0]) < px_]
+                zone = num(sp.get("等待区"))[:2] if isinstance(sp, dict) and sp.get("等待区") else []
+                stp = num(sp.get("止损"))[:1] if isinstance(sp, dict) and sp.get("止损") else []
+                tgt = num(sp.get("第一目标"))[:1] if isinstance(sp, dict) and sp.get("第一目标") else []
+                if len(zone) == 2 and stp and stp[0] > min(zone):
+                    en_, st_, tg_ = min(zone), stp[0], (tgt[0] if tgt else (dns[0] if dns else None))
+                    where = "反弹到 %s~%s 一带" % (r2(min(zone)), r2(max(zone)))
+                    off_ = max(zone)
+                elif ups and a_ > 0:
+                    en_, st_, tg_ = ups[0], ups[0] + a_, (dns[0] if dns else None)
+                    where = "反弹到上方压力 %s 附近" % r2(en_)
+                    off_ = st_
+                else:
+                    en_ = None
+                if en_:
+                    cap_ = float(p.get("capital") or 100000)
+                    n1 = int(min(cap_ * 0.0025 / (st_ - en_), cap_ * 0.25 / en_))
+                    n3 = int(cap_ * 0.3 / en_)
+                    zh3 = ("%s、1 小时线冲不上去再开空；止损 %s；第一目标 %s；收盘站上 %s 就作废。现价 %s，%s。" % (
+                        where, r2(st_), r2(tg_) if tg_ else "暂时没有", r2(off_), r2(px_), "还没到，先等" if px_ < en_ else "已经在这一带"))
+                    zh3 += "按 %s美元本金、这笔最多亏 0.25%%，空 %d 股。" % ("%g 万" % (cap_ / 10000.0), n1)
+                    zh3 += "要是拿三成仓（%s美元，约 %d 股）去空：碰到止损亏约 %d 美元；要是隔夜再跳空高开 5%%，亏约 %d 美元，所以不建议这么重。" % (
+                        "%g 万" % round(cap_ * 0.3 / 10000.0, 2), n3, round(n3 * (st_ - en_)), round(n3 * (st_ * 1.05 - en_)))
+                    out = {"做空条件单（这一段的价位、股数、亏多少都要写进回答，数不许改）": {"中文": zh3}, **out}
+        except Exception:
+            pass
         try:
             out["位置一行（和别的票比强弱时每只各说这一行）"] = _where(full, str(p.get("symbol") or "").upper())
         except Exception:
