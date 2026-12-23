@@ -32,10 +32,59 @@ def _blk(o, prefix):
     return next((v for k, v in o.items() if k.startswith(prefix)), None)
 
 
+# V0.29.9：示范配置由程序给现成的一段话（《1527》：写在提示词里的样子，小星 3 遍都不照说；程序返回的单子它照说）
+_TPL = {
+    "starter": [("VTI", 60, "美国全市场，一只买下几千家公司"), ("VXUS", 20, "美国以外的市场，不全押一个国家"), ("SGOV", 20, "超短期美国国债，跌的时候垫底")],
+    "tech5": [("MSFT", 18, "软件和云"), ("GOOGL", 18, "搜索广告和云"), ("AMZN", 18, "电商和云"), ("NVDA", 18, "人工智能芯片"), ("AAPL", 18, "手机和服务")],
+    "dca": [("SPY", 100, "五百家大公司，比 QQQ 分散，跌的时候轻一些")],
+}
+
+
+def _template(data, p):
+    d = _as_data(data) or {}
+    kind = str(p.get("template") or "").lower()
+    items = [(str(q.get("symbol", "")).upper(), float(q.get("weight_pct") or 0), str(q.get("why") or "")) for q in (p.get("items") or [])] or _TPL.get(kind)
+    if not items:
+        return {"error": "没说用哪一版", "怎么办": "template 填 starter（新手、想稳）、tech5（5 只科技股）、dca（定投）；别的主题传 items：[{symbol, weight_pct, why}]。"}
+    tot = sum(w for _, w, _ in items)
+    if tot > 100.01 or any(w <= 0 for _, w, _ in items):
+        return {"error": "比例不对，合计 %g%%" % tot, "怎么办": "每只大于 0，合计不超过 100。"}
+    cap = float(p.get("capital") or 0)
+    default = cap <= 0
+    if default:
+        cap = 2000.0 if kind == "dca" else 100000.0
+    mon = lambda x: "{:,.0f}".format(x)
+    rows, zh, used, day = [], [], 0.0, None
+    for s, w, why in items:
+        amt = cap * w / 100.0
+        used += amt
+        mk = d.get("market_" + s) or {}
+        bars = mk.get("bars") if isinstance(mk, dict) else (mk if isinstance(mk, list) else None)
+        px = None
+        try:
+            b = bars[-1]; px = float(b.get("close") if isinstance(b, dict) else b[4])
+            day = str((b.get("date") or b.get("time") or b.get("timestamp") or "") if isinstance(b, dict) else b[0])[:10] or day
+        except Exception:
+            px = None
+        r = {"买什么": s, "占几成": "%g%%" % w, "多少钱": mon(amt), "上一个收盘": r2(px) if px else "没取到", "约几股": ("%.1f" % (amt / px) if amt / px < 20 else "%d" % int(amt / px)) if px else "没算", "一句理由": why}
+        rows.append(r)
+        zh.append("%s %g%%，%s 美元%s（%s）" % (s, w, mon(amt), ("，约 %s 股" % r["约几股"]) if px else "", why))
+    cash = cap - used
+    head = {"starter": "按这笔钱 5 年以上不用，先这样配", "tech5": "按长期不用的钱，这一版五只各 18%，留一成现金", "dca": "选 SPY，每月固定一天买，跌了照买"}.get(kind, "按长期不用的钱，先这样配")
+    tail = {"starter": "分 4 次买，每月一次，每次 %s 美元，跌了照买。每半年看一次，哪只偏了一成以上再调回来。三年内就要用的钱别放进来。" % mon(cap / 4),
+            "tech5": "最大的风险：都是科技股，会一起跌。每半年看一次，哪只涨到超过 25% 就减回来；跌破 200 日线的先不加。",
+            "dca": "想多要点科技成长，就 SPY 七成、QQQ 三成。什么时候才换：这笔钱三年内要用了，或者你不再每月有余钱。"}.get(kind, "单只涨到超过 25% 就减回来，每半年看一次。")
+    txt = "%s（%s%s美元）：%s%s。%s这是按固定规则排的一份示范配置，你的期限或本金不一样，告诉我就重算。" % (
+        head, "没说金额，先按 " if default else "", mon(cap) + " ", "；".join(zh), ("；剩下 %s 美元留现金" % mon(cash)) if cash > 1 else "", tail)
+    return {"示范配置（第一句就写它，代码、比例、钱数、股数一个不少，写成表；数不许改）": {"表": rows, "留现金": mon(cash), "价格是哪天的收盘": day or "没取到", "中文": txt}}
+
+
 def main(data, params=None):
     try:
         p = _as_params(params)
         p = dict(p) if isinstance(p, dict) else {}
+        if p.get("template") or p.get("items"):
+            return _template(data, p)
         lang = str(p.get("lang", "")).lower()
         pos = p.get("positions")
         syms = [str(q.get("symbol", "")).upper() for q in pos] if pos else [str(x).upper() for x in (p.get("symbols") or [])]
