@@ -17,9 +17,29 @@ def _rp2(f, *a, **k):
     if "contract" in x.columns: x = x.sort_values("volume", ascending=False).drop_duplicates(["date", "expiration", "cp", "strike"]).drop(columns=["contract"])
     return x
 pd.read_parquet = _rp2
+# ---- 12-23 加：按数据-1《944》实测价差表定成本（2022 起实测，只用来定成本）；_档 = "表×1" / "表×1.5" / "表×2" ----
+_表 = pd.read_csv("/home/claude/stock_data/market_ext_期权_1212/价差表_2022起实测_1223.csv")
+_天档 = [(0, 20, "7-20"), (21, 45, "21-45"), (46, 90, "46-90"), (91, 10**6, "91-120")]
+_价档 = [(-9, -0.10, "深度价内<-10%"), (-0.10, -0.02, "价内-10~-2%"), (-0.02, 0.02, "平值±2%"), (0.02, 0.05, "价外2~5%"), (0.05, 0.10, "价外5~10%"), (0.10, 0.20, "价外10~20%"), (0.20, 9, "价外20~30%")]
+def _查表价差(df, 标的):
+    组 = "ETF" if 标的 in ("SPY", "QQQ") else "个股"; t = _表[_表.组 == 组]
+    look = {(r.到期天数, r.价内外): r.价差占中间价_中位数 for r in t.itertuples()}
+    if set(r.价内外 for r in t.itertuples()) - set(x[2] for x in _价档): raise SystemExit("价差表的价内外分格和代码对不上")
+    D = U.标的日线(标的)["收"]; px = D.reindex(pd.to_datetime(df["日期"])).to_numpy()
+    dte = (pd.to_datetime(df["到期日"]) - pd.to_datetime(df["日期"])).dt.days.to_numpy()
+    k = df["行权价"].astype(float).to_numpy(); otm = np.where(df["类型"].to_numpy() == "C", k / px - 1, 1 - k / px)
+    out = np.full(len(df), np.nan)
+    for lo, hi, dn in _天档:
+        md = (dte >= lo) & (dte <= hi)
+        for a_, b_, mn in _价档:
+            m = md & (otm >= a_) & (otm < b_); out[m] = look[(dn, mn)]
+    return np.where(np.isfinite(out), out, look[("21-45", "平值±2%")])   # 标的那天没收盘价的极少数行，按平值
 def 读链_补报价(目录, 标的, 起=None, 止=None):
-    df = _读(目录, 标的, 起, 止); r, m = 价差档[_档[0]]
-    half = np.maximum(df["收"].astype(float) * r, m) / 2
+    df = _读(目录, 标的, 起, 止)
+    if _档[0].startswith("表"):
+        倍 = float(_档[0].split("×")[1]); half = np.maximum(df["收"].astype(float) * _查表价差(df, 标的) * 倍, 0.01) / 2
+    else:
+        r, m = 价差档[_档[0]]; half = np.maximum(df["收"].astype(float) * r, m) / 2
     df["买一价"] = np.maximum(df["收"] - half, 0.0).astype("float32"); df["卖一价"] = (df["收"] + half).astype("float32")
     df["未平仓量"] = (df["成交量"] * 5).astype("float32")      # 门槛 500 ⇔ 当天成交 ≥ 100 张
     return df
