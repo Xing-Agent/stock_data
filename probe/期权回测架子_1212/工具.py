@@ -113,7 +113,7 @@ def 标的日线(标的):
         D = pd.DataFrame({"开": d.open, "高": d.high, "低": d.low, "收": d.close, "量": d.volume, "分红": d.dividend_amount, "拆股": d.split_coefficient})
     else:
         rows = []
-        for f2, op in ((f"{ROOT}/exam_pre2016_1107/{标的}/daily.json.gz", gzip.open), (f"{ROOT}/exam_1042/{标的}/daily.json", open)):
+        for f2, op in ((f"{ROOT}/exam_pre2016_1107/{标的}/daily.json.gz", gzip.open), (f"{ROOT}/exam_1042/{标的}/daily.json", open), (f"{ROOT}/market_ext_1105/{标的}/daily.json.gz", gzip.open)):
             if os.path.exists(f2): rows += json.load(op(f2))["data"]
         if not rows: raise FileNotFoundError(f"没有 {标的} 的日线")
         d = pd.DataFrame(rows); d["date"] = pd.to_datetime(d["date"]); d = d.drop_duplicates("date").set_index("date").sort_index()

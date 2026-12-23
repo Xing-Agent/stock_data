@@ -16,7 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); imp
     "期-3": dict(天数=(30, 45), 选法="目标", delta=0.25, 三档=(0.15, 0.25, 0.35), 止盈=0.5, 止损倍=2.0, 风险=0.01),
     "期-4": dict(天数=(60, 90), delta=-0.25, 三档=(-0.15, -0.25, -0.40), 保费上限=0.025, 剩天走=21, 赚几倍走=3.0),   # ★ 「危机过去」= 标的收盘创 252 天新高；赚到 3 倍就卖：我们定的
 }
-OI门槛 = 500; 价差门槛 = 0.08; 起始资金 = 100_000.0; 每张 = 100
+单只股票上限 = 0.25; OI门槛 = 500; 价差门槛 = 0.08; 起始资金 = 100_000.0; 每张 = 100
 
 
 class 链:
@@ -105,7 +105,7 @@ def 走一笔(sig, C, D, 参, 档delta, eq, 事件, 次日=False):
     px0 = float(row["卖一价"] if 买 else row["买一价"])
     if typ == "期-1": n = math.floor(参["权利金上限"] * eq / (px0 * 每张))
     elif typ == "期-2": n = math.floor(参["单只上限"] * eq / (K * 每张))
-    elif typ == "期-3": n = int(参["风险"] * eq / max(sig["现货进场价"] - sig["现货止损"], 1e-9) // 每张)
+    elif typ == "期-3": n = min(int(参["风险"] * eq / max(sig["现货进场价"] - sig["现货止损"], 1e-9) // 每张), int(单只股票上限 * eq / (sig["现货进场价"] * 每张)))   # 12-23 加：股票市值封顶账户 25%
     else: n = int(eq // (S0 * 每张))
     if n <= 0: rec.update(结果="没做", 原因="按仓位规矩算出来 0 张"); return rec, None
     if typ == "期-4" and px0 / S0 > 参["保费上限"]: rec.update(结果="没做", 原因=f"保费 {px0 / S0:.1%} 超过 2.5%"); return rec, None
@@ -136,7 +136,7 @@ def 走一笔(sig, C, D, 参, 档delta, eq, 事件, 次日=False):
                     elif S < sig["现货止损"]: 平, 因 = 持, "跌破现货止损平"
                     elif _下几天有事(事件, D, d): 平, 因 = 持, "财报/除息前 2 天平"
                 elif typ == "期-3":
-                    if S < sig["现货止损"]: 平, 因 = 持, "股票跌破止损"
+                    if Lo <= sig["现货止损"]: 平, 因 = 持, "股票碰到止损"
                     elif ask <= px0 * (1 - 参["止盈"]): 平, 因 = 持, "认购赚到一半平"
                     elif ask >= px0 * (1 + 参["止损倍"]): 平, 因 = 持, "认购亏到 2 倍认赔"
                     elif _下几天有事(事件, D, d): 平, 因 = 持, "财报/除息前 2 天平"
@@ -156,7 +156,9 @@ def 走一笔(sig, C, D, 参, 档delta, eq, 事件, 次日=False):
                 if 持 == 0: 出因 = 因
         if 股 > 0 and 持 == 0:                                               # 只剩股票：按现货计划管
             sell = False
-            if typ == "期-3" and (S < sig["现货止损"] or d >= 股到期 or _明天拆股(D, d)): sell = True
+            if typ == "期-3" and Lo <= sig["现货止损"] and i > i0:            # 12-23 改：盘中碰止损按止损价卖（跳空按开盘），和对照一样
+                卖 = min(float(D["开"].iloc[i]), sig["现货止损"]); 现金 += 股 * 卖; 股 = 0; 出日 = d; 出因 = (出因 or "") + " → 股票碰止损卖"
+            elif typ == "期-3" and (d >= 股到期 or _明天拆股(D, d)): sell = True
             if typ == "期-2" and (S < sig["现货止损"] or S >= sig["第一目标"] or d >= 股到期 or _明天拆股(D, d)): sell = True
             if sell: 现金 += 股 * S; 股 = 0; 出日 = d; 出因 = (出因 or "") + " → 股票按现货计划卖"
         marks[d] = 现金 + (中 if 买 else -中) * 每张 * 持 + 股 * S
@@ -164,7 +166,7 @@ def 走一笔(sig, C, D, 参, 档delta, eq, 事件, 次日=False):
     m = pd.Series(marks)
     rec.update(结果="做了", 出场日=出日.date() if 出日 is not None else None, 出场原因=出因, 盈亏=round(float(m.iloc[-1]), 2), 拿几天=len(m),
                接货=接货, 被叫走=叫走, 占账户pct=round(abs(px0 * 每张 * n) / eq * 100, 2))
-    if typ == "期-3": rec["对照_只拿股票"] = round(只拿股票(sig, D, i0, n * 每张), 2)
+    if typ == "期-3": rec["对照_只拿股票"] = round(只拿股票(sig, D, i0, n * 每张), 2); rec["对照_只拿股票_同出场"] = round(只拿股票_同出场(sig, D, i0, n * 每张), 2)
     if typ == "期-4":
         seg = D["收"].iloc[i0:i0 + len(m)]; rec["期间标的最大跌幅pct"] = round(float((seg / seg.iloc[0]).min() - 1) * 100, 1)
         rec["保险盈亏占股票市值pct"] = round(float(m.iloc[-1]) / (S0 * 每张 * n) * 100, 2)
@@ -179,6 +181,15 @@ def 只拿股票(sig, D, i0, sh):
         if l <= st: return got + (sh / 2 if half else sh) * (min(o, st) - E)
         if not half and h >= tg: got = sh / 2 * (max(o, tg) - E); half = True; st = E
     return got + (sh / 2 if half else sh) * (c - E)
+
+
+def 只拿股票_同出场(sig, D, i0, sh):
+    """期-3 的第二个对照：股票出场和期-3 里的股票一模一样（碰止损按止损价、跳空按开盘；最多 120 天收盘走；不卖一半）。"""
+    E, st = sig["现货进场价"], sig["现货止损"]
+    for i in range(i0 + 1, min(len(D), i0 + 121)):
+        o, l, c = (float(D[k].iloc[i]) for k in ("开", "低", "收"))
+        if l <= st: return sh * (min(o, st) - E)
+    return sh * (c - E)
 
 
 class 账户:
