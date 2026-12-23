@@ -362,9 +362,11 @@ def _quick(sym, data, p):
         elif px:
             res["市盈率"] = round(px / eps4, 1)
     band = None
+    if p.get("_no_band"):
+        hist = []
     if eps4 and eps4 > 0 and len(hist) >= 3:
         band = _band(eps4, hist, "市盈率")
-    if band is None:      # 平台没给每股收益：净利润也能当同一把尺子（股价 ÷ 净利润，默认股数没大变）
+    if band is None and not p.get("_no_band"):      # 平台没给每股收益：净利润也能当同一把尺子（股价 ÷ 净利润，默认股数没大变）
         nw = _windows(_quarters(fq, fin, "NetIncome"))
         na = [(str(r.get("period_end"))[:10], _f(r["value"])) for r in _rows(fin, "NetIncome", "annual")]
         now = nw[-1] if nw else (na[-1] if na else None)
@@ -373,7 +375,7 @@ def _quick(sym, data, p):
             band = _band(now[1], nh, "市盈率")
             band.pop("倍数", None)
             band["提醒"] = "平台没给每股收益，按净利润算的，默认股数没大变；这几年增发、回购或拆股多的公司会有偏差"
-    if band is None:      # 亏损、或每股收益凑不齐：换成「市值是营收的几倍」这把尺子
+    if band is None and not p.get("_no_band"):      # 亏损、或每股收益凑不齐：换成「市值是营收的几倍」这把尺子
         rv = _windows(_quarters(fq, fin, "Revenue")) or [(str(r.get("period_end"))[:10], _f(r["value"])) for r in _rows(fin, "Revenue", "annual")]
         rh = [(_close_on(bars, d) / v) for d, v in rv if v > 0 and _close_on(bars, d)]
         if len(rh) >= 3 and rv[-1][1] > 0:
@@ -388,7 +390,7 @@ def _quick(sym, data, p):
                 band["必须跟着说"] = "过去给的倍数高，是因为那几年增长快；增长慢下来倍数会降，所以这个价的前提是增长还能像过去那样"
             elif px > band["中间"] * 1.5:
                 band["必须跟着说"] = "现价押的是以后赚得比现在多很多；赚不到，价格会往这个区间靠"
-    else:
+    elif not p.get("_no_band"):
         res["缺"] = "历史每股收益和营收都凑不满 3 个时点，给不了合理价区间；改用分析师平均目标价说，并照实说明"
     for k in ("营收同比", "净利润同比", "毛利率", "最近财年营收同比", "三年营收年均增速"):
         if o.get(k) is not None:
@@ -401,6 +403,8 @@ def _quick(sym, data, p):
         if _f(t.get("forward_pe")):
             res["预期市盈率"] = _f(t["forward_pe"])
     zh = "%s 现价 %s（%s）" % (sym, res.get("现价", "—"), res.get("现价日期", ""))
+    if isinstance(res.get("市盈率"), str):
+        zh += "，最近四季亏损（每股 %s），市盈率没有意义" % res["每股收益"]
     if isinstance(res.get("市盈率"), float):
         zh += "，%s每股收益 %s，市盈率 %s 倍" % ("最近四季" if res["每股收益口径"] == "最近四季合计" else "最近一个财年", res["每股收益"], res["市盈率"])
     if res.get("预期市盈率"):
@@ -452,7 +456,7 @@ def _levels(sym, data, bars, p):
 
 def _company(sym, data, p):
     """「这家公司怎么样」：生意、贵不贵、走势和支撑压力，一次给全。"""
-    q = _quick(sym, data, p)
+    q = _quick(sym, data, dict(p, _no_band=True))      # 只报市盈率，不报合理价：合理价只由估值那张给，免得两处不一样
     o = _one(sym, data)
     bars = o.pop("_bars")
     res = {"代码": sym, "贵不贵": q, "生意": o}

@@ -24,7 +24,7 @@ description: 一家公司值多少钱、贵不贵、和现价比差多少、现�
 
 用户问「××值多少钱 / 贵不贵 / 合理价多少」，或直接要三种情况：**整题一轮工具，同一步发出这两样，然后直接写**：
 1. 公开检索一次：「公司名 analyst average price target forward PE」，取分析师平均目标价、预期市盈率，记来源和日期（平台没有目标价这项数据，只能检索；没查到就写「没查到分析师目标价」）。
-2. 调一次 `execute_python`：
+2. 调一次 `execute_python`（**只发一遍**，不拆开、不重复发；不另用 `query_cold_data`、`get_valuation_metrics` 去凑）：
 ```
 {"code":"import valuation_run\n\ndef main(data, params):\n    return valuation_run.main(data, params)\n",
  "datasets":[{"key":"market","symbol":"<代码>","interval":"1d","start_date":"<三年前>","end_date":"<最近一个已收盘的交易日>"},
