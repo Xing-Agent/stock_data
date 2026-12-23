@@ -19,7 +19,7 @@ NEW = {
     refs={"preferences-and-thesis":"xt-fa-master","growth-quality":"xt-master-growth-quality","piotroski":"xt-master-piotroski-f-score",
           "supply-chain":"xt-master-supply-chain-transmission"},
     scripts=["fscore.py","fin_run.py","key_levels.py"],
-    desc="研究一家公司的基本面，或几家公司并排比：靠什么赚钱、护城河、营收利润增速、利润率和现金流、财务安不安全（九项体检）、A 和 B 谁财务更健康、拿着的理由还在不在、上下游供应链影响。用户说「基本面怎么样」「这家公司怎么样」「A 和 B 哪个好」「财务健康吗」，或英文 fundamentals / compare / moat 时使用。批量选股用 xing-stock-screening，算值多少钱用 xing-valuation，单读最新一季财报用 xing-earnings-analysis。"),
+    desc="研究一家公司（「英特尔怎么样」，财务、市盈率、走势、支撑压力一次程序取齐），或几家公司并排比：靠什么赚钱、护城河、营收利润增速、利润率和现金流、财务安不安全（九项体检）、A 和 B 谁财务更健康、拿着的理由还在不在、上下游供应链影响。用户说「基本面怎么样」「这家公司怎么样」「A 和 B 哪个好」「财务健康吗」，或英文 fundamentals / compare / moat 时使用。批量选股用 xing-stock-screening，算值多少钱用 xing-valuation，单读最新一季财报用 xing-earnings-analysis。"),
  "xing-stock-screening": dict(main="xt-screener", refs={"preferences":"xt-fa-master"},
     scripts=[],
     desc="按条件或一句话偏好批量找股票，给 3~5 只的名单：「便宜又在增长的」「市盈率低于 20、营收增长 30% 以上」「能长拿五年的好公司」「跌了很多但还在赚钱的」「小盘股」「高分红」「3 美元以下的」「半导体里便宜的」。用户说「给我几只」「帮我找」「筛一下」，或英文 screen / find stocks / give me some 时使用。只研究一家公司时不用。"),
