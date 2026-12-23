@@ -21,8 +21,8 @@ display_description: 公司靠什么赚钱、财务质量、和同行比
 - 🔴 **「××怎么样」「介绍一下××」只问一家：下面这一次调用就够，生意、贵不贵、走势、支撑压力一起出，不再另调技术面程序、不再逐项取数**（两家以上并排比才用下一条）：
 ```
 {"code":"import fin_run\n\ndef main(data, params):\n    return fin_run.main(data, params)\n",
- "datasets":[{"key":"fin_INTC","type":"financial","symbol":"INTC","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"NetIncome","basis":"annual","period_count":4},{"metric":"EarningsPerShareDiluted","basis":"annual","period_count":4},{"metric":"ShareBasedCompensation","basis":"annual","period_count":1},{"metric":"OperatingCashFlow","basis":"ttm"},{"metric":"CapitalExpenditures","basis":"ttm"}]},
-             {"key":"finq_INTC","type":"financial","symbol":"INTC","financial_inputs":[{"metric":"Revenue","basis":"quarterly","period_count":12},{"metric":"NetIncome","basis":"quarterly","period_count":12},{"metric":"EarningsPerShareDiluted","basis":"quarterly","period_count":12},{"metric":"GrossProfit","basis":"quarterly","period_count":5},{"metric":"OperatingIncomeLoss","basis":"quarterly","period_count":5},{"metric":"ShareBasedCompensation","basis":"quarterly","period_count":5}]},
+ "datasets":[{"key":"fin_INTC","type":"financial","symbol":"INTC","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"NetIncome","basis":"annual","period_count":4},{"metric":"DilutedEPS","basis":"annual","period_count":4},{"metric":"ShareBasedCompensation","basis":"annual","period_count":1},{"metric":"OperatingCashFlow","basis":"ttm"},{"metric":"CapitalExpenditures","basis":"ttm"}]},
+             {"key":"finq_INTC","type":"financial","symbol":"INTC","financial_inputs":[{"metric":"Revenue","basis":"quarterly","period_count":6},{"metric":"NetIncome","basis":"quarterly","period_count":6},{"metric":"GrossProfit","basis":"quarterly","period_count":5},{"metric":"ShareBasedCompensation","basis":"quarterly","period_count":5}]},
              {"key":"market_INTC","symbol":"INTC","interval":"1d","include_actions":true,"include_quote":true,"start_date":"<三年前>","end_date":"<美东今天>"},
              {"key":"intraday_INTC","symbol":"INTC","interval":"5min","include_actions":true,"start_date":"<三个月前>","end_date":"<最近一个已收盘的交易日>"}],
  "params_json":"{\"mode\":\"company\",\"symbols\":[\"INTC\"],\"lang\":\"zh\"}",
@@ -34,7 +34,7 @@ display_description: 公司靠什么赚钱、财务质量、和同行比
 ```
 {"code":"import fin_run\n\ndef main(data, params):\n    return fin_run.main(data, params)\n",
  "datasets":[{"key":"fin_NVDA","type":"financial","symbol":"NVDA","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"ShareBasedCompensation","basis":"annual","period_count":1},{"metric":"NetIncome","basis":"ttm"},{"metric":"OperatingCashFlow","basis":"ttm"},{"metric":"CapitalExpenditures","basis":"ttm"}]},
-             {"key":"finq_NVDA","type":"financial","symbol":"NVDA","financial_inputs":[{"metric":"Revenue","basis":"quarterly","period_count":5},{"metric":"NetIncome","basis":"quarterly","period_count":5},{"metric":"GrossProfit","basis":"quarterly","period_count":5},{"metric":"OperatingIncomeLoss","basis":"quarterly","period_count":5},{"metric":"ShareBasedCompensation","basis":"quarterly","period_count":5}]},
+             {"key":"finq_NVDA","type":"financial","symbol":"NVDA","financial_inputs":[{"metric":"Revenue","basis":"quarterly","period_count":5},{"metric":"NetIncome","basis":"quarterly","period_count":5},{"metric":"GrossProfit","basis":"quarterly","period_count":5},{"metric":"ShareBasedCompensation","basis":"quarterly","period_count":5}]},
              {"key":"market_NVDA","symbol":"NVDA","interval":"1d","start_date":"<一个月前>","end_date":"<最近一个已收盘的交易日>"},
              …AMD 同样三份…],
  "params_json":"{\"mode\":\"compare\",\"symbols\":[\"NVDA\",\"AMD\"],\"lang\":\"zh\"}",
@@ -42,6 +42,7 @@ display_description: 公司靠什么赚钱、财务质量、和同行比
 ```
   按季的（`finq_`）必须单放一份，和按年放一起平台会整单退。要市盈率就在**同一步**公开检索一次各家市值，传 `market_cap`（百万美元）。程序给的数照写；毛利率、营业利润率程序给；现金和有息负债需要时在同一步用财务工具取。**整题工具不超过两轮。**
 
+- 🔴 **一次最多要 6 期，再多整单退回；每股收益叫 `DilutedEPS`，只能按年要，按季平台不给。** 程序会用净利润除以股数补出最近四季的每股收益。单独用财务工具取数时，不要按最近四季（ttm）要，它只认 ROIC；要最近一期就按季取。
 - 🔴 **财年、财季照数据里的 `fiscal_year`、`fiscal_period` 写**（英伟达截至 2026-10-25 那季是 FY2027 Q3，不是「2026 财年第三季」），同时写截止日期，不自己按日历年换算。
 
 ## 二、每类问题不能漏的几样

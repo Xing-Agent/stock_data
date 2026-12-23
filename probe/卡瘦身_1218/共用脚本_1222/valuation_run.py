@@ -77,7 +77,7 @@ def _from_financials(fin):
         if not isinstance(rows, list) or not rows:
             continue
         name = FIN_MAP.get(metric)
-        if metric.startswith("EarningsPerShare"):
+        if metric.startswith("EarningsPerShare") or metric == "DilutedEPS":
             continue                     # 每股收益只给「自己过去的市盈率」那把尺子用，不进百万美元的表
         if metric == "Revenue":
             ann = [r for r in rows if str(r.get("basis")) == "annual"]

@@ -33,14 +33,15 @@ description: 正式研究报告。用户明确要一份成文的美股研报时�
 {"code":"import valuation_run\n\ndef main(data, params):\n    return valuation_run.main(data, params)\n",
  "datasets":[{"key":"market","symbol":"<代码>","interval":"1d","start_date":"<三年前>","end_date":"<最近一个已收盘的交易日>"},
              {"key":"bench","symbol":"SPY","interval":"1d","start_date":"<两年前>","end_date":"<最近一个已收盘的交易日>"},
-             {"key":"financials","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"NetIncome","basis":"annual","period_count":4},{"metric":"EarningsPerShareDiluted","basis":"annual","period_count":4},{"metric":"ShareBasedCompensation","basis":"annual","period_count":1},{"metric":"OperatingCashFlow","basis":"ttm"},{"metric":"CapitalExpenditures","basis":"ttm"}]},
-             {"key":"fin_q","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"quarterly","period_count":12},{"metric":"NetIncome","basis":"quarterly","period_count":12},{"metric":"EarningsPerShareDiluted","basis":"quarterly","period_count":12},{"metric":"ShareBasedCompensation","basis":"quarterly","period_count":5}]}],
+             {"key":"financials","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"NetIncome","basis":"annual","period_count":4},{"metric":"DilutedEPS","basis":"annual","period_count":4},{"metric":"ShareBasedCompensation","basis":"annual","period_count":1},{"metric":"OperatingCashFlow","basis":"ttm"},{"metric":"CapitalExpenditures","basis":"ttm"}]},
+             {"key":"fin_q","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"quarterly","period_count":6},{"metric":"NetIncome","basis":"quarterly","period_count":6},{"metric":"ShareBasedCompensation","basis":"quarterly","period_count":5}]}],
  "params_json":"{\"as_of\":\"<美东今天>\",\"items\":[{\"name\":\"operating_cf\",\"value\":…,\"unit\":\"百万美元\",\"period\":\"ttm\",\"period_end\":\"<截到哪天>\",\"source\":\"平台财报\"}, …capex、sbc、debt、lease、cash、shares 同样写…],\"revenue_hist\":[…4 个财年…],\"eps_hist\":[{\"year\":…,\"eps\":…,\"year_end\":\"…\"}, …],\"splits\":[{\"date\":\"…\",\"ratio\":…}]}",
  "source_skill_files":["skills/xt-equity-research/scripts/valuation_run.py"]}
 ```
 - 🔴 **必须跑这个程序。** 程序报错：把报错原文对一下、按它说的改了重调一次；**不许没跑程序就停、不许跳过折现直接改用营收倍数**。只有程序明说「不出估值 / 自由现金流为负 / 缺数没算」才改用倍数法。
 - 🔴 **程序结果里有「结论照这句说」：第一句就照它说**（现金流折现和现价差一倍以上、或自由现金流为负时，程序会换成「它自己过去的市盈率 / 市销率」给合理价）。这时不写折现算出来的那个数当合理价，也不写坏中好三种情况。
 - 🔴 **`datasets` 照上面整段抄，只换代码和日期，不自己加指标、不改 `basis`**（自己加了 ttm 的指标会整单被退：ttm 只认经营现金流、资本开支这类流量项）。股数、现金、借款这些平台数据集给不了的，放 `items`；名字写 `debt`（短期加长期合计，分开给也行，程序会加）、`cash`、`shares`（单位写「股」或「百万股」）。
+- 🔴 **一次最多要 6 期，再多整单退回；每股收益叫 `DilutedEPS`，只能按年要，按季平台不给。** 程序会用净利润除以股数补出最近四季的每股收益。单独用财务工具取数时，不要按最近四季（ttm）要，它只认 ROIC；要最近一期就按季取。
 - 🔴 **财务数据必须分两份**：按年和按季放在同一份里，平台判「重复」整单退回（`invalid or duplicate financial input`）。按季的只放 `fin_q`。股权激励名字是 `ShareBasedCompensation`，**按季放 `fin_q`、按年 1 期放 `financials`**（按 ttm 有的公司会被退）；公司不单独报的第四季由程序用全年减前三季补上，再加成最近四季。
 - 🔴 **日期**：这一步行情不带 `include_quote`，`end_date` 填最近一个已收盘的交易日；要是带了 `include_quote`，`end_date` 必须填**美东今天**（北京下午是美东凌晨），否则被退。
 - **营收、净利润、经营现金流、资本开支、股权激励由平台财务数据集直接给程序**（上面 `financials` 和 `fin_q` 两份），不用再自己取、不用写进 `items`。`items` 只放平台数据集还给不了的：稀释股数、现金加短期投资、有息借款、租赁负债、利息支出。

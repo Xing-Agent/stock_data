@@ -4,7 +4,7 @@ description: 一家公司值多少钱、贵不贵、和现价比差多少、现�
 ---
 > 🟢 **这张卡一段对话只加载一次；取过的数、算过的结果，追问直接用，不重取、不重算**（用户改了假设才重算）。**不用再加载 `xt-fa-master`**，脚本就在这张卡自己名下。
 
-> 🔴🔴 **六条回答规矩（2026-12-18，Lin 定；42 张卡每张开头都是这同一段，压过卡里下面任何说法）**
+> 🔴🔴 **六条回答规矩（2026-12-18，Lin 定，压过下面任何说法）**
 > 1. **先给答案，信息够了不许反问。** 按最合理的理解先答完，最后加一句「要改哪条告诉我」。只有缺了就完全没法答的那一样（比如没说哪只票）才问，一次只问一个，并给两三个能直接选的答案。唯一的例外：用户要新建技能、新建专家而只说了一个想法时，照那两张卡先问 2~3 个关键问题。
 > 2. **一只票同一天只有一套价位。** 进场、止损、目标、支撑、阻力只用脚本算出来的那一套；同一段对话里再谈这只票（换成问持仓、问打法、问平不平），先引用前面给过的数，不许换一套；数变了必须说清为什么变（换了周期、行情动了、用户改了条件）。
 > 3. **问持仓，必须落到每一只的动作。** 每只写「减到多少钱（卖约多少股）」「不动」或「加多少」，现金留多少，然后才讲理由。用户给过本金、比例、能亏多少的，直接拿来算，不许再问。
@@ -27,8 +27,8 @@ description: 一家公司值多少钱、贵不贵、和现价比差多少、现�
 2. 调一次 `execute_python`：
 ```
 {"code":"import fin_run\n\ndef main(data, params):\n    return fin_run.main(data, params)\n",
- "datasets":[{"key":"finq_<代码>","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"quarterly","period_count":12},{"metric":"NetIncome","basis":"quarterly","period_count":12},{"metric":"EarningsPerShareDiluted","basis":"quarterly","period_count":12}]},
-             {"key":"fin_<代码>","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"NetIncome","basis":"annual","period_count":4},{"metric":"EarningsPerShareDiluted","basis":"annual","period_count":4}]},
+ "datasets":[{"key":"finq_<代码>","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"quarterly","period_count":6},{"metric":"NetIncome","basis":"quarterly","period_count":6}]},
+             {"key":"fin_<代码>","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"NetIncome","basis":"annual","period_count":4},{"metric":"DilutedEPS","basis":"annual","period_count":4}]},
              {"key":"market_<代码>","symbol":"<代码>","interval":"1d","start_date":"<三年前>","end_date":"<最近一个已收盘的交易日>"}],
  "params_json":"{\"mode\":\"quick\",\"symbols\":[\"<代码>\"],\"lang\":\"zh\"}",
  "source_skill_files":["skills/xt-master-damodaran-valuation/scripts/fin_run.py"]}
@@ -58,14 +58,15 @@ description: 一家公司值多少钱、贵不贵、和现价比差多少、现�
 {"code":"import valuation_run\n\ndef main(data, params):\n    return valuation_run.main(data, params)\n",
  "datasets":[{"key":"market","symbol":"<代码>","interval":"1d","start_date":"<三年前>","end_date":"<最近一个已收盘的交易日>"},
              {"key":"bench","symbol":"SPY","interval":"1d","start_date":"<两年前>","end_date":"<最近一个已收盘的交易日>"},
-             {"key":"financials","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"NetIncome","basis":"annual","period_count":4},{"metric":"EarningsPerShareDiluted","basis":"annual","period_count":4},{"metric":"ShareBasedCompensation","basis":"annual","period_count":1},{"metric":"OperatingCashFlow","basis":"ttm"},{"metric":"CapitalExpenditures","basis":"ttm"}]},
-             {"key":"fin_q","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"quarterly","period_count":12},{"metric":"NetIncome","basis":"quarterly","period_count":12},{"metric":"EarningsPerShareDiluted","basis":"quarterly","period_count":12},{"metric":"ShareBasedCompensation","basis":"quarterly","period_count":5}]}],
+             {"key":"financials","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"NetIncome","basis":"annual","period_count":4},{"metric":"DilutedEPS","basis":"annual","period_count":4},{"metric":"ShareBasedCompensation","basis":"annual","period_count":1},{"metric":"OperatingCashFlow","basis":"ttm"},{"metric":"CapitalExpenditures","basis":"ttm"}]},
+             {"key":"fin_q","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"quarterly","period_count":6},{"metric":"NetIncome","basis":"quarterly","period_count":6},{"metric":"ShareBasedCompensation","basis":"quarterly","period_count":5}]}],
  "params_json":"{\"as_of\":\"<美东今天>\",\"items\":[{\"name\":\"operating_cf\",\"value\":…,\"unit\":\"百万美元\",\"period\":\"ttm\",\"period_end\":\"<截到哪天>\",\"source\":\"平台财报\"}, …capex、sbc、debt、lease、cash、shares 同样写…],\"revenue_hist\":[…4 个财年…],\"eps_hist\":[{\"year\":…,\"eps\":…,\"year_end\":\"…\"}, …],\"splits\":[{\"date\":\"…\",\"ratio\":…}]}",
  "source_skill_files":["skills/xt-master-damodaran-valuation/scripts/valuation_run.py"]}
 ```
 - 🔴 **必须跑这个程序。** 程序报错：把报错原文对一下、按它说的改了重调一次；**不许没跑程序就停、不许跳过折现直接改用营收倍数**。只有程序明说「不出估值 / 自由现金流为负 / 缺数没算」才改用倍数法。
 - 🔴 **程序结果里有「结论照这句说」：第一句就照它说**（现金流折现和现价差一倍以上、或自由现金流为负时，程序会换成「它自己过去的市盈率 / 市销率」给合理价）。这时不写折现算出来的那个数当合理价，也不写坏中好三种情况。
 - 🔴 **`datasets` 照上面整段抄，只换代码和日期，不自己加指标、不改 `basis`**（自己加了 ttm 的指标会整单被退：ttm 只认经营现金流、资本开支这类流量项）。股数、现金、借款这些平台数据集给不了的，放 `items`；名字写 `debt`（短期加长期合计，分开给也行，程序会加）、`cash`、`shares`（单位写「股」或「百万股」）。
+- 🔴 **一次最多要 6 期，再多整单退回；每股收益叫 `DilutedEPS`，只能按年要，按季平台不给。** 程序会用净利润除以股数补出最近四季的每股收益。单独用财务工具取数时，不要按最近四季（ttm）要，它只认 ROIC；要最近一期就按季取。
 - 🔴 **财务数据必须分两份**：按年和按季放在同一份里，平台判「重复」整单退回（`invalid or duplicate financial input`）。按季的只放 `fin_q`。股权激励名字是 `ShareBasedCompensation`，**按季放 `fin_q`、按年 1 期放 `financials`**（按 ttm 有的公司会被退）；公司不单独报的第四季由程序用全年减前三季补上，再加成最近四季。
 - 🔴 **日期**：这一步行情不带 `include_quote`，`end_date` 填最近一个已收盘的交易日；要是带了 `include_quote`，`end_date` 必须填**美东今天**（北京下午是美东凌晨），否则被退。
 - **营收、净利润、经营现金流、资本开支、股权激励由平台财务数据集直接给程序**（上面 `financials` 和 `fin_q` 两份），不用再自己取、不用写进 `items`。`items` 只放平台数据集还给不了的：稀释股数、现金加短期投资、有息借款、租赁负债、利息支出。

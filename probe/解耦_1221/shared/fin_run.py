@@ -7,7 +7,7 @@
 用法：main(data, params)
   data（平台数据集，key 照写，<代码> 换成大写代码）：
     fin_<代码>   type=financial：Revenue annual×4、NetIncome ttm、OperatingCashFlow ttm、CapitalExpenditures ttm
-    finq_<代码>  type=financial：Revenue、NetIncome、GrossProfit、OperatingIncomeLoss、EarningsPerShareDiluted 都 quarterly×5，ShareBasedCompensation quarterly×4（按季的必须单放一份，和上面放一起平台会整单退）
+    finq_<代码>  type=financial：Revenue、NetIncome、GrossProfit 都 quarterly×6（平台一次最多 6 期），ShareBasedCompensation quarterly×5（按季的必须单放一份，和上面放一起平台会整单退）
     market_<代码> 日线（最近半年，不带 include_quote），用来拿现价和财报后股价反应
   params：
     mode          "earnings"（一家的最新一季）或 "compare"（两家以上并排），默认按给了几家自动定
@@ -16,8 +16,8 @@
     actual_eps    可不给：数据集里有稀释每股收益就用数据集的
     guidance      财报速读用：{"NVDA":{"next_q_revenue":[63700,66300],"consensus_next_q_revenue":62000,"source":"…"}}（百万美元）
     release       财报速读用：{"NVDA":{"date":"2026-11-19","timing":"盘后"}}  盘后 → 看下一个交易日，盘前/盘中 → 看当天
-    mode "quick"  「值多少钱」快答：要 finq_<代码>（EarningsPerShareDiluted、NetIncome、Revenue 都 quarterly×12）、
-                  fin_<代码>（同样三项 annual×4，用来补公司不单独报的第四季）和 market_<代码>（三年日线）
+    mode "quick"  「值多少钱」快答：要 finq_<代码>（NetIncome、Revenue 都 quarterly×6）、
+                  fin_<代码>（NetIncome、Revenue、DilutedEPS 都 annual×4；每股收益平台只按年给）和 market_<代码>（三年日线）
     mode "company" 「这家公司怎么样」：quick 那几份数据，加 GrossProfit、OperatingIncomeLoss quarterly×5、OperatingCashFlow / CapitalExpenditures ttm、
                   intraday_<代码>（5 分钟线，三个月）；source_skill_files 里同时带 key_levels.py，走势和支撑压力一起给
     target        快答用：{"TSLA":{"avg":407,"forward_pe":180,"source":"…","date":"…"}}（检索到的分析师平均目标价、预期市盈率）
@@ -26,6 +26,9 @@
 """
 
 import datetime as _dt
+
+ALIAS = {"EarningsPerShareDiluted": ("DilutedEPS", "EarningsPerShareDiluted"), "OperatingIncomeLoss": ("OperatingIncomeLoss", "OperatingIncome", "EBIT"),
+         "ShareBasedCompensation": ("ShareBasedCompensation", "StockBasedCompensation")}
 
 ALLOWED = {"target", "mode", "symbols", "consensus", "actual_eps", "guidance", "release", "market_cap", "lang"}
 
@@ -48,7 +51,10 @@ def _bars(x):
 def _rows(fin, metric, basis):
     if not isinstance(fin, dict):
         return []
-    rows = (fin.get("fields") or {}).get(metric) or []
+    fd = fin.get("fields") or {}
+    rows = []
+    for m in ALIAS.get(metric, (metric,)):      # 平台认的名字是 DilutedEPS（《1487》），别的写法也收
+        rows = rows + (fd.get(m) or [])
     rows = [r for r in rows if str(r.get("basis")) == basis and _f(r.get("value")) is not None]
     return sorted(rows, key=lambda r: str(r.get("period_end")))
 
@@ -261,7 +267,7 @@ def _split_fix(e, n):
 
 def _eps_series(fq, fin, bars):
     """返回（现在的每股收益, 截至, 过去各时点市盈率, 口径）。先用连着四季的合计；凑不齐就用净利润除以股数；再不行用财年。"""
-    rowsq = {"fields": {m: [r for f in (fq, fin) if isinstance(f, dict) for r in ((f.get("fields") or {}).get(m) or [])] for m in ("NetIncome", "EarningsPerShareDiluted")}}
+    rowsq = {"fields": {m: [r for f in (fq, fin) if isinstance(f, dict) for b in ("quarterly", "annual") for r in _rows(f, m, b)] for m in ("NetIncome", "EarningsPerShareDiluted")}}
     nq, eq_ = _rows(rowsq, "NetIncome", "quarterly"), _rows(rowsq, "EarningsPerShareDiluted", "quarterly")
     na, ea = _rows(rowsq, "NetIncome", "annual"), _rows(rowsq, "EarningsPerShareDiluted", "annual")
     both = sorted([dict(r, _b="q") for r in eq_] + [dict(r, _b="a") for r in ea], key=lambda r: str(r.get("period_end")))
@@ -283,24 +289,24 @@ def _eps_series(fq, fin, bars):
     ea2 = [r for r in both if r["_b"] == "a"]
     w = _windows(eq2)
     newest = str(eq2[-1].get("period_end"))[:10] if eq2 else ""
-    if not (w and w[-1][0] == newest):       # 每股收益缺一季：净利润四季合计 ÷ 最近一季的股数
-        nw = _windows(_quarters(fx, None, "NetIncome"))
-        last = eq2[-1] if eq2 else None
-        lv = _f(last["value"]) if last else None
-        ln = {str(r.get("period_end"))[:10]: _f(r["value"]) for r in nq}.get(newest)
-        if nw and lv and ln and ln / lv > 0 and nw[-1][0] == newest:
-            sh = ln / lv
-            w = [(d, v / sh) for d, v in nw]
+    nqs = _quarters(fx, None, "NetIncome")
+    nw = _windows(nqs)
+    if nw and not (w and w[-1][0] >= nw[-1][0]):     # 平台按季不给每股收益：最近四季净利润 ÷ 股数（股数 = 最近一期净利润 ÷ 每股收益）
+        nd = {(b_, str(r.get("period_end"))[:10]): _f(r["value"]) for b_, rs in (("q", nq), ("a", na)) for r in rs}
+        for r in reversed(both):
+            v, n_ = _f(r["value"]), nd.get((r["_b"], str(r.get("period_end"))[:10]))
+            if v and n_ and n_ / v > 0:
+                w = [(d, x / (n_ / v)) for d, x in nw]
+                break
     kind = "最近四季合计"
     if not w and ea2:
         w = [(str(r.get("period_end"))[:10], _f(r["value"])) for r in ea2]
         kind = "最近一个财年"
     if not w:
         return None, None, [], None
-    if len(w) < 3 and len(ea2) >= 3:
-        hs = [(str(r.get("period_end"))[:10], _f(r["value"])) for r in ea2]
-    else:
-        hs = w
+    hs = dict((str(r.get("period_end"))[:10], _f(r["value"])) for r in ea2)     # 每个财年一个点，再加最近几个季末
+    hs.update(dict(w))
+    hs = sorted(hs.items())
     pes = [_close_on(bars, d) / v for d, v in hs if v > 0 and _close_on(bars, d)]
     return w[-1][1], w[-1][0], pes, kind
 
@@ -361,8 +367,12 @@ def _quick(sym, data, p):
     if band:
         res["按它自己过去的估值算的合理价"] = band
         if px:
-            res["现价落在哪"] = "偏贵" if px > band["偏高"] else ("偏便宜" if px < band["偏低"] else "区间里面")
+            res["现价落在哪"] = "比它自己过去贵" if px > band["偏高"] else ("比它自己过去便宜" if px < band["偏低"] else "在它自己过去的区间里")
             res["现价比中间价"] = _s(_pct(px, band["中间"]))
+            if px < band["中间"] * 0.67:
+                band["必须跟着说"] = "过去给的倍数高，是因为那几年增长快；增长慢下来倍数会降，所以这个价的前提是增长还能像过去那样"
+            elif px > band["中间"] * 1.5:
+                band["必须跟着说"] = "现价押的是以后赚得比现在多很多；赚不到，价格会往这个区间靠"
     else:
         res["缺"] = "历史每股收益和营收都凑不满 3 个时点，给不了合理价区间；改用分析师平均目标价说，并照实说明"
     for k in ("营收同比", "净利润同比", "毛利率", "最近财年营收同比", "三年营收年均增速"):
@@ -386,6 +396,8 @@ def _quick(sym, data, p):
         zh += "；离一年高点 %s" % res["离一年高点"]
     if band:
         zh += "；按%s%s，合理价大约 %s~%s（中间 %s），现价%s" % (band["尺子"], ("（%s）" % band["倍数"]) if band.get("倍数") else "", band["偏低"], band["偏高"], band["中间"], res.get("现价落在哪", ""))
+        if band.get("必须跟着说"):
+            zh += "（" + band["必须跟着说"] + "）"
     if res.get("分析师平均目标价"):
         zh += "；分析师平均目标价 %s，比现价 %s（%s）" % (res["分析师平均目标价"], res["目标价比现价"], res["目标价来源"])
     res["中文"] = zh + "。"

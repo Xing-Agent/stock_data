@@ -20,11 +20,12 @@ description: 财报速读。用户问「这季财报到底好不好」「是真�
 ```
 {"code":"import fin_run\n\ndef main(data, params):\n    return fin_run.main(data, params)\n",
  "datasets":[{"key":"fin_<代码>","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"NetIncome","basis":"ttm"},{"metric":"OperatingCashFlow","basis":"ttm"},{"metric":"CapitalExpenditures","basis":"ttm"}]},
-             {"key":"finq_<代码>","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"quarterly","period_count":5},{"metric":"NetIncome","basis":"quarterly","period_count":5},{"metric":"GrossProfit","basis":"quarterly","period_count":5},{"metric":"OperatingIncomeLoss","basis":"quarterly","period_count":5},{"metric":"EarningsPerShareDiluted","basis":"quarterly","period_count":5},{"metric":"ShareBasedCompensation","basis":"quarterly","period_count":5}]},
+             {"key":"finq_<代码>","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"quarterly","period_count":5},{"metric":"NetIncome","basis":"quarterly","period_count":5},{"metric":"GrossProfit","basis":"quarterly","period_count":5},{"metric":"ShareBasedCompensation","basis":"quarterly","period_count":5}]},
              {"key":"market_<代码>","symbol":"<代码>","interval":"1d","start_date":"<半年前>","end_date":"<最近一个已收盘的交易日>"}],
  "params_json":"{\"consensus\":{\"<代码>\":{\"revenue\":<百万美元>,\"eps\":<美元>,\"source\":\"…\",\"date\":\"…\"}},\"guidance\":{\"<代码>\":{\"next_q_revenue\":[<低>,<高>],\"consensus_next_q_revenue\":<百万美元>,\"source\":\"…\"}},\"release\":{\"<代码>\":{\"date\":\"<发布日>\",\"timing\":\"盘后\"}},\"lang\":\"zh\"}",
  "source_skill_files":["skills/xt-master-earnings-quick-read/scripts/fin_run.py"]}
 ```
+- 🔴 **一次最多要 6 期，再多整单退回；每股收益叫 `DilutedEPS`，只能按年要，按季平台不给。** 程序会用净利润除以股数补出最近四季的每股收益。单独用财务工具取数时，不要按最近四季（ttm）要，它只认 ROIC；要最近一期就按季取。
 - 🔴 按季的（`finq_`）必须单放一份，和按年放一起平台会整单退。行情这份不带 `include_quote`。
 - 营收、净利润、同比、环比、净利率、超没超预期、指引中值比预期、财报后股价涨跌，**全照程序给的数写，一个不改**；程序没给的（毛利率、分业务）用检索到的公司公告数，写来源。
 - 程序说缺什么，就照实说缺什么；**不拿「比去年好」冒充「超预期」**。同一段对话后面查到了，要明说前面说错了。
