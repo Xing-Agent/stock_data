@@ -518,7 +518,7 @@ def main(data, params=None):
         except Exception:
             pass
         try:                                      # V0.29.3：问做空时，条件单、10 万本金、三成仓三句由程序写好（《1492》《1497》两次漏了）
-            if need == "short" and short_cost in (None, ""):
+            if short_cost in (None, "") and shares in (None, "") and need != "price":
                 num = lambda t: [float(x) for x in _re.findall(r"[0-9]+(?:\.[0-9]+)?", str(t))]
                 sh_ = ((full.get("计划") or {}).get("short") or {})
                 sp = _first(sh_, "照这六行排") or _first(sh_, "计划六样") or _first((((out.get("计划") or {}) if isinstance(out.get("计划"), dict) else {}).get("short") or {}), "计划六样") or {}
@@ -542,12 +542,15 @@ def main(data, params=None):
                     cap_ = float(p.get("capital") or 100000)
                     n1 = int(min(cap_ * 0.0025 / (st_ - en_), cap_ * 0.25 / en_))
                     n3 = int(cap_ * 0.3 / en_)
-                    zh3 = ("%s、1 小时线冲不上去再开空；止损 %s；第一目标 %s；收盘站上 %s 就作废。现价 %s，%s。" % (
+                    zh3 = ("现在先别空，到时候照这张单子做：" if px_ < en_ else "已经到了可以考虑空的位置，照这张单子做：") + ("%s、1 小时线冲不上去再开空；止损 %s；第一目标 %s；收盘站上 %s 就作废。现价 %s，%s。" % (
                         where, r2(st_), r2(tg_) if tg_ else "暂时没有", r2(off_), r2(px_), "还没到，先等" if px_ < en_ else "已经在这一带"))
                     zh3 += "按 %s美元本金、这笔最多亏 0.25%%，空 %d 股。" % ("%g 万" % (cap_ / 10000.0), n1)
                     zh3 += "要是拿三成仓（%s美元，约 %d 股）去空：碰到止损亏约 %d 美元；要是隔夜再跳空高开 5%%，亏约 %d 美元，所以不建议这么重。" % (
                         "%g 万" % round(cap_ * 0.3 / 10000.0, 2), n3, round(n3 * (st_ - en_)), round(n3 * (st_ * 1.05 - en_)))
-                    out = {"做空条件单（这一段的价位、股数、亏多少都要写进回答，数不许改）": {"中文": zh3}, **out}
+                    if need == "short":
+                        out = {"做空条件单（这一段的价位、股数、亏多少都要写进回答，数不许改）": {"中文": zh3}, **out}
+                    else:
+                        out["只有他问的是做空才用：做空条件单（整段照写，数不许改）"] = {"中文": zh3}
         except Exception:
             pass
         try:

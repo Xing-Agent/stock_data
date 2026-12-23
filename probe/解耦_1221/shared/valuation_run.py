@@ -331,7 +331,7 @@ def main(data=None, params=None):
                 head += "；合理价改用%s：大约 %s~%s，现价%s" % (band["尺子"], band["偏低"], band["偏高"], qk.get("现价落在哪", ""))
             head = ("%s：" % ("偏贵" if mid < px else "不贵，但要小心")) + head
             out["结论照这句说"] = head + "。"
-            out["中文"] = head + "。" + "；".join("%s：%s" % kv for kv in how.items()) + "。"
+            out["中文"] = head + "。" + "；".join("%s：%s" % kv for kv in how.items()) + "。最后写一行分析师平均目标价（照这次公开检索的结果写，带来源和日期；检索里没有就写「没查到分析师目标价」）。"
             return out
         if band and fcf <= 0:
             out["结论照这句说"] = "%s：这家公司最近四季扣完投资和股权激励，剩下的现金是负的（%s 百万美元），不能用现金流折现；合理价用%s：大约 %s~%s，现价 %.2f %s。" % (
@@ -351,7 +351,7 @@ def main(data=None, params=None):
             zh = s1 + "。" + zh
         if band and fcf > 0 and not gate:
             zh += " 第二把尺子（%s）：大约 %s~%s。" % (band["尺子"], band["偏低"], band["偏高"])
-        out["中文"] = "；".join("%s：%s" % kv for kv in how.items()) + "。" + zh + ((" " + out["现价和中档比（照这句说，不要自己换算）"] + "。") if out.get("现价和中档比（照这句说，不要自己换算）") else "") + (" " + chk["中文"] if chk.get("问题") != "没有" or chk.get("历史市盈率区间") else "")
+        out["中文"] = "；".join("%s：%s" % kv for kv in how.items()) + "。" + zh + ((" " + out["现价和中档比（照这句说，不要自己换算）"] + "。") if out.get("现价和中档比（照这句说，不要自己换算）") else "") + (" " + chk["中文"] if chk.get("问题") != "没有" or chk.get("历史市盈率区间") else "") + "最后写一行分析师平均目标价（照这次公开检索的结果写，带来源和日期；检索里没有就写「没查到分析师目标价」）。"
         return out
     except Exception as e:
         return {"error": "没算成", "原因": type(e).__name__ + ": " + str(e)[:200]}

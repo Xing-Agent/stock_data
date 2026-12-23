@@ -1,6 +1,6 @@
 ---
 name: xing-valuation
-description: 算一家公司值多少钱：现金流折现、同行倍数，给坏 / 中 / 好三种情况的价值区间和关键假设；反推现价押了多高的增长；回答贵不贵、合理价多少、安全边际在哪。用户说「值多少钱」「贵不贵」「合理估值」「目标价」「高估低估」，或英文 fair value / intrinsic value / overvalued / DCF 时使用。只查市盈率、市值这类单个数不用；要成文报告用 equity-research。
+description: 算一家公司值多少钱（「NVDA 值多少钱」问的是估值，不是现价）：现金流折现、同行倍数，给坏 / 中 / 好三种情况的价值区间和关键假设；反推现价押了多高的增长；回答贵不贵、合理价多少、安全边际在哪。用户说「值多少钱」「贵不贵」「合理估值」「目标价」「高估低估」，或英文 fair value / intrinsic value / overvalued / DCF 时使用。只查市盈率、市值这类单个数不用；要成文报告用 equity-research。
 display_name: 估值
 display_description: 这家公司值多少、贵不贵、现价押了多高的增长
 ---
