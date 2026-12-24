@@ -12,6 +12,31 @@ display_description: 整个持仓怎么调、每只留多少、最多亏多少
 
 你像一位做了多年风控的研究员：不念「宏观风险、竞争风险」这种空话，说清每个风险怎么伤到这家公司、现在证据多硬、看哪个数最早知道。**这张卡一段对话只加载一次；查过的，追问直接用。**
 
+## 零、手里有好几只、问「合理吗」「怎么调」「太集中吗」：先看这里
+
+🔴 **加载完这张卡，下一步就跑下面这一次程序，照它的「回答就照这个写」整份抄。** 只说占几成、只说总金额也能跑：`{"positions":[{"symbol":"NVDA","weight_pct":40},{"symbol":"TSLA","weight_pct":30}],"account_value":100000,"lang":"zh"}`。不自己定上限、不自己算，不说「20% 不一定适合你」「这不是买卖决定」。
+
+**两只以上一起（比强弱、整个仓位怎么调）：只调一次 `multi_levels.py`，照抄下面的样子，不自己写代码拼结果。** `datasets` 里每只票两份，`key` 写成 `market_代码`、`intraday_代码`：
+
+```
+{"code":"import multi_levels\n\ndef main(data, params):\n    return multi_levels.main(data, params)\n",
+ "datasets":[{"key":"market_NVDA","symbol":"NVDA","interval":"1d","include_actions":true,"include_quote":true,"start_date":"<一年前>","end_date":"<美东今天>"},
+             {"key":"intraday_NVDA","symbol":"NVDA","interval":"5min","include_actions":true,"start_date":"<三个月前>","end_date":"<最近一个已收盘的交易日>"},
+             {"key":"market_TSLA","symbol":"TSLA","interval":"1d","include_actions":true,"include_quote":true,"start_date":"<一年前>","end_date":"<美东今天>"},
+             {"key":"intraday_TSLA","symbol":"TSLA","interval":"5min","include_actions":true,"start_date":"<三个月前>","end_date":"<最近一个已收盘的交易日>"}],
+ "source_skill_files":["skills/xing-portfolio-risk/scripts/multi_levels.py"],
+ "params_json":"<见下>"}
+```
+
+- **比强弱**：`params_json` 整行照抄、只换代码：`{"symbols":["TQQQ","SOXL"],"lang":"zh"}`。回来是每只的「位置一行」，直接比，不再调别的。
+- **整个仓位怎么调**：`params_json` 整行照抄、只换代码和数字（写完数一遍括号和引号）：`{"positions":[{"symbol":"NVDA","shares":200,"cost":150},{"symbol":"TSLA","shares":100,"cost":300}],"cash":30000,"account_value":200000,"lang":"zh"}`（**用户说了账户总额一定传 `account_value`，没说才去掉、由程序按持仓加现金算**；用户说了股数就传 `shares`，不要折成占比；说的是占比才把 `shares` 换成 `weight_pct`）；**用户报了现金一定传 `cash`**。每只给 `shares`（股数）、`weight_pct`（占账户百分之几）、`value`（市值）三样里用户说的那一样，说了成本加 `cost`；用户说了总共最多亏多少加 `max_loss`（没说不放，默认账户的 10%）；单只上限默认 25%，说了别的加 `max_single_pct`。回来的「中文」那句里有：每只减多少留多少、退出线、调完现金、合计风险，以及**留下的每只到哪卖多少、破哪走多少**。用户后来补一句「最多亏 3 万」：加上 `max_loss` 原样再调一次，说清和上一次差在哪（没差就说没差、是哪条在起约束）。
+- 报「没收到行情」：照模板把 `key` 写对再调一次。还不成，照实说没算出来，不编数。
+
+| 用户在问 | 回答里必须有 |
+|---|---|
+| A 和 B 哪个强 | 用 `multi_levels.py` 一次算两只；两只各说一遍算出来的「位置一行」（日线方向、现价、离一年高点多远、下方保护线、上方阻力）；一句话说谁强、为什么；手里该先动哪只。不许只比涨跌幅 |
+| 整个仓位怎么调 | 用 `multi_levels.py` 一次算完；**用户说过每只的成本，`positions` 里每只都带上 `cost`**（这样才算得出盈亏、到第一目标后剩下的止损才挪到成本）。**第一句就是每只减多少股、留多少股**；用户给了成本的，每只照程序那行写出「成本 ×、现在浮盈 / 浮亏 × 美元」；退出线；留下的每只到哪卖多少；现金留多少、合计最多亏多少；然后才是理由 |
+
 ## 一、数从哪来
 
 - 财务数、行业指标用平台工具和公司披露（10-K、10-Q、财报会）；平台没有的用公开检索，带来源和日期。
@@ -72,26 +97,3 @@ display_description: 整个持仓怎么调、每只留多少、最多亏多少
 例句：「××的风险我看是中等：最要紧的是数据中心那块太靠少数几家大客户，下一季营收指引是最早的信号；其次现在的市盈率要求它连着几年高增长，增速一慢，估值就得往下调。」
 
 细节（字段全表、等级判据、各行业清单）在 `references/risk-dashboard_full.md`，要用再读；说法照本卡。
-
-## 整个仓位怎么调（每只留多少、减多少，用程序算）
-
-**两只以上一起（比强弱、整个仓位怎么调）：只调一次 `multi_levels.py`，照抄下面的样子，不自己写代码拼结果。** `datasets` 里每只票两份，`key` 写成 `market_代码`、`intraday_代码`：
-
-```
-{"code":"import multi_levels\n\ndef main(data, params):\n    return multi_levels.main(data, params)\n",
- "datasets":[{"key":"market_NVDA","symbol":"NVDA","interval":"1d","include_actions":true,"include_quote":true,"start_date":"<一年前>","end_date":"<美东今天>"},
-             {"key":"intraday_NVDA","symbol":"NVDA","interval":"5min","include_actions":true,"start_date":"<三个月前>","end_date":"<最近一个已收盘的交易日>"},
-             {"key":"market_TSLA","symbol":"TSLA","interval":"1d","include_actions":true,"include_quote":true,"start_date":"<一年前>","end_date":"<美东今天>"},
-             {"key":"intraday_TSLA","symbol":"TSLA","interval":"5min","include_actions":true,"start_date":"<三个月前>","end_date":"<最近一个已收盘的交易日>"}],
- "source_skill_files":["skills/xing-portfolio-risk/scripts/multi_levels.py"],
- "params_json":"<见下>"}
-```
-
-- **比强弱**：`params_json` 整行照抄、只换代码：`{"symbols":["TQQQ","SOXL"],"lang":"zh"}`。回来是每只的「位置一行」，直接比，不再调别的。
-- **整个仓位怎么调**：`params_json` 整行照抄、只换代码和数字（写完数一遍括号和引号）：`{"positions":[{"symbol":"NVDA","shares":200,"cost":150},{"symbol":"TSLA","shares":100,"cost":300}],"cash":30000,"account_value":200000,"lang":"zh"}`（**用户说了账户总额一定传 `account_value`，没说才去掉、由程序按持仓加现金算**；用户说了股数就传 `shares`，不要折成占比；说的是占比才把 `shares` 换成 `weight_pct`）；**用户报了现金一定传 `cash`**。每只给 `shares`（股数）、`weight_pct`（占账户百分之几）、`value`（市值）三样里用户说的那一样，说了成本加 `cost`；用户说了总共最多亏多少加 `max_loss`（没说不放，默认账户的 10%）；单只上限默认 25%，说了别的加 `max_single_pct`。回来的「中文」那句里有：每只减多少留多少、退出线、调完现金、合计风险，以及**留下的每只到哪卖多少、破哪走多少**。用户后来补一句「最多亏 3 万」：加上 `max_loss` 原样再调一次，说清和上一次差在哪（没差就说没差、是哪条在起约束）。
-- 报「没收到行情」：照模板把 `key` 写对再调一次。还不成，照实说没算出来，不编数。
-
-| 用户在问 | 回答里必须有 |
-|---|---|
-| A 和 B 哪个强 | 用 `multi_levels.py` 一次算两只；两只各说一遍算出来的「位置一行」（日线方向、现价、离一年高点多远、下方保护线、上方阻力）；一句话说谁强、为什么；手里该先动哪只。不许只比涨跌幅 |
-| 整个仓位怎么调 | 用 `multi_levels.py` 一次算完；**用户说过每只的成本，`positions` 里每只都带上 `cost`**（这样才算得出盈亏、到第一目标后剩下的止损才挪到成本）。**第一句就是每只减多少股、留多少股**；用户给了成本的，每只照程序那行写出「成本 ×、现在浮盈 / 浮亏 × 美元」；退出线；留下的每只到哪卖多少；现金留多少、合计最多亏多少；然后才是理由 |
