@@ -25,6 +25,12 @@ description: 技术面大师（瘦版试验）。用户问某只股票或 BTC、
  "source_skill_files":["skills/xt-ta-master/scripts/key_levels.py"],
  "params_json":"{\"symbol\":\"TSLA\",\"need\":\"buy\",\"lang\":\"zh\"}"}
 ```
+**问个股「能不能买」（`need` 放 `buy`，不是 ETF、不是币）时，`datasets` 再加这两份，`source_skill_files` 再加 `"skills/xt-ta-master/scripts/fin_run.py"`**，算出来会多一行「公司」：
+```
+{"key":"fin_TSLA","type":"financial","symbol":"TSLA","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"NetIncome","basis":"annual","period_count":4},{"metric":"DilutedEPS","basis":"annual","period_count":4}]},
+{"key":"finq_TSLA","type":"financial","symbol":"TSLA","financial_inputs":[{"metric":"Revenue","basis":"quarterly","period_count":6},{"metric":"NetIncome","basis":"quarterly","period_count":6}]}
+```
+财务这两份取不到或报错，就去掉这两份再调一次，不要为它多花第三次。
 🔴 **日期这样填（填错平台会报错）：带 `include_quote` 的日线那份，`end_date` 填美东时间的今天**（冬天北京时间下午 1 点前、夏天中午 12 点前，美东还是前一天；过了就和北京同一天）；不带 `include_quote` 的（5 分钟线那份）填最近一个已收盘的交易日。**调这个脚本报错了：照报错改一次再调**（说缺「today's cutoff」就是日线那份 `end_date` 没填美东今天）；还不行，把 `include_quote` 去掉再调一次。**不许自己写代码去算价位**；两次都不行就照实说「这次价位没算出来」，下一句再问时重新调，不要因为前面失败就不再调。
 
 `params_json` 里能放的：

@@ -10,7 +10,7 @@ NEW = {
  "xing-technical-analysis": dict(main="xt-ta-master",
     refs={"quote":"xt-quote","market-stage":"xt-technical-analyst","weinstein":"xt-master-weinstein-stage-analysis",
           "wyckoff":"xt-master-wyckoff-price-volume","zweig":"xt-master-zweig-market-breadth"},
-    scripts=["key_levels.py","multi_levels.py","tool_calc.py","calc_personal.py","stage.py"],
+    scripts=["key_levels.py","fin_run.py","multi_levels.py","tool_calc.py","calc_personal.py","stage.py"],
     desc="一只美股、ETF 或 BTC、ETH 现在能不能做、在哪做：能不能买、能不能空、在哪进、止损放哪、目标在哪、到了平不平、拿着的这只割不割、睡前怎么挂单、两只谁走势强、看 K 线截图、大盘和板块在什么阶段、是不是见顶见底、现在该留多少现金、大环境下仓位该多大、降息以后大盘怎么走、像不像 2000 年。用户说「能买吗」「在哪进」「止损」「支撑压力」「抄底」「破位」「突破」，或英文 can I buy / entry / stop loss / support / resistance / chart 时使用。只问现价、问历史回测、问整个持仓怎么分配时不用（整个持仓用 xing-portfolio-risk）。"),
  "xing-backtesting": dict(main="xt-strategy-catalog", refs={"user-rules":"xt-skill-builder"},
     scripts=["backtest.py","combo.py"],

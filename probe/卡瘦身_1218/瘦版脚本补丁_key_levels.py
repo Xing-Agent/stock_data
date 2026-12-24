@@ -234,6 +234,31 @@ def _bench_line(data):
         return ""
 
 
+def _firm_line(data, sym, px):
+    """公司一句：最近一季营收和利润、市盈率（带了 fin_ / finq_ 财务数据才有）。数用 fin_run 那一套，和估值、基本面两张卡一样。"""
+    try:
+        d = dict(data) if isinstance(data, dict) else {str(x.get("key")): x for x in (data or [])}
+        if not (d.get("finq_" + sym) or d.get("fin_" + sym)):
+            return ""
+        import fin_run
+        q = fin_run._quick(sym, {"finq_" + sym: d.get("finq_" + sym), "fin_" + sym: d.get("fin_" + sym), "market_" + sym: d.get("market")}, {"_no_band": 1})
+        L = []
+        g, n = q.get("营收同比"), q.get("净利润同比")
+        if g is not None:
+            L.append("最近一季营收比去年同期%s %.0f%%" % ("多" if g >= 0 else "少", abs(g)))
+        eps, pe = q.get("每股收益"), q.get("市盈率")
+        if isinstance(eps, (int, float)) and eps > 0 and px:
+            L.append("市盈率约 %.0f 倍" % (px / eps))
+        elif isinstance(pe, str):
+            L.append("最近一年还在亏钱")
+        if not L:
+            return ""
+        w = "生意在往上走" if g is not None and g >= 10 else "生意在变差，买它要更小心" if g is not None and g < 0 else "生意平平，没有大涨也没有变差" if g is not None else ""
+        return "，".join(L) + "。" + (w + "。" if w else "")
+    except Exception:
+        return ""
+
+
 def _say_plan(full, six, sp, dead, p, times=None, watch=None):
     """整份买入计划，分块写好：先说现在做什么，再说怎么买、为什么、什么时候放弃。只用算好的数。"""
     px = _px(full)
@@ -1216,6 +1241,10 @@ def main(data, params=None):
                     if lang not in ("both", "en") and need != "stop" and not isinstance(bo_, dict):      # 单只、中文：分块写好的整份（Lin 12-24）
                         w_ = _first(out, "转强提醒")
                         say_ = _say_plan(full, six, sp, dead, dict(p, _coin=1) if coin else p, _n if sp else None, (w_ or {}).get("转强线") if not isinstance(dead, dict) or sp else None)
+                    fl_ = _firm_line(data, str(p.get("symbol", "")).upper(), _px(full)) if say_ and not coin else ""
+                    if fl_:
+                        i_ = next((say_.index(x) for x in ("\n\n**怎么买**", "\n\n**真想买，这么做**", "\n\n前面那一波", "\n\n**要是直接") if x in say_), len(say_))
+                        say_ = say_[:i_] + "\n\n**公司：** " + fl_ + say_[i_:]
                     if say_ or say_en:
                         for k in [k for k in out if k.startswith("转强提醒")]:
                             out[k] = {"转强线": out[k].get("转强线")}
