@@ -1464,6 +1464,32 @@ def main(data, params=None):
                     pass
         except Exception:
             pass
+        try:                                      # V0.30.27：整份话里只有价没有日期，小星把盘中价说成前一天收盘（《1569附2》）
+            import re as _rs, datetime as _dts
+            q_ = full.get("最新报价") or {}
+            w_ = ""
+            if q_.get("时间"):
+                try:
+                    d_ = _dts.datetime.fromisoformat(str(q_["时间"]).replace("Z", "+00:00"))
+                    if d_.tzinfo:
+                        d_ = d_.astimezone(_dts.timezone(_dts.timedelta(hours=8)))
+                        w_ = "北京时间 %d 月 %d 日 %02d:%02d 的价" % (d_.month, d_.day, d_.hour, d_.minute)
+                    else:
+                        w_ = "%d 月 %d 日的最新价" % (d_.month, d_.day)
+                except Exception:
+                    w_ = ""
+            elif full.get("数据到"):
+                y_, m_, dd_ = str(full["数据到"])[:10].split("-")
+                w_ = "%d 月 %d 日的价" % (int(m_), int(dd_))
+            if w_:
+                for k0 in [k for k in out if k.startswith(("回答就照这个写", "计划一句话"))][:1]:
+                    fx_ = lambda s: _rs.sub(r"(现价 [0-9.,]+)(?=[。，；])", lambda z: z.group(1) + "（" + w_ + "）", s, count=1)
+                    if isinstance(out[k0], str):
+                        out[k0] = fx_(out[k0])
+                    elif isinstance(out[k0], dict) and isinstance(out[k0].get("中文"), str):
+                        out[k0]["中文"] = fx_(out[k0]["中文"])
+        except Exception:
+            pass
         if lang != "both":                        # v0.16：没说语言就只留中文（返回的东西短一半）；要英文传 lang=en；多只脚本内部用 both
             out = _only_lang(out, "en" if lang == "en" else "zh")
         try:                                      # V0.30.12：只把整份答案摆在外面，其余收进一格；原来几十个数和句子摊在一起，它就自己挑一句说（《1550》4/4、V0.30.11 4/4）
