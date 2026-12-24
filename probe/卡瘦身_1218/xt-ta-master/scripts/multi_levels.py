@@ -2553,10 +2553,10 @@ def main(data, params=None):
             return _template(data, p)
         lang = str(p.get("lang", "")).lower()
         if isinstance(p.get("hold"), str) and not p.get("positions"):     # V0.30.26：嵌套 JSON 小星 4 次漏 4 次括号（《1584》），改收一行字：NVDA 40%,TSLA 153股@300,AAPL $5000
-            import re as _re
+            import re as _rh
             p["positions"] = []
-            for x_ in _re.split("[,，;；]", p.pop("hold")):
-                m_ = _re.match(r"\s*([A-Za-z][A-Za-z.\-]*)\s*[:：]?\s*(\$?)\s*([0-9.]+)\s*(%|股|shares)?\s*(?:@\s*\$?([0-9.]+))?\s*$", x_)
+            for x_ in _rh.split("[,，;；]", p.pop("hold")):
+                m_ = _rh.match(r"\s*([A-Za-z][A-Za-z.\-]*)\s*[:：]?\s*(\$?)\s*([0-9.]+)\s*(%|股|shares)?\s*(?:@\s*\$?([0-9.]+))?\s*$", x_)
                 if not m_:
                     if x_.strip():
                         return {"error": "没看懂这一段：" + x_.strip(), "怎么办": "hold 写成「NVDA 40%,TSLA 153股@300」：占比用 %，股数用 股，市值前面加 $，@ 后面是成本"}
