@@ -204,6 +204,37 @@ def _do(px, lo, mid, hi):
     return "没买的：可以分三次买，买之前先查清市场在担心什么。已经拿着的：不必因为跌了就卖，看公司的理由还在不在。"
 
 
+def _prices(data):
+    """买在哪、跌到哪走：用技术分析那支程序，和用户单问「能不能买」是同一套价位。没带那支程序就不写。"""
+    try:
+        import key_levels as K
+        mk = data.get("market") or {}
+        bars = mk.get("bars") or []
+        d = {"market": dict(mk, bars=bars[-260:])}
+        if data.get("intraday"):
+            d["intraday"] = data["intraday"]
+        sym = str(mk.get("symbol") or "").upper()
+        o = {}
+        h = K.main(d, {"symbol": sym, "need": "stop", "_raw": 1})
+        a = next((v for k, v in h.items() if k.startswith("持仓动作")), None) or {}
+        dn = a.get("往下") or {}
+        d1 = dn.get("第一道（保护线）") or dn
+        if d1.get("收盘跌破"):
+            o["走"] = d1["收盘跌破"]
+        if (a.get("往上") or {}).get("到"):
+            o["卖"] = a["往上"]["到"]
+        b = K.main(d, {"symbol": sym, "need": "buy", "_raw": 1})
+        t = next((v for k, v in b.items() if k.startswith("计划一句话")), None)
+        t = (t.get("中文") if isinstance(t, dict) else t) or ""
+        m1 = re.search(r"\*\*在哪买：\*\* (?:等它跌到|就在)? ?([0-9.]+(?:～[0-9.]+)?)", t)
+        m2 = re.search(r"\*\*止损：\*\* (?:收盘价低于|跌到) ?([0-9.]+)", t)
+        if m1 and m2:
+            o["买"], o["损"] = m1.group(1), m2.group(1)
+        return o
+    except Exception:
+        return {}
+
+
 def _say_val(out, qk, how, px, lo, mid, hi, do_, base):
     """估值分块写好：先说贵不贵，再说这个价怎么做、为什么、这个区间怎么来的。"""
     try:
@@ -213,7 +244,17 @@ def _say_val(out, qk, how, px, lo, mid, hi, do_, base):
         act_ = "没买的先等等，手里有的先别加" if word.startswith("偏贵") or len(word) > 10 else ("想买就分几次买，手里有的继续拿" if word.startswith(("合理", "偏便宜")) else "没买的先别急，手里有的盯紧下一季")
         L = ["**%s。%s。**现价 %.2f" % (word if len(word) <= 10 else ("看着便宜，但要小心" if word.startswith("看着") else "偏贵"), act_, px) + ("，算下来值 %s～%s，中间 %s，现在比中间价%s %.0f%%。" % (m(lo), m(hi), m(mid), "高" if px >= mid else "低", abs(px / mid - 1) * 100) if lo and hi and mid else "。")]
         parts = [x for x in str(do_ or "").split("已经拿着的：")]
-        L += ["", "**这个价怎么做**", "- **还没买：** " + parts[0].replace("没买的：", "").strip()] + (["- **已经拿着：** " + parts[1].strip()] if len(parts) > 1 else [])
+        pr = out.get("_价位") or {}
+        buy_ = parts[0].replace("没买的：", "").strip()
+        own_ = parts[1].strip() if len(parts) > 1 else ""
+        if pr.get("买"):
+            buy_ = buy_.replace("，想参与先用小仓位，等它跌回来一些，或下一季业绩跟上了，再加", "，等它跌回来，或下一季业绩跟上再说")
+            buy_ += ("想先买一点试试，" if word.startswith("偏贵") else "第一笔") + "等跌到 %s、跌不动了再买；跌到 %s 就卖。" % (pr["买"], pr["损"])
+        elif pr.get("走"):
+            buy_ += "看走势，现在还没有合适的买点，先等等。"
+        if own_ and pr.get("走"):
+            own_ = own_.replace("，先想好跌到哪就卖", "") + ("涨到 %s 先卖一半；" % pr["卖"] if pr.get("卖") else "") + "收盘低于 %s 就卖。" % pr["走"]
+        L += ["", "**这个价怎么做**", "- **还没买：** " + buy_] + (["- **已经拿着：** " + own_] if own_ else [])
         why = []
         imp = out.get("现价押了多高的增长（照这句说）")
         if imp:
@@ -429,12 +470,12 @@ def main(data=None, params=None):
             do_ = ("没买的：这个价别一次买满，想参与先用小仓位，等它跌回来一些，或下一季业绩跟上了，再加。已经拿着的：不因为贵就全卖，但别再加，先想好跌到哪就卖。" if mid < px else
                    "没买的：先弄清利润是不是在高点，再分几次买。已经拿着的：盯下一季利润有没有往下掉。")
             out["这个价怎么做（接在结论后面，照这句说）"] = do_
-            out["回答就照这个写（分段、分行、每个数字都照抄）"] = _say_val(out, qk, how, px, None, None, None, do_, "它现在赚到的现金，和市场指望它将来赚的差太远，硬算出来的价没有参考意义，所以这里不给合理价，只看这个价要求它长多快。")
+            out["回答就照这个写（分段、分行、每个数字都照抄）"] = _say_val(dict(out, _价位=_prices(data)), qk, how, px, None, None, None, do_, "它现在赚到的现金，和市场指望它将来赚的差太远，硬算出来的价没有参考意义，所以这里不给合理价，只看这个价要求它长多快。")
             out["中文"] = head + "。" + do_ + "；".join("%s：%s" % kv for kv in how.items()) + "。最后写一行分析师平均目标价（照这次公开检索的结果写，带来源和日期；检索里没有就写「没查到分析师目标价」）。"
             return _front(out, p.get("detail") in (True, "true", 1))
         if band and fcf <= 0:
             out["结论照这句说"] = "%s：这家公司最近四季扣完投资和股权激励，剩下的现金是负的（%s 百万美元），不能用现金流折现；合理价用%s：大约 %s~%s，现价 %.2f %s。" % (
-                "偏贵" if px and px > band["中间"] else "不算贵，但它还没赚到现钱", round(fcf), band["尺子"], band["偏低"], band["偏高"], px or 0, qk.get("现价落在哪", ""))
+                "偏贵" if px and px > band["偏高"] else "偏便宜" if px and px < band["偏低"] else "合理", round(fcf), band["尺子"], band["偏低"], band["偏高"], px or 0, qk.get("现价落在哪", ""))
             zh += " " + out["结论照这句说"]
             if px:
                 do_ = _do(px, band["偏低"], band["中间"], band["偏高"])
@@ -459,7 +500,7 @@ def main(data=None, params=None):
         if px and out.get("结论照这句说") and out.get("这个价怎么做（接在结论后面，照这句说）"):
             neg_ = bool(band and fcf <= 0)
             l_, m_, h_ = (band["偏低"], band["中间"], band["偏高"]) if neg_ else (lo, mid, hi)
-            out["回答就照这个写（分段、分行、每个数字都照抄）"] = _say_val(out, qk, how, px, l_, m_, h_, out["这个价怎么做（接在结论后面，照这句说）"],
+            out["回答就照这个写（分段、分行、每个数字都照抄）"] = _say_val(dict(out, _价位=_prices(data)), qk, how, px, l_, m_, h_, out["这个价怎么做（接在结论后面，照这句说）"],
                 ("它最近一年还没攒下现金，没法按现金流算，所以拿它自己过去的估值来比（%s）。" % band["尺子"]) if neg_ else "把它以后每年能赚到的现金，折成今天值多少钱。增长快一点或慢一点，结果就从 %.0f 变到 %.0f，所以别把它当成目标价。" % (l_, h_))
         out["中文"] = "；".join("%s：%s" % kv for kv in how.items()) + "。" + zh + ((" " + out["现价和中档比（照这句说，不要自己换算）"] + "。") if out.get("现价和中档比（照这句说，不要自己换算）") else "") + (" " + chk["中文"] if chk.get("问题") != "没有" or chk.get("历史市盈率区间") else "") + "最后写一行分析师平均目标价（照这次公开检索的结果写，带来源和日期；检索里没有就写「没查到分析师目标价」）。"
         return _front(out, p.get("detail") in (True, "true", 1))

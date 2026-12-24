@@ -2083,7 +2083,7 @@ def main(data, params=None):
             if sh_:
                 try:                              # V0.30.14：要他现在动手的，说清下次开盘是什么时候
                     nx_ = None if coin else _next_open(last=((((_as_data(data) or {}).get("market") or {}).get("bars") or [{}])[-1] or {}).get("date"))
-                    if nx_ and ("半天" in nx_ or "先卖" in sh_.split("\n")[0] or "该卖" in sh_.split("\n")[0]):
+                    if nx_ and (sh_.startswith("**先卖") or "该卖" in sh_.split("\n")[0]):
                         sh_ = sh_.replace("\n\n**记住一句：**", "\n\n**什么时候能动手：** " + nx_ + "\n\n**记住一句：**") if "**记住一句：**" in sh_ else sh_ + "\n\n**什么时候能动手：** " + nx_
                 except Exception:
                     pass
@@ -2319,6 +2319,10 @@ def main(data, params=None):
         try:                                      # V0.30.9：《1550》META、QQQ 那两题：返回里最前面是买入计划，它就缩成一句；整份挪到最前面
             K_ = "回答就照这个写（分段、分行、每个数字都照抄）"
             s_ = _say_add(full, shares, cost, cash_, p.get("account_value") or p.get("capital"), assumed) if add_ and not coin and lang not in ("both", "en") else None
+            if s_ and "先减：" in s_:
+                nx_ = _next_open(last=((((_as_data(data) or {}).get("market") or {}).get("bars") or [{}])[-1] or {}).get("date"))
+                if nx_:
+                    s_ = s_.replace("\n\n**记住一句：**", "\n\n**什么时候能动手：** " + nx_ + "\n\n**记住一句：**")
             if s_:
                 out = {K_: s_, **{k: v for k, v in out.items() if k in ("现价", "数据到", "日线行情") or k.startswith(("位置一行", "上方阻力", "下方支撑"))}}
             elif hold and lang != "both":
@@ -2351,7 +2355,7 @@ def main(data, params=None):
             if lang != "both" and not raw_ and k_.startswith(("回答就照这个写", "计划一句话（回答就照这个写")) and out[k_]:
                 v_ = out.pop(k_)
                 v_ = (v_.get("中文") or v_.get("English") or v_) if isinstance(v_, dict) else v_
-                out = {"回答就照这个写（分段、分行、每个数字都照抄）": v_, "追问才看（第一次回答不用，别从这里挑句子另写）": out}
+                out = {"回答就照这个写（分段、分行、每个数字都照抄；他问得再短、再窄，也整份发，一行都不删）": v_, "追问才看（第一次回答不用，别从这里挑句子另写）": out}
         except Exception:
             pass
         if chart:
