@@ -2835,7 +2835,7 @@ def t4_mkt_lights(ctx):
             data_ = '标普 ETF（SPY）收在 %.2f，最近 200 天的平均价（200 日线）是 %.2f，%s；离一年来的最高点%s。' % (c[-1], ma_, '在它上面 %.1f%%' % ((c[-1] / ma_ - 1) * 100) if above_ else '已经在它下面 %d 天' % lo_, '低 %.0f%%' % off_ if off_ >= 1 else '不到 1%')
             if sw:
                 L = ['**大盘走弱了，长期拿着的股票先卖一半，换成现金。**']
-                do_ = ['- **长期拿的：** 比如 %s美元的账户，股票有 %s美元，就卖掉约 %s美元。从 %s 起，标普已经连着 3 天收在 200 日线下面。只卖这一次，再跌也不接着卖。' % (w(cap), w(sp_), w(sp_ / 2), bars[sws]['date'][:10]),
+                do_ = ['- **长期拿的：** 比如 %s美元的账户，股票有 %s美元，就卖掉约 %s美元。标普在 %s 那次跌破了 200 日线、连着 3 天没收回来，之后也没站稳，所以这条规矩已经生效。只卖这一次，再跌也不接着卖。' % (w(cap), w(sp_), w(sp_ / 2), bars[sws]['date'][:10]),
                        '- **短线新买的：** 每笔最多亏 %d 美元（平时 %d）%s。' % (cap * risk, cap * .005, '，最好先别开新的' if yon else ''),
                        '- **什么时候买回来：** 标普连着 10 天收回 200 日线上面，再买回来。']
             elif yon or ron:
@@ -2863,7 +2863,8 @@ def t4_mkt_lights(ctx):
     en = 'Market check (%s): early warning %s, stronger warning %s (never say yellow/red light to the user; describe what happened). The plan: if the S&P 500 closes below its 200-day average for 3 straight days, move half of long-term stock holdings to cash; buy back after 10 straight closes above it. In 13 major S&P 500 declines from 1928 to 2021 this clearly cut the loss in 12: average loss 28%% instead of 41%%. It cannot dodge a crash that takes days, like 1987. From 1993 to 2021 the return was about the same, with the worst loss 29%% instead of 55%%. The cost: about one sale a year, and roughly four out of five are false alarms. Never a reason to short.' % (src, 'n/a' if yon is None else 'ON' if yon else 'off', 'n/a' if ron is None else 'ON' if ron else 'off')
     r_ = {'算出来的': out, '中文': zh, 'English': en}
     if out.get('回答就照这个写（分段、分行、每个数字都照抄）'):
-        r_ = {'回答就照这个写（分段、分行、每个数字都照抄）': out.pop('回答就照这个写（分段、分行、每个数字都照抄）'), **r_}
+        k_ = '回答就照这个写（分段、分行、每个数字都照抄）'
+        return {k_: out.pop(k_), '追问才看（第一次回答不用，别再贴一遍）': r_}
     if out.get('仓位（照这句说）'):
         r_ = {'回答最后一句（必须写，数不许改）': out['仓位（照这句说）'], **r_}
     return r_
