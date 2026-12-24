@@ -393,7 +393,7 @@ def _say_hold_en(o):
             n = cap["减完剩"]
         else:
             _a, _b = dn.get("第一道（保护线）"), _first(dn, "第二道")
-            _t = "On a close below %s sell %d; below %s sell the rest." % (_a["收盘跌破"], _a["先走"], _b["收盘跌破"]) if _a and _b else "Sell everything on a close below %s." % dn["收盘跌破"]
+            _t = "Sell %d at %s; " % (up["先平"], up["到"]) + ("on a close below %s sell %d, below %s sell the rest." % (_a["收盘跌破"], _a["先走"], _b["收盘跌破"]) if _a and _b else "on a close below %s sell all %d." % (dn["收盘跌破"], n))
             L = [("**Don't rush to sell, and don't add. " if cost and px < cost else "**Hold for now. ") + _t + "**"]
         fl = o.get("现在浮动盈亏")
         L[0] += " Cost %s, price %s, %s $%s (%s)." % (cost, px, "up" if fl["金额"] >= 0 else "down", _m0(abs(fl["金额"])), fl["百分比"]) if fl and cost else " Price now: %s." % px
@@ -438,7 +438,7 @@ def _say_hold(o):
             n = cap["减完剩"]
         else:
             _a, _b = dn.get("第一道（保护线）"), _first(dn, "第二道")
-            _t = "收盘价低于 %s，先卖 %d 股；低于 %s，剩下的全卖。" % (_a["收盘跌破"], _a["先走"], _b["收盘跌破"]) if _a and _b else "收盘价低于 %s，就全卖。" % dn["收盘跌破"]
+            _t = "涨到 %s 先卖 %d 股；" % (up["到"], up["先平"]) + ("收盘低于 %s 卖 %d 股，再低于 %s 全卖。" % (_a["收盘跌破"], _a["先走"], _b["收盘跌破"]) if _a and _b else "收盘低于 %s，%d 股全卖。" % (dn["收盘跌破"], n))
             L.append(("**先拿着。" if not (cost and px < cost) else "**先别急着割，也别加钱。") + _t + "**")
         fl = o.get("现在浮动盈亏")
         if fl and cost:
