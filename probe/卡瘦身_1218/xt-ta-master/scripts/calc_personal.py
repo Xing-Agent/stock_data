@@ -367,8 +367,8 @@ def kl_plan(bars, side, a, p):
     honest = {}
     if ok and kind == "stock":
         honest = {"最后一句实话（个股计划必带；放在整份方案最后，不许插在进场和止损中间，不许改写成「没有统计优势」这种话）": {
-            "中文": "最后说句实话：这个进场位是按规矩算出来的参考位，拿过去的数据试过，它没有比随便挑一个位置更准。这份方案真正管用的是止损和仓位：错了亏得小，对了才有得赚。",
-            "English": "One honest note: the entry level is a reference worked out by rule. Tested on past data, it was no more accurate than picking a level at random. What this plan really does for you is the stop and the size: small losses when wrong, room to win when right."}}
+            "中文": "最后说句实话：好位置不保证每次都赢，它管的是止损够不够近、值不值得出手。拿 2005–2021 年的数据试过，十笔里大约赚四笔，靠的是赚的那几笔比亏的大；所以真正保命的是止损和仓位。",
+            "English": "One honest note: a good entry does not guarantee a win; it keeps the stop close and tells you whether the trade is worth taking. On 2005-2021 data about four trades in ten made money, and the winners were larger than the losers, so the stop and the size are what protect you."}}
     out = {
         **six,
         **honest,

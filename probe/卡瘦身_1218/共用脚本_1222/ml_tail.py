@@ -109,7 +109,7 @@ def main(data, params=None):
             o = {"每只的位置": out, "中文": " ".join(zh), "English": " ".join(en)}
             return _only_lang(o, "en" if lang == "en" else "zh")
         acct = float(p.get("account_value") or p.get("capital") or 0)
-        rows, each = [], {}
+        rows, each, two = [], {}, {}
         for q in pos:                                  # ---------- 整个仓位
             s = str(q.get("symbol", "")).upper()
             sub = _sub(data, s)
@@ -129,6 +129,10 @@ def main(data, params=None):
             h = _blk(r, "持仓动作")
             dn = h["往下"]
             line = dn.get("收盘跌破") or (dn.get("第一道（保护线）") or {}).get("收盘跌破")
+            l2_ = (next((v for k, v in dn.items() if k.startswith("第二道")), None) or {}).get("收盘跌破")
+            if l2_:                                    # V0.30.7：两道线的按一半一半算亏多少（《1549》第 13 题：全按第一道算，3,788 应为约 4,283）
+                two[s] = (r2((line + l2_) / 2.0), line, l2_)
+                line = two[s][0]
             rows.append({"symbol": s, "shares": int(sh), "price": h["现价"], "stop": line, **({"cost": q["cost"]} if q.get("cost") else {})})
             each[s] = (sub, q.get("cost"))
         pp = _pp.main(None, {"positions": rows, **{k: p[k] for k in ("account_value", "capital", "cash", "max_single_pct", "max_loss", "max_loss_pct") if p.get(k) not in (None, "")}})
@@ -136,6 +140,14 @@ def main(data, params=None):
             return pp
         af_ = pp.get("调完以后") or {}              # V0.30.6：头一句由这里写好（工单 B-1224-03：3 遍里 1 遍漏了留多少股、现金多少钱）
         h_zh = "先这样调：" + "；".join("%s 减 %s 股、留 %s 股" % (x["代码"], x["减"], x["留"]) if x["减"] else "%s 不动，%s 股" % (x["代码"], x["留"]) for x in pp.get("每只") or []) + "；调完现金约 %s 美元（占 %s）。" % ("{:,}".format(af_.get("现金", 0)), af_.get("现金占"))
+        for s_, (av_, l1_, l2_) in two.items():
+            for x in pp.get("每只") or []:
+                if x["代码"] == s_:
+                    x["退出线"] = "%s 先走一半，%s 剩下全走" % (l1_, l2_)
+            if pp.get("中文"):
+                pp["中文"] = _re.sub(r"(%s [^；]*?退出线) %s" % (_re.escape(s_), _re.escape(str(av_))), r"\1 %s 先走一半、%s 剩下全走" % (l1_, l2_), pp["中文"], count=1)
+            if pp.get("English"):
+                pp["English"] = pp["English"].replace("exit line %s" % av_, "exit lines %s (half) and %s (rest)" % (l1_, l2_), 1)
         steps, zh, en = {}, [h_zh, pp.get("中文", "")], [pp.get("English", "")]
         for row in pp.get("每只") or []:                # 留下来的股数，各自到哪卖多少、破哪走多少
             s, keep = row["代码"], int(row["留"])
