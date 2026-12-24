@@ -3,6 +3,25 @@ name: equity-research
 description: 写一份成文的美股研究报告：一页版公司深度、财报复盘、事件影响，带估值和风险。用户明确要「研报」「报告」「写一份」「research report」时使用；随口问一句公司怎么样、财报好不好、值多少钱不用（分别用 xing-fundamental-analysis、xing-earnings-analysis、xing-valuation）。
 display_name: 研究报告
 display_description: 一页看懂一家公司或一季财报
+analysis_modes:
+  - research
+workflow:
+  protocol: research-report/v1
+  artifact: research_report
+capabilities:
+  - financial-history
+  - issuer-disclosure
+  - market-data
+  - news-events
+  - consensus-estimates
+  - company-segments
+  - valuation-metrics
+  - industry-macro
+  - deterministic-calculation
+reports:
+  policy: SKILL.md
+  templates:
+    - templates/REPORT_CONTRACTS.md
 ---
 
 

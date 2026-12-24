@@ -95,11 +95,32 @@ def copy_refs(card, dst):
     td = os.path.join(SRC, card, "templates")
     if os.path.isdir(td): shutil.copytree(td, os.path.join(dst, "templates"), dirs_exist_ok=True)
 
+# 平台靠这几行认出「这是研报卡」，写完才有「保存草稿」、才能进「我的研报」（12-24 Lin 实测存不进去，解耦时漏带了）
+REPORT_META = """analysis_modes:
+  - research
+workflow:
+  protocol: research-report/v1
+  artifact: research_report
+capabilities:
+  - financial-history
+  - issuer-disclosure
+  - market-data
+  - news-events
+  - consensus-estimates
+  - company-segments
+  - valuation-metrics
+  - industry-macro
+  - deterministic-calculation
+reports:
+  policy: SKILL.md
+  templates:
+    - templates/REPORT_CONTRACTS.md
+"""
 if os.path.exists(OUT): shutil.rmtree(OUT)
 for n, c in NEW.items():
     d = os.path.join(OUT, n); os.makedirs(os.path.join(d, "references"), exist_ok=True)
     dn, dd = DISPLAY.get(n, ("", ""))
-    head = "---\nname: %s\ndescription: %s\n" % (n, c["desc"]) + (("display_name: %s\ndisplay_description: %s\n" % (dn, dd)) if dn else "") + "---\n\n"
+    head = "---\nname: %s\ndescription: %s\n" % (n, c["desc"]) + (("display_name: %s\ndisplay_description: %s\n" % (dn, dd)) if dn else "") + (REPORT_META if n == "equity-research" else "") + "---\n\n"
     reflist = ""
     if c["refs"]:
         reflist = "\n\n## 按需读的参考文件（只在用到时读，读一份）\n\n" + "\n".join("- `references/%s.md`：%s" % (r, re.sub(r"（.*", "", fix(open(os.path.join(SRC, x, "SKILL.md"), encoding="utf-8").read().split("description:")[1].split("\n")[0].strip()))[:80]) for r, x in c["refs"].items()) + "\n"
@@ -122,6 +143,8 @@ for n, c in NEW.items():
         os.makedirs(os.path.join(d, "scripts"), exist_ok=True)
         for s in c["scripts"]:
             shutil.copy(os.path.join(SH, s), os.path.join(d, "scripts", s))
+os.makedirs(os.path.join(OUT, "equity-research", "templates"), exist_ok=True)
+shutil.copy("probe/解耦_1221/工具/研报模板/REPORT_CONTRACTS.md", os.path.join(OUT, "equity-research", "templates", "REPORT_CONTRACTS.md"))
 # 持仓风险卡：补「整个仓位怎么调」那段（从技术面卡原样抄出模板）
 ta = open(os.path.join(SRC, "xt-ta-master", "SKILL.md"), encoding="utf-8").read()
 i = ta.index("**两只以上一起（比强弱、整个仓位怎么调）")
