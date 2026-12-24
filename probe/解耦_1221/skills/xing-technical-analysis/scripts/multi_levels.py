@@ -1569,8 +1569,22 @@ def _say_add(full, shares, cost, cash, capital, asm):
             num = lambda z: [float(x) for x in _re.findall(r"[0-9]+(?:\.[0-9]+)?", _re.split(r"[（，,]", str(z))[0])]
             z = num(six.get("等待区"))[:2] if isinstance(six, dict) else []
             s = num(six.get("止损"))[:1] if isinstance(six, dict) else []
-            L = ["**别为了拉低成本去买。真想加，也等它跌不动了再加。**现价 %s。" % r2(px) + ("你没说有几股，先按 100 股看。" if asm else "")]
-            L += ["", "**为什么：** " + why, "", "**真想加，这么做**"]
+            w0 = _first(full, "转强提醒") or {}
+            strong = w0.get("转强线") if isinstance(w0, dict) else None
+            if (lose or not c) and not strong:
+                rs = sorted(float(x[0]) for x in (_first(full, "上方阻力") or []) if float(x[0]) > px)
+                strong = r2(rs[0]) if rs else None
+            if lose or not c:                     # V0.30.21：亏着的往下跌不加，等转强（《1553》第 2 段；和「记住一句」对上）
+                L = ["**别为了拉低成本去买。真想加，等它重新涨起来再加。**现价 %s。" % r2(px), "", "**为什么：** " + why, "", "**什么时候能加**",
+                     ("- **先等转强：** 收盘价涨过 %s，说明它缓过来了，再来找我，我按新的走势给你算在哪加、加多少。" % strong) if strong else "- **先等转强：** 等它重新走出一波像样的上涨，再来找我算。",
+                     "- **还在跌：** 一股都不加。跌得多不等于跌完了。",
+                     "- **加之前先看占多少：** " + ("现在占你全部钱的 %.0f%%，加完别超过四分之一。" % pct if pct is not None and not asm else "这一只加完别超过你全部钱的四分之一。告诉我你有几股、一共多少钱，我把股数算出来。")]
+                if cash is not None and not capital:
+                    L += ["", "（按你说的股票加现金就是全部的钱算的。还有别的钱，告诉我，我重算。）"]
+                return "\n".join(L + ["", "**记住一句：** 赚着的时候加仓，是顺着走；亏着的时候加仓，是在赌它回头。利弗莫尔的老规矩，也是只给赚钱的那笔加。"])
+            why = "赚着的时候加，说明它在按你想的走。等它歇一歇、跌回来一点再加，买得便宜，错了也亏得少。"
+            L = ["**可以加，但别追着加。等它跌回来、跌不动了再加。**现价 %s。" % r2(px) + ("你没说有几股，先按 100 股看。" if asm else "")]
+            L += ["", "**为什么：** " + why, "", "**这么加**"]
             if len(z) == 2 and s and max(z) > s[0]:
                 hi, lo = max(z), min(z)
                 L.append("- **在哪加：** %s %s～%s 这一段。先看 1 小时图，跌不动了、开始往上走，再加。" % ("等它跌到" if px > hi else "就在", r2(lo), r2(hi)))
