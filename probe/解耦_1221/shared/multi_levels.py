@@ -2552,6 +2552,19 @@ def main(data, params=None):
         if p.get("template") or p.get("items"):
             return _template(data, p)
         lang = str(p.get("lang", "")).lower()
+        if isinstance(p.get("hold"), str) and not p.get("positions"):     # V0.30.26：嵌套 JSON 小星 4 次漏 4 次括号（《1584》），改收一行字：NVDA 40%,TSLA 153股@300,AAPL $5000
+            import re as _re
+            p["positions"] = []
+            for x_ in _re.split("[,，;；]", p.pop("hold")):
+                m_ = _re.match(r"\s*([A-Za-z][A-Za-z.\-]*)\s*[:：]?\s*(\$?)\s*([0-9.]+)\s*(%|股|shares)?\s*(?:@\s*\$?([0-9.]+))?\s*$", x_)
+                if not m_:
+                    if x_.strip():
+                        return {"error": "没看懂这一段：" + x_.strip(), "怎么办": "hold 写成「NVDA 40%,TSLA 153股@300」：占比用 %，股数用 股，市值前面加 $，@ 后面是成本"}
+                    continue
+                r_ = {"symbol": m_.group(1).upper(), ("value" if m_.group(2) else "weight_pct" if m_.group(4) == "%" else "shares"): float(m_.group(3))}
+                if m_.group(5):
+                    r_["cost"] = float(m_.group(5))
+                p["positions"].append(r_)
         pos = p.get("positions")
         syms = [str(q.get("symbol", "")).upper() for q in pos] if pos else [str(x).upper() for x in (p.get("symbols") or [])]
         if not syms:

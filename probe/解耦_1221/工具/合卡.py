@@ -153,7 +153,7 @@ blk = fix(ta[i:j]).replace("skills/xing-technical-analysis/scripts/multi_levels.
 rows = [l for l in ta.split("\n") if l.startswith("| 整个仓位怎么调") or l.startswith("| A 和 B 哪个强")]
 p = os.path.join(OUT, "xing-portfolio-risk", "SKILL.md")
 t = open(p, encoding="utf-8").read().rstrip("\n")
-sec = "## 零、手里有好几只、问「合理吗」「怎么调」「太集中吗」：先看这里\n\n🔴 **加载完这张卡，下一步就跑下面这一次程序，照它的「回答就照这个写」整份抄。** 只说占几成、只说总金额也能跑：`{\"positions\":[{\"symbol\":\"NVDA\",\"weight_pct\":40},{\"symbol\":\"TSLA\",\"weight_pct\":30}],\"account_value\":100000,\"lang\":\"zh\"}`。不自己定上限、不自己算，不说「20% 不一定适合你」「这不是买卖决定」。\n\n" + blk.strip() + "\n\n| 用户在问 | 回答里必须有 |\n|---|---|\n" + "\n".join(fix(r) for r in rows) + "\n"
+sec = "## 零、手里有好几只、问「合理吗」「怎么调」「太集中吗」：先看这里\n\n🔴 **加载完这张卡，下一步就跑下面这一次程序，照它的「回答就照这个写」整份抄。** 只说占几成、只说总金额也能跑：`{\"hold\":\"NVDA 40%,TSLA 30%\",\"account_value\":100000,\"lang\":\"zh\"}`。不自己定上限、不自己算，不说「20% 不一定适合你」「这不是买卖决定」。\n\n" + blk.strip() + "\n\n| 用户在问 | 回答里必须有 |\n|---|---|\n" + "\n".join(fix(r) for r in rows) + "\n"
 k = t.index("## 一、数从哪来")
 t = t[:k] + sec.rstrip("\n") + "\n\n" + t[k:]
 open(p, "w", encoding="utf-8").write(t)
