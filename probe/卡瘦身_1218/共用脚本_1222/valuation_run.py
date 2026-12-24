@@ -234,7 +234,10 @@ def _say_val(out, qk, how, px, lo, mid, hi, do_, base):
         word = re.split("[：，。]", v)[0]
         m = lambda x: "%.0f" % x if x >= 20 else "%.2f" % x
         act_ = "没买的先等等，手里有的先别加" if word.startswith("偏贵") or len(word) > 10 else ("想买就分几次买，手里有的继续拿" if word.startswith(("合理", "偏便宜")) else "没买的先别急，手里有的盯紧下一季")
-        L = ["**%s。%s。**现价 %.2f" % (word if len(word) <= 10 else ("看着便宜，但要小心" if word.startswith("看着") else "偏贵"), act_, px) + ("，算下来值 %s～%s，中间 %s，现在比中间价%s %.0f%%。" % (m(lo), m(hi), m(mid), "高" if px >= mid else "低", abs(px / mid - 1) * 100) if lo and hi and mid else "。")]
+        side_ = ""                                  # V0.30.24：比中间价差一成以上，头一句就说出来（测试-3：高 15% 只写「合理」）
+        if lo and hi and mid and word.startswith("合理") and abs(px / mid - 1) >= .1:
+            side_ = "，稍微偏贵" if px > mid else "，稍微偏便宜"
+        L = ["**%s。%s。**现价 %.2f" % ((word + side_) if len(word) <= 10 else ("看着便宜，但要小心" if word.startswith("看着") else "偏贵"), act_, px) + ("，算下来值 %s～%s，中间 %s，现在比中间价%s %.0f%%。" % (m(lo), m(hi), m(mid), "高" if px >= mid else "低", abs(px / mid - 1) * 100) if lo and hi and mid else "。")]
         parts = [x for x in str(do_ or "").split("已经拿着的：")]
         pr = out.get("_价位") or {}
         buy_ = parts[0].replace("没买的：", "").strip()
@@ -246,7 +249,23 @@ def _say_val(out, qk, how, px, lo, mid, hi, do_, base):
             buy_ += "看走势，现在还没有合适的买点，先等等。"
         if own_ and pr.get("走"):
             own_ = own_.replace("，先想好跌到哪就卖", "") + ("涨到 %s 先卖一半；" % pr["卖"] if pr.get("卖") else "") + "收盘低于 %s 就卖。" % pr["走"]
-        L += ["", "**这个价怎么做**", "- **还没买：** " + buy_] + (["- **已经拿着：** " + own_] if own_ else [])
+        if lo and hi and mid:                       # V0.30.24：买卖建议另起两行，小星 0.30.12～0.30.22 一直当题外话删掉；改成「多少钱该怎么做」，建议就是估值本身
+            z = 0 if px < lo else (2 if px > hi else 1)
+            now_ = lambda i: "（现在就在这一档）" if i == z else ""
+            care = word.startswith("看着")
+            L += ["", "**多少钱，该怎么做**",
+                  "- **%s 以下，便宜%s：** %s" % (m(lo), now_(0), "看着便宜，先弄清它为什么便宜，最多先买一小笔；手里有的盯紧下一季。" if care else "可以分三次买；手里有的继续拿。"),
+                  "- **%s～%s，合理%s：** 没买的先买一小笔，别一次买满；手里有的继续拿。" % (m(lo), m(hi), now_(1)),
+                  "- **%s 以上，偏贵%s：** 没买的先等；手里有的别再加，也不用因为贵就全卖。" % (m(hi), now_(2))]
+            go = []
+            if pr.get("买"):
+                go.append("没买的，等跌到 %s、跌不动了再买，跌到 %s 就卖" % (pr["买"], pr["损"]))
+            if pr.get("走"):
+                go.append("已经拿着的，%s收盘低于 %s 就卖" % ("涨到 %s 先卖一半，" % pr["卖"] if pr.get("卖") else "", pr["走"]))
+            if go:
+                L += ["- **只想做几天到几周的，按这几个价：** " + "；".join(go) + "。"]
+        else:
+            L += ["", "**这个价怎么做**", "- **还没买：** " + buy_] + (["- **已经拿着：** " + own_] if own_ else [])
         why = []
         imp = out.get("现价押了多高的增长（照这句说）")
         if imp:
