@@ -1967,6 +1967,7 @@ def main(data, params=None):
         need = str(p.pop("need", "")).lower()
         add_ = need == "add"                      # V0.30.11：想补仓、拉低成本（《1557》第 2 段：给了加仓股数，等于没拦住）
         cash_ = p.pop("cash", None)
+        raw_ = bool(p.pop("_raw", None))          # 别的脚本来取价位时要原样的，不收进一格
         if add_:
             need = "stop"
         lang = str(p.pop("lang", "")).lower()
@@ -2292,6 +2293,14 @@ def main(data, params=None):
             pass
         if lang != "both":                        # v0.16：没说语言就只留中文（返回的东西短一半）；要英文传 lang=en；多只脚本内部用 both
             out = _only_lang(out, "en" if lang == "en" else "zh")
+        try:                                      # V0.30.12：只把整份答案摆在外面，其余收进一格；原来几十个数和句子摊在一起，它就自己挑一句说（《1550》4/4、V0.30.11 4/4）
+            k_ = next(iter(out), "")
+            if lang != "both" and not raw_ and k_.startswith(("回答就照这个写", "计划一句话（回答就照这个写")) and out[k_]:
+                v_ = out.pop(k_)
+                v_ = (v_.get("中文") or v_.get("English") or v_) if isinstance(v_, dict) else v_
+                out = {"回答就照这个写（分段、分行、每个数字都照抄）": v_, "追问才看（第一次回答不用，别从这里挑句子另写）": out}
+        except Exception:
+            pass
         if chart:
             out["chart_plan"] = chart
         return out

@@ -232,7 +232,7 @@ def _front(out):
     if not k or not out[k]:
         return out
     drop = ("中文", "结论照这句说", "这个价怎么做（接在结论后面，照这句说）", "现价押了多高的增长（照这句说）", "最新一季一句话")
-    return {k: out[k], **{a: b for a, b in out.items() if a != k and a not in drop}}
+    return {k: out[k], "追问才看（第一次回答不用，别从这里挑句子另写）": {a: b for a, b in out.items() if a != k and a not in drop}}
 
 
 def main(data=None, params=None):

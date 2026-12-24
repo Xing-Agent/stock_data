@@ -454,7 +454,7 @@ def _levels(sym, data, bars, p):
     if intra:
         d["intraday"] = intra
     try:
-        r = key_levels.main(d, {"symbol": sym, "need": "levels", "lang": str(p.get("lang") or "zh")})
+        r = key_levels.main(d, {"symbol": sym, "need": "levels", "lang": str(p.get("lang") or "zh"), "_raw": 1})
     except Exception:
         return None
     if not isinstance(r, dict) or r.get("error"):
