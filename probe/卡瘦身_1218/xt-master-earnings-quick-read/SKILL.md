@@ -4,7 +4,7 @@ description: 财报速读。用户问「这季财报到底好不好」「是真�
 ---
 > 🟢 **这张卡一段对话只加载一次。** 取过的数，追问直接用。
 
-> 🔴 **先检索，再算。第一步：同一步发两次公开检索（市场预期、下季指引）。第二步：把查到的数和网页链接填进去，调 `fin_run.py` 一次（照第一节整段抄）。没检索就先算，程序会说「还差一步」，不给整份。** 不调文档库、取证、电话会、单项财务工具。 程序给的数够写一屏财报速读；用户追问管理层原话、分业务细节，才再查。
+> 🔴 **先检索，再算。第一步：调两次 `request_public_search`（类型 news；一次查市场预期，一次查下季指引），这一步只检索，不跑程序。第二步：把查到的数和网页链接填进去，调 `fin_run.py` 一次（照第一节整段抄）。没检索就先算，程序会说「还差一步」，不给整份。** 不调文档库、取证、电话会、单项财务工具。 程序给的数够写一屏财报速读；用户追问管理层原话、分业务细节，才再查。
 
 # 财报速读（瘦版 v0.3 · 2026-12-20）
 
@@ -14,7 +14,7 @@ description: 财报速读。用户问「这季财报到底好不好」「是真�
 
 ## 一、怎么取数：两轮，一共 2~3 次工具（不一样一样取，不自己算）
 
-**第 1 轮（同一步发出，最多 2 次公开检索）**：搜「公司名 最新季度 earnings results guidance」和「公司名 季度 revenue EPS consensus estimates」，从发布前后的报道和公司公告里取 4 样：**发布日期和盘前 / 盘后**、**发布前的一致预期**（营收、每股收益）、**下季营收指引区间**、**下季营收的市场预期**。每样记来源和日期；**「实际多少、预期多少」发布当天的新闻里几乎都有（搜「公司名 earnings beat estimates EPS revenue」），第一轮没有就换这句再搜一次**；还取不到的才不传，程序会说缺什么。平台给的预期要是发布后的快照，以检索到的发布前数为准。
+**第 1 轮（调 `request_public_search`，类型 news，2 次一起发）**：搜「公司名 最新季度 earnings results guidance」和「公司名 季度 revenue EPS consensus estimates」，从发布前后的报道和公司公告里取 4 样：**发布日期和盘前 / 盘后**、**发布前的一致预期**（营收、每股收益）、**下季营收指引区间**、**下季营收的市场预期**。每样记来源和日期；**「实际多少、预期多少」发布当天的新闻里几乎都有（搜「公司名 earnings beat estimates EPS revenue」），第一轮没有就换这句再搜一次**；还取不到的才不传，程序会说缺什么。平台给的预期要是发布后的快照，以检索到的发布前数为准。
 
 🔴 **预期和指引只能填这次检索到的数，`url` 填那个网页的链接。没检索就不许填，凭印象写的数程序不收。**
 
@@ -23,13 +23,12 @@ description: 财报速读。用户问「这季财报到底好不好」「是真�
 {"code":"import fin_run\n\ndef main(data, params):\n    return fin_run.main(data, params)\n",
  "datasets":[{"key":"fin_<代码>","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"NetIncome","basis":"ttm"},{"metric":"OperatingCashFlow","basis":"ttm"},{"metric":"CapitalExpenditures","basis":"ttm"}]},
              {"key":"finq_<代码>","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"quarterly","period_count":5},{"metric":"NetIncome","basis":"quarterly","period_count":5},{"metric":"GrossProfit","basis":"quarterly","period_count":5},{"metric":"OperatingIncome","basis":"quarterly","period_count":5},{"metric":"ShareBasedCompensation","basis":"quarterly","period_count":5}]},
-             {"key":"shares_<代码>","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"WeightedAverageDilutedShares","basis":"quarterly","period_count":5}]},
              {"key":"market_<代码>","symbol":"<代码>","interval":"1d","start_date":"<半年前>","end_date":"<最近一个已收盘的交易日>"}],
- "params_json":"{\"consensus\":{\"<代码>\":{\"revenue\":<百万美元>,\"eps\":<美元>,\"source\":\"…\",\"url\":\"<检索结果里的网页链接>\",\"date\":\"…\"}},\"guidance\":{\"<代码>\":{\"next_q_revenue\":[<低>,<高>],\"consensus_next_q_revenue\":<百万美元>,\"source\":\"…\",\"url\":\"<检索结果里的网页链接>\"}},\"release\":{\"<代码>\":{\"date\":\"<发布日>\",\"timing\":\"盘后\"}},\"lang\":\"zh\"}",
+ "params_json":"{\"actual_eps\":{\"<代码>\":<美元>},\"consensus\":{\"<代码>\":{\"revenue\":<百万美元>,\"eps\":<美元>,\"source\":\"…\",\"url\":\"<检索结果里的网页链接>\",\"date\":\"…\"}},\"guidance\":{\"<代码>\":{\"next_q_revenue\":[<低>,<高>],\"consensus_next_q_revenue\":<百万美元>,\"source\":\"…\",\"url\":\"<检索结果里的网页链接>\"}},\"release\":{\"<代码>\":{\"date\":\"<发布日>\",\"timing\":\"盘后\"}},\"lang\":\"zh\"}",
  "source_skill_files":["skills/xt-master-earnings-quick-read/scripts/fin_run.py"]}
 ```
 - **平台说参数不合格（is not valid under any of the given schemas）：多半是抄漏了一个字段（最常漏 `"type":"financial"`），对着上面补齐、原样再发一次**，不改指标、不换别的工具。毛利没取到的公司（比如亚马逊）写「这家公司不单列毛利」，看营业利润率。
-- 🔴 **报 `data_unavailable`（或只回来一部分）：** 去掉 `shares_` 那份和 `finq_` 里的 `ShareBasedCompensation`，原样再发一次，不改去一项一项地取。还不成，就用检索到的公司公告和当天新闻写全下面五行，写明来源。
+- 🔴 **每股收益用检索到的公司公告数**，填进 `actual_eps`：`{\"<代码>\":<美元>}`，写明来源；去年同季的也在同一篇公告里。报 `data_unavailable` 就去掉 `finq_` 里的 `ShareBasedCompensation`，原样再发一次。
 - 🔴 **每股收益的预期、营收的预期、下季指引，本来就只能靠检索，程序里没有。** 所以第 1 轮的两次检索一定要做；发布已经过去几周，新闻里一定有，没搜到就换公司英文名加「Q4 results EPS estimate guidance gross margin」再搜一次。**不许以「没核实到预期、每股收益、指引」收尾。**
 - 🔴 **一次最多要 6 期，再多整单退回；每股收益叫 `DilutedEPS`，只能按年要，按季平台不给。** 程序会用净利润除以股数补出最近四季的每股收益。单独用财务工具取数时，不要按最近四季（ttm）要，它只认 ROIC；要最近一期就按季取。
 - 🔴 按季的（`finq_`）必须单放一份，和按年放一起平台会整单退。行情这份不带 `include_quote`。

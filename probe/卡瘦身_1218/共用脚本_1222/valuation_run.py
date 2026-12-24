@@ -304,7 +304,7 @@ def _front(out, detail=False):
 
 def _with_plan(out, p):
     """V0.30.25：单问估值，小星不肯把估值写成买卖建议（《1582》，对照实验 0/7）；技术分析的条件单它照写。
-    所以问「值多少钱」也给那份条件单，估值放进第一句和「值多少钱」一块。"""
+    V0.30.25 把条件单直接给，小星还是删（0/6）：它看的是用户怎么问。V0.30.26 起只答估值，条件单留给下一问，末尾固定一行 → 让用户点。"""
     if p.get("with_plan") not in (True, "true", 1):
         return None
     try:
@@ -315,6 +315,7 @@ def _with_plan(out, p):
         m = lambda x: "%.0f" % x if x >= 20 else "%.2f" % x
         word, lo, mid, hi, px, qk = e["word"], e["lo"], e["mid"], e["hi"], e["px"], e["qk"]
         dear, cheap = word.startswith("偏贵") or len(word) > 10, word.startswith("偏便宜")
+        g = None
         v = "价钱偏贵" if dear else "价钱偏便宜" if cheap else "看着便宜，但要小心" if word.startswith("看着") else "价钱合理"
         if lo and hi and mid:
             if v == "价钱合理" and abs(px / mid - 1) >= .1:
@@ -330,25 +331,20 @@ def _with_plan(out, p):
             else:
                 w += "它最近一年没攒下现金，所以是拿它自己过去的估值比出来的。"
         else:
-            g = re.search(r"每年增长约 ([0-9]+)%", str(out.get("现价押了多高的增长（照这句说）") or ""))
-            w = ("现在这个价，要它往后五年每年多赚约 %s%% 才撑得住。差得太远，所以不硬算一个合理价。" % g.group(1)) if g else "它现在赚的现金和市场指望的差太远，硬算一个合理价没有意义。"
+            g2 = re.search(r"每年增长约 ([0-9]+)%", str(out.get("现价押了多高的增长（照这句说）") or ""))
+            w = ("现在这个价，要它往后五年每年多赚约 %s%% 才撑得住。差得太远，所以不硬算一个合理价。" % g2.group(1)) if g2 else "它现在赚的现金和市场指望的差太远，硬算一个合理价没有意义。"
         if isinstance(qk.get("市盈率"), float):
             w += "市盈率 %.1f 倍%s。" % (qk["市盈率"], ("，" + str(qk["现价落在哪"])) if qk.get("现价落在哪") else "")
         if qk.get("营收同比") is not None:
             w += "最近一季营收同比 %+.1f%%。" % qk["营收同比"]
-        if dear:
-            w += "价钱偏贵，到了买点也先少买一点。"
-        L = [x for x in plan.split("\n\n") if not x.startswith(("**大方向", "**为什么等这个价"))]   # 估值已经占一块，这两块留给追问
-        L[0] = re.sub(r"^\*\*(.+?)\*\*", lambda k: "**%s。%s**" % (v, k.group(1)), L[0], count=1)
-        L.insert(1, "**值多少钱：** " + w)
-        if pr.get("走"):
-            own = "**已经拿着：** " + ("涨到 %s 先卖一半；" % pr["卖"] if pr.get("卖") else "") + "收盘低于 %s 就卖。" % pr["走"]
-            i = next((i for i, x in enumerate(L) if i > 1 and re.match(r"\*\*(为什么|什么时候|记住)", x)), len(L))
-            L.insert(i, own)
-        i = next((i for i, x in enumerate(L) if x.startswith("**记住一句")), len(L))
-        L.insert(i, "**分析师平均目标价：** （查到就写数、来源、日期；真查过没有，就写「没查到」）")
-        return {"计划一句话（回答就照这个写：分段、分行、每个数字都照抄，不改写成一整段；括号里的由你填）": "\n\n".join(L),
-                "写的时候": "他问值多少钱，心里想的是现在该不该买，所以这份买卖计划和估值一起给。追问三种情况、假设，再加载估值那张卡"}
+        L = ["**%s。**现价 %.2f。" % (v, px), "**值多少钱：** " + w]
+        if lo and hi and mid and g is not None:
+            L.append("**三种情况**\n- **差一点（%s）：** （用它自己的业务讲一句，比如大客户少买了、毛利率往下走）\n- **照现在的势头（%s）：** 往后五年每年多赚约 %.0f%%\n- **好一点（%s）：** （用它自己的业务讲一句）" % (m(lo), m(mid), g, m(hi)))
+        L += ["**最要小心的：** （一句话：最可能让它不值这个价的一件事，要查得到的）",
+              "**分析师平均目标价：** （查到就写数、来源、日期；真查过没有，就写「没查到」）",
+              "→ 那我现在能不能买、在哪买、哪里止损？"]
+        return {"回答就照这个写（分段、分行、每个数字都照抄；括号里的由你填；最后「→」那行原样留着）": "\n\n".join(L),
+                "他接着问「能不能买、在哪买」时，直接照这份写，不用再跑程序": plan}
     except Exception:
         return None
 
