@@ -21,6 +21,7 @@ description: 财报速读。用户问「这季财报到底好不好」「是真�
 {"code":"import fin_run\n\ndef main(data, params):\n    return fin_run.main(data, params)\n",
  "datasets":[{"key":"fin_<代码>","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"NetIncome","basis":"ttm"},{"metric":"OperatingCashFlow","basis":"ttm"},{"metric":"CapitalExpenditures","basis":"ttm"}]},
              {"key":"finq_<代码>","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"quarterly","period_count":5},{"metric":"NetIncome","basis":"quarterly","period_count":5},{"metric":"GrossProfit","basis":"quarterly","period_count":5},{"metric":"OperatingIncome","basis":"quarterly","period_count":5},{"metric":"ShareBasedCompensation","basis":"quarterly","period_count":5}]},
+             {"key":"shares_<代码>","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"WeightedAverageDilutedShares","basis":"quarterly","period_count":5}]},
              {"key":"market_<代码>","symbol":"<代码>","interval":"1d","start_date":"<半年前>","end_date":"<最近一个已收盘的交易日>"}],
  "params_json":"{\"consensus\":{\"<代码>\":{\"revenue\":<百万美元>,\"eps\":<美元>,\"source\":\"…\",\"date\":\"…\"}},\"guidance\":{\"<代码>\":{\"next_q_revenue\":[<低>,<高>],\"consensus_next_q_revenue\":<百万美元>,\"source\":\"…\"}},\"release\":{\"<代码>\":{\"date\":\"<发布日>\",\"timing\":\"盘后\"}},\"lang\":\"zh\"}",
  "source_skill_files":["skills/xt-master-earnings-quick-read/scripts/fin_run.py"]}
@@ -43,7 +44,7 @@ description: 财报速读。用户问「这季财报到底好不好」「是真�
 | 是不是真超预期 | 超的是哪一项、超了多少；是不是靠一次性的东西（税、汇率、卖资产）；口径有没有改（调整后、新定义的指标） |
 | 指引变了什么 | 上次说多少、这次说多少；管理层措辞哪里变了 |
 
-🔴 **再短也要有这五行**：① 一句结论（超了还是没超）；② 营收：实际 / 预期 / 同比；③ 每股收益：实际 / 预期 / 同比；④ 下季指引：多少、比市场预期高还是低；⑤ 财报后股价涨跌几个点。问「财报前要不要减仓」：写出财报日期、过去几次财报后平均涨跌多少（查到才写）、再给动作：「仓位超过两成就先减到两成，其余照原止损拿着」。
+🔴 **把最前面「回答就照这个写」整份照抄**，括号里的由你填；每股收益已经按当季净利润和股数算好，不写「无法核实」，公司报了「调整后」的就把两个都写清。**再短也要有这五行**：① 一句结论（超了还是没超）；② 营收：实际 / 预期 / 同比；③ 每股收益：实际 / 预期 / 同比；④ 下季指引：多少、比市场预期高还是低；⑤ 财报后股价涨跌几个点。问「财报前要不要减仓」：写出财报日期、过去几次财报后平均涨跌多少（查到才写）、再给动作：「仓位超过两成就先减到两成，其余照原止损拿着」。
 
 ## 三、底线
 

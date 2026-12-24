@@ -219,10 +219,20 @@ def _say_val(out, qk, how, px, lo, mid, hi, do_, base):
             L += ["", "**为什么：** " + "；".join(why) + "。"]
         if base:
             L += ["", ("**这个区间怎么来的：** " if lo and hi and mid else "**为什么不给合理价：** ") + base]
+        L += ["", "**记住一句：** 好公司也要看价钱，买贵了，公司再好也可能好几年不赚钱。"]
         L += ["", "**分析师平均目标价：** （查到就写数、来源、日期；真查过没有，就写「没查到」）"]
         return "\n".join(L)
     except Exception:
         return None
+
+
+def _front(out):
+    """《1550》：整份在最后面，小星就照前面的零碎句子写，漏掉「没买 / 拿着怎么做」。整份挪到最前面，零碎句子拿掉。"""
+    k = next((x for x in out if x.startswith("回答就照这个写")), None)
+    if not k or not out[k]:
+        return out
+    drop = ("中文", "结论照这句说", "这个价怎么做（接在结论后面，照这句说）", "现价押了多高的增长（照这句说）", "最新一季一句话")
+    return {k: out[k], **{a: b for a, b in out.items() if a != k and a not in drop}}
 
 
 def main(data=None, params=None):
@@ -409,7 +419,7 @@ def main(data=None, params=None):
             out["这个价怎么做（接在结论后面，照这句说）"] = do_
             out["回答就照这个写（分段、分行、每个数字都照抄）"] = _say_val(out, qk, how, px, None, None, None, do_, "它现在赚到的现金，和市场指望它将来赚的差太远，硬算出来的价没有参考意义，所以这里不给合理价，只看这个价要求它长多快。")
             out["中文"] = head + "。" + do_ + "；".join("%s：%s" % kv for kv in how.items()) + "。最后写一行分析师平均目标价（照这次公开检索的结果写，带来源和日期；检索里没有就写「没查到分析师目标价」）。"
-            return out
+            return _front(out)
         if band and fcf <= 0:
             out["结论照这句说"] = "%s：这家公司最近四季扣完投资和股权激励，剩下的现金是负的（%s 百万美元），不能用现金流折现；合理价用%s：大约 %s~%s，现价 %.2f %s。" % (
                 "偏贵" if px and px > band["中间"] else "不算贵，但它还没赚到现钱", round(fcf), band["尺子"], band["偏低"], band["偏高"], px or 0, qk.get("现价落在哪", ""))
@@ -440,6 +450,6 @@ def main(data=None, params=None):
             out["回答就照这个写（分段、分行、每个数字都照抄）"] = _say_val(out, qk, how, px, l_, m_, h_, out["这个价怎么做（接在结论后面，照这句说）"],
                 ("它最近一年还没攒下现金，没法按现金流算，所以拿它自己过去的估值来比（%s）。" % band["尺子"]) if neg_ else "把它以后每年能赚到的现金，折成今天值多少钱。增长快一点或慢一点，结果就从 %.0f 变到 %.0f，所以别把它当成目标价。" % (l_, h_))
         out["中文"] = "；".join("%s：%s" % kv for kv in how.items()) + "。" + zh + ((" " + out["现价和中档比（照这句说，不要自己换算）"] + "。") if out.get("现价和中档比（照这句说，不要自己换算）") else "") + (" " + chk["中文"] if chk.get("问题") != "没有" or chk.get("历史市盈率区间") else "") + "最后写一行分析师平均目标价（照这次公开检索的结果写，带来源和日期；检索里没有就写「没查到分析师目标价」）。"
-        return out
+        return _front(out)
     except Exception as e:
         return {"error": "没算成", "原因": type(e).__name__ + ": " + str(e)[:200]}

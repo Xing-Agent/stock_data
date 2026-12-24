@@ -170,6 +170,16 @@ def _one(sym, data):
             if gy and ry and _f(ry["value"]):
                 out[k + "去年同季"] = round(_f(gy["value"]) / _f(ry["value"]) * 100, 1)
     e = _quarters(fq, fin, "EarningsPerShareDiluted")
+    if not e and nq:                              # 《1550》苹果 0/3：平台按季不给每股收益，用当季净利润 ÷ 当季稀释股数
+        sh = {str(r.get("period_end"))[:10]: _f(r["value"]) for r in (_rows(data.get("shares_" + sym) or {}, "WeightedAverageDilutedShares", "quarterly") + _rows(fq, "WeightedAverageDilutedShares", "quarterly"))}
+        def _sh(d):                               # 财年最后一季常没有单独的股数：用前一季的（差不到 1%）
+            c_ = [k for k in sh if sh[k] and _days(k, d) is not None and 0 <= _days(k, d) <= 100]
+            return sh[max(c_)] if c_ else None
+        e = [dict(r, value=_f(r["value"]) / _sh(str(r.get("period_end"))[:10])) for r in nq if _sh(str(r.get("period_end"))[:10])]
+        if e and str(e[-1].get("period_end"))[:10] == str(nq[-1].get("period_end"))[:10]:
+            out["每股收益怎么来的"] = "当季净利润 ÷ 当季稀释股数；和公司公告可能差一两分钱，公司另报「调整后」的以公告为准"
+        else:
+            e = []
     if e:
         out["稀释每股收益"] = round(_f(e[-1]["value"]), 2)
         if _year_ago(e):
@@ -601,6 +611,10 @@ def main(data=None, params=None):
             if not o["缺"]:
                 o.pop("缺")
             res["每家"].append(o)
+        if mode == "earnings" and len(res["每家"]) == 1:      # 整份挪到最前面
+            k_ = next((x for x in res["每家"][0] if x.startswith("回答就照这个写")), None)
+            if k_ and not en:
+                res = {k_: res["每家"][0].pop(k_), **res}
         if mode == "compare":
             keys = [("最近一季营收同比", lambda o: o.get("营收同比")), ("三年营收年均增速", lambda o: o.get("三年营收年均增速")),
                     ("最近四季净利率", lambda o: (o.get("最近四季合计（百万美元）") or {}).get("净利率")),
@@ -614,9 +628,13 @@ def main(data=None, params=None):
             ends = {o["代码"]: (o.get("最近四季合计（百万美元）") or {}).get("截至") for o in res["每家"]}
             if len(set(v for v in ends.values() if v)) > 1:
                 res["口径提醒"] = "几家财季截止日不同：%s，比的是各自最近四季" % "、".join("%s %s" % kv for kv in ends.items())
-        res["中文"] = "".join(zh) + "（单位百万美元；实际数来自公司向 SEC 的申报，经平台财务数据集）"
+        if any(x.startswith("回答就照这个写") for x in res):
+            zh = []
+            res["单位"] = "百万美元；实际数来自公司向 SEC 的申报，经平台财务数据集"
+        else:
+            res["中文"] = "".join(zh) + "（单位百万美元；实际数来自公司向 SEC 的申报，经平台财务数据集）"
         if en:
-            res.pop("中文")
+            res.pop("中文", None)
             res["English"] = "Figures computed above (USD millions, from SEC filings via the platform dataset); write the answer in English from them."
         return res
     except Exception as e:
