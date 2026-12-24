@@ -1187,7 +1187,7 @@ def _say_trend(full):
     """大趋势一句，照朋友说话的样子（Lin 12-24：原来那种「离这一轮最高收盘只差 7%」听着像翻译的）。"""
     try:
         reg = str(full.get("日线行情") or "")
-        w = next((x for x in (_first(full, "大周期") or []) if str(x.get("周期")) == "周线"), None) or {}
+        w = max((x for x in (_first(full, "大周期") or []) if (x.get("大高点") or {}).get("收盘")), key=lambda x: float(x["大高点"]["收盘"]), default=None) or {}      # 周线收盘会漏掉周中的高点（《1557附》美光 32% 应是 36%）
         off = _re.search(r"-?[0-9.]+", str(w.get("现价离大高点") or ""))
         off = abs(float(off.group(0))) if off else None
         hi, back = w.get("大高点") or {}, (w.get("反弹高点") or {}).get("收回了几成")
@@ -1518,6 +1518,8 @@ def _say_add(full, shares, cost, cash, capital, asm):
             else:
                 w = _first(full, "转强提醒") or {}
                 L.append("- 现在没有合适的价位，先不加。" + ("收盘涨过 %s，再来看。" % w["转强线"] if isinstance(w, dict) and w.get("转强线") else "等它重新走出一波像样的上涨，再来看。"))
+        if cash is not None and not capital:
+            L += ["", "（按你说的股票加现金就是全部的钱算的。还有别的钱，告诉我，我重算，可能就不用卖这么多。）"]
         L += ["", "**记住一句：** 赚着的时候加仓，是顺着走；亏着的时候加仓，是在赌它回头。利弗莫尔的老规矩，也是只给赚钱的那笔加。"]
         return "\n".join(L)
     except Exception:
@@ -1967,6 +1969,7 @@ def main(data, params=None):
         need = str(p.pop("need", "")).lower()
         add_ = need == "add"                      # V0.30.11：想补仓、拉低成本（《1557》第 2 段：给了加仓股数，等于没拦住）
         cash_ = p.pop("cash", None)
+        wp_ = p.pop("weight_pct", None)           # 「差不多是我一半的钱」：直接传 50，账户总额由脚本算
         raw_ = bool(p.pop("_raw", None))          # 别的脚本来取价位时要原样的，不收进一格
         if add_:
             need = "stop"
@@ -1993,6 +1996,11 @@ def main(data, params=None):
             except Exception:
                 coins = None
             shares = None
+        try:
+            if wp_ not in (None, "") and float(wp_) > 0 and shares not in (None, "") and not (p.get("capital") or p.get("account_value")):
+                p["capital"] = float(shares) * _px(full) / (float(wp_) / 100.0)
+        except Exception:
+            pass
         assumed = False                           # V0.30.3：拿着但没说股数，先按 100 股算给他看（盲评 4、5、14 题都被嫌「没说卖几股」）
         if shares in (None, "") and coins is None and not coin and short_cost in (None, "") and str(p.get("side", "")).lower() != "short" and (need == "stop" or cost not in (None, "")):
             shares, assumed = 100, True
