@@ -536,6 +536,11 @@ def main(data=None, params=None):
             bars = o.pop("_bars")
             if mode == "earnings":
                 c = (p.get("consensus") or {}).get(s) or {}
+                g_ = (p.get("guidance") or {}).get(s) or {}
+                _web = lambda x: str(x.get("url") or "").startswith("http")
+                nosrc = [n_ for n_, x_ in (("市场预期", c), ("下季指引", g_)) if x_ and not _web(x_)]   # V0.30.25：小星没检索就自己填了预期（《1580》）；没有网页链接的一律不收
+                if not _web(c):
+                    c = {}
                 ae = _f((p.get("actual_eps") or {}).get(s))
                 if ae is None:
                     ae = o.get("稀释每股收益")
@@ -553,7 +558,9 @@ def main(data=None, params=None):
                 if ae is not None:
                     o["稀释每股收益"] = ae
                 o["和预期比"] = vs or "没传预期，不能说超没超预期"
-                g = (p.get("guidance") or {}).get(s) or {}
+                g = g_ if _web(g_) else {}
+                if nosrc:
+                    res["这几样没给网页链接，没采用"] = "、".join(nosrc) + "：先公开检索，拿检索结果里的数写进回答并注明来源；搜不到就写没查到，不许凭印象填"
                 rng = g.get("next_q_revenue")
                 if isinstance(rng, (list, tuple)) and rng:
                     mid = sum(_f(x) for x in rng) / len(rng)

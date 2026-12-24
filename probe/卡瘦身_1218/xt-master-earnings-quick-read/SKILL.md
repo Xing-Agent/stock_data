@@ -16,6 +16,8 @@ description: 财报速读。用户问「这季财报到底好不好」「是真�
 
 **第 1 轮（同一步发出，最多 2 次公开检索）**：搜「公司名 最新季度 earnings results guidance」和「公司名 季度 revenue EPS consensus estimates」，从发布前后的报道和公司公告里取 4 样：**发布日期和盘前 / 盘后**、**发布前的一致预期**（营收、每股收益）、**下季营收指引区间**、**下季营收的市场预期**。每样记来源和日期；**「实际多少、预期多少」发布当天的新闻里几乎都有（搜「公司名 earnings beat estimates EPS revenue」），第一轮没有就换这句再搜一次**；还取不到的才不传，程序会说缺什么。平台给的预期要是发布后的快照，以检索到的发布前数为准。
 
+🔴 **预期和指引只能填这次检索到的数，`url` 填那个网页的链接。没检索就不许填，凭印象写的数程序不收。**
+
 **第 2 轮：只调一次 `execute_python`**，`code` 永远是这三行：
 ```
 {"code":"import fin_run\n\ndef main(data, params):\n    return fin_run.main(data, params)\n",
@@ -23,7 +25,7 @@ description: 财报速读。用户问「这季财报到底好不好」「是真�
              {"key":"finq_<代码>","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"quarterly","period_count":5},{"metric":"NetIncome","basis":"quarterly","period_count":5},{"metric":"GrossProfit","basis":"quarterly","period_count":5},{"metric":"OperatingIncome","basis":"quarterly","period_count":5},{"metric":"ShareBasedCompensation","basis":"quarterly","period_count":5}]},
              {"key":"shares_<代码>","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"WeightedAverageDilutedShares","basis":"quarterly","period_count":5}]},
              {"key":"market_<代码>","symbol":"<代码>","interval":"1d","start_date":"<半年前>","end_date":"<最近一个已收盘的交易日>"}],
- "params_json":"{\"consensus\":{\"<代码>\":{\"revenue\":<百万美元>,\"eps\":<美元>,\"source\":\"…\",\"date\":\"…\"}},\"guidance\":{\"<代码>\":{\"next_q_revenue\":[<低>,<高>],\"consensus_next_q_revenue\":<百万美元>,\"source\":\"…\"}},\"release\":{\"<代码>\":{\"date\":\"<发布日>\",\"timing\":\"盘后\"}},\"lang\":\"zh\"}",
+ "params_json":"{\"consensus\":{\"<代码>\":{\"revenue\":<百万美元>,\"eps\":<美元>,\"source\":\"…\",\"url\":\"<检索结果里的网页链接>\",\"date\":\"…\"}},\"guidance\":{\"<代码>\":{\"next_q_revenue\":[<低>,<高>],\"consensus_next_q_revenue\":<百万美元>,\"source\":\"…\",\"url\":\"<检索结果里的网页链接>\"}},\"release\":{\"<代码>\":{\"date\":\"<发布日>\",\"timing\":\"盘后\"}},\"lang\":\"zh\"}",
  "source_skill_files":["skills/xt-master-earnings-quick-read/scripts/fin_run.py"]}
 ```
 - **平台说参数不合格（is not valid under any of the given schemas）：多半是抄漏了一个字段（最常漏 `"type":"financial"`），对着上面补齐、原样再发一次**，不改指标、不换别的工具。毛利没取到的公司（比如亚马逊）写「这家公司不单列毛利」，看营业利润率。
