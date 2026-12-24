@@ -476,6 +476,19 @@ def _company(sym, data, p):
     else:
         res["缺走势"] = "走势和支撑压力没算出来（缺行情或缺 key_levels.py）；照实说没取到，不要编价位"
     res["中文"] = zh
+    try:                                              # V0.30.8：分块写好，生意、风险两块留给回答时填
+        pe = "亏损，没有市盈率；预期市盈率（查到写数和来源，没查到就写没查到）" if isinstance(q.get("市盈率"), str) else ("%s 倍" % q["市盈率"] if q.get("市盈率") else "没取到")
+        rev = "营收同比 %s" % _s(q["营收同比"]) if q.get("营收同比") is not None else ""
+        np_ = "净利润同比 %s" % _s(q["净利润同比"]) if q.get("净利润同比") is not None else ""
+        L = ["**（一句话判断：这家公司现在好不好、股价贵不贵）**", "", "- **靠什么赚钱：** （一句话）", "- **最近一季：** %s" % ("，".join(x for x in (rev, np_) if x) or "没取到"), "- **市盈率：** " + pe]
+        if lv:
+            L.append("- **走势：** %s，现价 %s，比一年内最高低 %s" % ({"上涨": "在涨", "下跌": "在跌", "震荡": "上上下下，没方向"}.get(lv.get("日线"), lv.get("日线")), lv.get("现价"), str(lv.get("离一年内最高")).lstrip("-")))
+            L.append("- **上面的压力：** %s" % (lv.get("上方最近阻力") or "一年内没有"))
+            L.append("- **下面的支撑：** 收盘低于 %s，走势就坏了" % lv.get("下方保护线"))
+        L += ["", "**最大的风险：** （一句话）", "", "**接下来盯什么：** （一件事，写清什么时候）"]
+        res["回答就照这个写（分段、分行照抄；括号里的你来填，数字一个不改）"] = "\n".join(L)
+    except Exception:
+        pass
     return res
 
 
@@ -560,6 +573,18 @@ def main(data=None, params=None):
                     t += "；下季营收指引中值比预期 %s" % o["指引"]["中值比市场预期"]
                 if rr and rr.get("涨跌"):
                     t += "；财报后 %s 收盘 %s" % (rr["看的交易日"], rr["涨跌"])
+                try:
+                    has = isinstance(vs, dict) and (vs.get("营收比预期") or vs.get("每股收益比预期"))
+                    yi = lambda x: "%.1f 亿美元" % (float(x) / 100.0) if x is not None else "—"
+                    L = ["**（一句话：超没超预期、超了多少，这季好不好）**", "", "- **营收：** %s，同比 %s%s" % (yi(o.get("营收（百万美元）")), _s(o.get("营收同比")), "，比预期 %s" % vs["营收比预期"] if has and vs.get("营收比预期") else "，预期（补查后写）"),
+                         "- **每股收益：** %s%s%s" % (o.get("稀释每股收益", "（补查后写）"), "，去年同季 %s" % o["稀释每股收益去年同季"] if o.get("稀释每股收益去年同季") is not None else "", "，比预期 %s" % vs["每股收益比预期"] if has and vs.get("每股收益比预期") else "，预期（补查后写）"),
+                         "- **毛利率：** %s" % ("%s%%%s" % (o["毛利率"], "，去年同季 %s%%" % o["毛利率去年同季"] if o.get("毛利率去年同季") is not None else "") if o.get("毛利率") is not None else "没取到（补查后写；公司不单列就说不单列）"),
+                         "- **下一季怎么说：** （公司给的指引，比市场预期高还是低）",
+                         "- **股价反应：** %s" % ("财报后 %s 收盘 %s" % (rr["看的交易日"], rr["涨跌"]) if rr and rr.get("涨跌") else "（没取到就写没取到）"),
+                         "", "**最要紧的一点：** （哪块业务拉动，或最大的疑点，一句话）"]
+                    o["回答就照这个写（分段、分行照抄；括号里的你来填，数字一个不改）"] = "\n".join(L)
+                except Exception:
+                    pass
                 zh.append(t + "。")
             else:
                 mc = _f((p.get("market_cap") or {}).get(s))

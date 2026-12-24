@@ -74,9 +74,12 @@ def _template(data, p):
     tail = {"starter": "分 4 次买，每月一次，每次 %s 美元，跌了照买。每半年看一次，哪只偏了一成以上再调回来。三年内就要用的钱别放进来。" % mon(cap / 4),
             "tech5": "最大的风险：都是科技股，会一起跌。每半年看一次，哪只涨到超过 25% 就减回来；跌破 200 日线的先不加。",
             "dca": "想多要点科技成长，就 SPY 七成、QQQ 三成。什么时候才换：这笔钱三年内要用了，或者你不再每月有余钱。"}.get(kind, "单只涨到超过 25% 就减回来，每半年看一次。")
+    say = "\n".join(["**%s。**%s" % (head, "你没说多少钱，先按 %s 美元算。" % mon(cap) if default else "")] + [""] +
+                   ["- **%s，%g%%，%s 美元：** %s%s" % (r_["买什么"], w_, r_["多少钱"], why_, "，约 %s 股" % r_["约几股"] if r_["上一个收盘"] != "下单时看" else "，股数按下单时的价算") for r_, (_, w_, why_) in zip(rows, items)] +
+                   (["- **留现金 %s 美元**" % mon(cash)] if cash > 1 else []) + ["", "**怎么做：** " + tail])
     txt = "%s（%s%s美元）：%s%s。%s期限或本金不一样，告诉我就重算。" % (
         head, "没说金额，先按 " if default else "", mon(cap) + " ", "；".join(zh), ("；剩下 %s 美元留现金" % mon(cash)) if cash > 1 else "", tail)
-    return {"回答（先写「中文」的头一句，接着就是这张表；数不许改）": {"表": rows, "留现金": mon(cash), "价格是哪天的收盘": day or "没取到", "中文": txt}}
+    return {"回答（先写「中文」的头一句，接着就是这张表；数不许改）": {"表": rows, "留现金": mon(cash), "价格是哪天的收盘": day or "没取到", "中文": say if str(p.get("lang", "")).lower() != "en" else txt}}
 
 
 def main(data, params=None):
@@ -162,7 +165,24 @@ def main(data, params=None):
             mz = _re.search(r"涨到.*?全走。", h["中文"]); me = _re.search(r"at [0-9.]+ \(.*?(?:sell all \d+|sell the remaining \d+)\.", h["English"])
             if mz: zh.append("%s 留下的 %d 股：%s" % (s, keep, mz.group(0)))
             if me: en.append("%s, the %d shares kept: %s" % (s, keep, me.group(0)))
-        o = {"第一句（照写，每只减几股、留几股、现金剩多少钱，一个不少）": h_zh, "整个仓位": {k: v for k, v in pp.items() if k not in ("中文", "English")}, "留下的每只怎么走": steps, "中文": "".join(zh), "English": " ".join(x for x in en if x)}
+        say = []
+        try:
+            cutn = [x for x in pp.get("每只") or [] if x["减"]]
+            say = ["**%s**调完手里现金约 %s 美元（占 %s）。" % ("先减仓：" + "，".join("%s 卖 %s 股、留 %s 股" % (x["代码"], x["减"], x["留"]) for x in cutn) + "。" if cutn else "不用动，每只都没有太重。", "{:,}".format(af_.get("现金", 0)), af_.get("现金占"))]
+            if cutn:
+                say += ["", "**为什么：** 一只股票最好别超过账户的 %s，不然它一出事，整个账户跟着伤。" % pp.get("单只上限")]
+            say += ["", "**留下的怎么办**"]
+            for x in pp.get("每只") or []:
+                w = steps.get(x["代码"])
+                if not w:
+                    continue
+                u, d = w["往上"], w["往下"]
+                d1 = d.get("第一道（保护线）"); d2 = next((v for k, v in d.items() if k.startswith("第二道")), None)
+                say.append("- **%s（%s 股）：** 涨到 %s 先卖 %s 股；%s。" % (x["代码"], x["留"], u["到"], u["先平"], "收盘低于 %s 卖 %s 股，再低于 %s 剩下全卖" % (d1["收盘跌破"], d1["先走"], d2["收盘跌破"]) if d1 and d2 else "收盘低于 %s 全卖" % d.get("收盘跌破")))
+            say += ["", "**最坏会亏多少：** 全都跌到该卖的价，一共亏约 %s 美元，占账户 %s。" % ("{:,}".format(af_.get("全部跌到退出线合计亏", 0)), af_.get("占账户"))]
+        except Exception:
+            say = []
+        o = {**({"回答就照这个写（分段、分行、每个数字都照抄）": "\n".join(say)} if say and lang != "en" else {"第一句（照写，每只减几股、留几股、现金剩多少钱，一个不少）": h_zh}), "整个仓位": {k: v for k, v in pp.items() if k not in ("中文", "English")}, "留下的每只怎么走": steps, "中文": "".join(zh), "English": " ".join(x for x in en if x)}
         return _only_lang(o, "en" if lang == "en" else "zh")
     except Exception as e:
         return {"error": "没算成", "原因": type(e).__name__ + ": " + str(e)[:200], "怎么办": "照卡里的模板原样再调一次（不要自己写代码拼）；还不成就照实说这次没算出来，不编数。"}
