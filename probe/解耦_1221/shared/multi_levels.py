@@ -1061,18 +1061,23 @@ def _coin_block(full, out, capital, coins, cost):
         if h:
             up, trail, dn = h["往上"]["到"], h["往上"]["剩下的止损挪到"], h["往下"]
             half = _q4(coins / 2.0)
-            line = dn.get("收盘跌破") or (dn.get("第一道（保护线）") or {}).get("收盘跌破")
+            plan_ = h.get("按哪一套")             # V0.30.5：照计划买的币，止损用计划那一条（原来没认，写成「收盘跌破 None」，产品-1 12-24 查出）
+            by_close = plan_ is None or str(plan_).startswith("支撑位")
+            line = (h.get("止损（那一套的）") if plan_ else None) or dn.get("收盘跌破") or (dn.get("第一道（保护线）") or {}).get("收盘跌破")
             void = (_first(dn, "第二道") or {}).get("收盘跌破")
-            o["手里的"] = {"数量": coins, "涨到": up, "先卖": half, "剩下的止损挪到": trail, "收盘跌破": line, **({"再跌破（全走）": void} if void else {})}
+            o["手里的"] = {"数量": coins, "涨到": up, "先卖": half, "剩下的止损挪到": trail, ("收盘跌破" if by_close else "盘中跌到"): line, **({"按哪一套": plan_} if plan_ else {}), **({"再跌破（全走）": void} if void else {})}
+            coins = int(coins) if float(coins).is_integer() else coins
             t = "你手里 %s 枚" % coins
             if c_:
                 pnl = (px - c_) * coins
                 t += "、成本 %s，现价 %s，浮动%s约 %s（%+.1f%%）" % (r2(c_), r2(px), "盈利" if pnl >= 0 else "亏损", "{:,.0f}".format(abs(pnl)), (px / c_ - 1) * 100)
-            t += "：涨到 %s 先卖 %s 枚，剩下 %s 枚的止损挪到 %s；" % (up, half, half, trail)
-            t += ("收盘跌破 %s 先走 %s 枚，再跌破 %s 剩下的全走。" % (line, half, void)) if void else ("收盘跌破 %s，%s 枚全走。" % (line, coins))
+            t += "%s：涨到 %s 先卖 %s 枚，剩下 %s 枚的止损挪到 %s；" % ("，是照计划买的，止损沿用计划那一条" if plan_ else "", up, half, half, trail)
+            t += ("收盘跌破 %s 先走 %s 枚，再跌破 %s 剩下的全走。" % (line, half, void)) if void else (("收盘跌破 %s，%s 枚全走。" if by_close else "盘中跌到 %s，%s 枚全走。") % (line, coins))
+            if plan_ and px <= line:
+                t += "现价 %s 已经在这条止损下面，按计划这笔该走了。" % r2(px)
             zh.append(t)
             en.append("You hold %s coins: at %s sell %s and move the stop on the rest to %s; %s" % (coins, up, half, trail,
-                      ("on a daily close below %s sell %s, and below %s sell the rest." % (line, half, void)) if void else ("on a daily close below %s sell all %s." % (line, coins))))
+                      ("on a daily close below %s sell %s, and below %s sell the rest." % (line, half, void)) if void else (("on a daily close below %s sell all %s." if by_close else "if price trades at %s, sell all %s.") % (line, coins))))
     if not zh:
         return None
     o["中文"], o["English"] = "".join(zh), " ".join(en)
@@ -1139,7 +1144,7 @@ def _plan_buy(full, n, cost, last, by_plan=False):
                 which = ("回踩", "the pullback plan", lp.get("暂定止损"), _first(lp, "第一目标"))
         bo = _first(full, "第二种走法：突破") or _breakout(full, 0) or {}
         bp = bo.get("突破位")
-        if which is None and isinstance(bp, (int, float)) and (abs(cost / bp - 1) <= 0.005 or bp <= cost <= bp + tol or (by_plan and cost >= bp * 0.995)):
+        if which is None and isinstance(bp, (int, float)) and by_plan and cost >= bp * 0.995:
             which = ("突破", "the breakout plan", bo.get("止损"), bo.get("第一目标"))
         if which is None and sp_ and by_plan:
             which = ("支撑位抢反弹", "the bounce plan at support", sp_["止损"], sp_["第一目标"])
@@ -1443,13 +1448,21 @@ def _chart_plan(full, out, hold, p, cost, short_cost, data, assumed, coins=None,
         if coins:                                  # 币：按枚，数量可以是小数
             mine = (cb or {}).get("手里的") or {}
             ls = [L("cost", cost, "intraday", "你的买入价")] if cost not in (None, "") else []
+            sh = {"shares_assumed": True} if assumed else {}
+            if mine.get("盘中跌到") is not None or (mine.get("按哪一套") and mine.get("收盘跌破") is not None):
+                b = "intraday" if mine.get("盘中跌到") is not None else "daily_close"
+                ls.append(L("stop", mine.get("盘中跌到") or mine["收盘跌破"], b, "跌到就全走" if b == "intraday" else "收盘跌破就全走", shares=mine["数量"], **sh))
+                ls.append(L("target", mine["涨到"], "intraday", "到了先卖一半，剩下的止损挪到买入价", shares=mine["先卖"], **sh))
+                c["kind"] = "by_plan"
+                c["plans"].append({"kind": "by_plan", "lines": ls})
+                return c
             if mine.get("收盘跌破") is not None:
                 v = mine.get("再跌破（全走）")
-                ls.append(L("protect", mine["收盘跌破"], "daily_close", "收盘跌破先卖一半" if v else "收盘跌破就全走", shares=mine["先卖"] if v else mine["数量"]))
+                ls.append(L("protect", mine["收盘跌破"], "daily_close", "收盘跌破先卖一半" if v else "收盘跌破就全走", shares=mine["先卖"] if v else mine["数量"], **sh))
                 if v:
-                    ls.append(L("exit", v, "daily_close", "收盘再跌破，剩下的全走", shares=_q4(mine["数量"] - mine["先卖"])))
+                    ls.append(L("exit", v, "daily_close", "收盘再跌破，剩下的全走", shares=_q4(mine["数量"] - mine["先卖"]), **sh))
             if mine.get("涨到") is not None:
-                ls.append(L("reduce", mine["涨到"], "intraday", "到了先卖一半", shares=mine["先卖"]))
+                ls.append(L("reduce", mine["涨到"], "intraday", "到了先卖一半", shares=mine["先卖"], **sh))
             c["kind"] = "holding"
             c["plans"].append({"kind": "holding", "lines": ls})
             return c
@@ -1536,6 +1549,9 @@ def main(data, params=None):
         assumed = False                           # V0.30.3：拿着但没说股数，先按 100 股算给他看（盲评 4、5、14 题都被嫌「没说卖几股」）
         if shares in (None, "") and coins is None and not coin and short_cost in (None, "") and str(p.get("side", "")).lower() != "short" and (need == "stop" or cost not in (None, "")):
             shares, assumed = 100, True
+        if coin and coins is None and cost not in (None, "") and short_cost in (None, "") and str(p.get("side", "")).lower() != "short":
+            coins, assumed = 1.0, True             # 币只说了成本：按 1 枚举例
+        full["_by_plan"] = str(p.get("by_plan", "")).lower() in ("1", "true", "yes")
         try:
             if shares is not None and float(shares) > 0 and (str(p.get("side", "")).lower() == "short" or need == "short"):
                 shares = None                   # v0.19b：空单持仓不走多单的持仓动作（《1461》第二轮 TQQQ 空单被当成回踩买入）
@@ -1722,6 +1738,9 @@ def main(data, params=None):
         if coin:
             try:
                 cb = _coin_block(full, out, p.get("capital") or (None if coins else 100000), coins, cost)
+                if cb and assumed:
+                    cb["中文"] = str(cb.get("中文", "")).replace("你手里 1 枚", "没说有几枚，先按 1 枚算（你的不一样就按比例换）")
+                    cb["English"] = str(cb.get("English", "")).replace("You hold 1 coins", "No amount given, so per 1 coin")
                 if cb:
                     out = {"币的数量和动作（按枚算好了，可以是小数；回答用这里的数，不用别处写「股」的数）": cb, **out}
             except Exception:
