@@ -1285,6 +1285,8 @@ def _say_plan(full, six, sp, dead, p, times=None, watch=None):
                 o += ["", "**为什么不现在买：** 现在买，往上到 %s 只有 %.1f%%，往下到止损要跌 %.1f%%，不划算。" % (r2(tgt), g_, l_)]
         if a0.get("价位") and b0.get("价位"):
             o += ["", "**为什么等这个价：** 它这一波从 %s（%s）涨到 %s（%s）。跌回 %s～%s，等于把涨的吐回去%s，价格合适，这波涨势也还没坏。" % (r2(a0["价位"]), _md(a0.get("日期")), r2(b0["价位"]), _md(b0.get("日期")), r2(lo), r2(hi), half)]
+        if not p.get("_coin"):                    # V0.30.20：真测过的才写（《1116》《1601》：等回踩两段都过关，突破当场追两段都不过）
+            o += ["", "**我们试过：** 拿 2005 到 2021 年的美股一笔一笔算，等它跌回来再买，比随便挑一天买强，两段时间都是这样；冲过关口第二天就追，平均是小亏。"]
         o += ["", "**什么时候放弃：** 还没买，收盘就跌破了 %s，那就不买了，这波涨势坏了。已经买了，就只看 %s 这一条止损。" % (r2(lo), r2(stop)),]
         return "\n".join(o) + (up if watch and watch > tgt * 1.002 else "") + "\n\n**记住一句：** 先想好最多亏多少，再决定买多少。范·撒普教人管仓位，头一条就是这个。"
     if sp:
@@ -1340,6 +1342,8 @@ def _say_plan_en(full, six, sp, dead, p, times=None, watch=None):
         o.append("- **If it works:** sell half at %s, then move the stop on the rest up to your buy price." % r2(tgt))
         if a0.get("价位") and b0.get("价位"):
             o += ["", "**Why here:** it ran from %s to %s. A dip to %s–%s gives back about half of that, which is a fair price without breaking the move." % (r2(a0["价位"]), r2(b0["价位"]), r2(lo), r2(hi))]
+        if not p.get("_coin"):
+            o += ["", "**We tested this:** on US stocks from 2005 to 2021, trade by trade, waiting for the dip beat buying on a random day in both halves of that period. Chasing the day after a breakout lost a little on average."]
         o += ["", "**When to drop it:** if it closes below %s before you've bought, skip it; the move is broken. Once you've bought, only the %s stop matters." % (r2(lo), r2(stop)), "", "**One rule to keep:** decide how much you can lose first, then how much to buy."]
         return "\n".join(o) + (up if watch and watch > tgt * 1.002 else "")
     if sp:
@@ -1467,7 +1471,7 @@ def _say_hold(o):
         if nl:
             f = None
             if not cap:
-                L += ["", "**为什么分两步：** 只留远的那条，会把赚的吐回去很多；只留近的那条，又常常刚卖完它就涨回去。一半一半，两头都照顾到。"]
+                L += ["", "**为什么分两步：** 只留远的那条，会把赚的吐回去很多。只留近的那条，我们拿过去的数据试过几种，卖完以后，四到七成的时候它又涨回新高。所以先卖一半，两头都照顾到。"]
         if f and not cap:
             left = "只剩 %s" % _m0(f["跌到线时"]) if f["跌到线时"] >= 0 else "变成亏 %s" % _m0(-f["跌到线时"])
             L += ["", "**要想清楚一件事：** 往下那条线比现价低 %s。真跌到那里，现在赚的 %s 会%s。不想吐回这么多，现在就先卖 %d 股，把一部分钱装进口袋。" % (f["离现价"], _m0(f["现在赚"]), left, f["想锁利润先卖"]),
