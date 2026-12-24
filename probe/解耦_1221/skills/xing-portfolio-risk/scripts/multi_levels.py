@@ -2632,11 +2632,14 @@ def main(data, params=None):
         try:
             cutn = [x for x in pp.get("每只") or [] if x["减"]]
             say = ["**%s**调完手里现金约 %s 美元（占 %s）。" % ("先减仓：" + "，".join("%s 卖 %s 股、留 %s 股" % (x["代码"], x["减"], x["留"]) for x in cutn) + "。" if cutn else "不用动，每只都没有太重。", "{:,}".format(af_.get("现金", 0)), af_.get("现金占"))]
+            fr0_ = sum(int(x["减"]) * float(next((q_["price"] for q_ in rows if q_["symbol"] == x["代码"]), 0)) for x in cutn)
+            if fr0_ > 0:                                  # V0.30.25：放哪写进第一句（放在后面，小星 1 半的时候改成「先留作现金」）
+                say[0] = say[0].replace("**调完手里现金", "腾出来的约 %s 美元，先买短期国债 ETF（SGOV）。**调完手里现金" % "{:,.0f}".format(fr0_))
             if cutn:
                 say += ["", "**为什么：** 一只股票最好别超过账户的 %s，不然它一出事，整个账户跟着伤。" % pp.get("单只上限")]
             freed_ = sum(int(x["减"]) * float(next((q_["price"] for q_ in rows if q_["symbol"] == x["代码"]), 0)) for x in cutn)
             if cutn and freed_ > 0:                       # V0.30.23：《1571》第 4 题「减下来的钱不说放哪」
-                say += ["", "**腾出来的约 %s 美元放哪：** 先放短期国债 ETF（SGOV），拿着有利息、几乎不晃。想接着投，就分 4 次买全市场基金（VTI），每月一次；标普还在 200 日线下面的时候，先放第一笔，站回去再放后面的。" % "{:,.0f}".format(freed_)]
+                say += ["", "**腾出来的约 %s 美元怎么用：** SGOV 拿着有利息、几乎不晃。想接着投，就分 4 次买全市场基金（VTI），每月一次；标普还在 200 日线下面的时候，先放第一笔，站回去再放后面的。" % "{:,.0f}".format(freed_)]
             say += ["", "**留下的怎么办**"]
             for x in pp.get("每只") or []:
                 w = steps.get(x["代码"])

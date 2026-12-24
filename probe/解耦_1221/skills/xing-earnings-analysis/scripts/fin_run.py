@@ -30,7 +30,7 @@ import datetime as _dt
 ALIAS = {"EarningsPerShareDiluted": ("DilutedEPS", "EarningsPerShareDiluted"), "OperatingIncomeLoss": ("OperatingIncomeLoss", "OperatingIncome", "EBIT"),
          "ShareBasedCompensation": ("ShareBasedCompensation", "StockBasedCompensation")}
 
-ALLOWED = {"target", "mode", "symbols", "consensus", "actual_eps", "guidance", "release", "market_cap", "lang"}
+ALLOWED = {"searched", "target", "mode", "symbols", "consensus", "actual_eps", "guidance", "release", "market_cap", "lang"}
 
 
 def _f(x):
@@ -541,6 +541,10 @@ def main(data=None, params=None):
                 nosrc = [n_ for n_, x_ in (("市场预期", c), ("下季指引", g_)) if x_ and not _web(x_)]   # V0.30.25：小星没检索就自己填了预期（《1580》）；没有网页链接的一律不收
                 if not _web(c):
                     c = {}
+                if not c and p.get("searched") not in (True, "true", 1) and not en and len(syms) == 1:   # V0.30.25：先出整份，它就不去检索了（V0.30.19～24 财报题次次没有预期）
+                    return {"还差一步，先别回答": "超没超预期、下季指引，只能靠公开检索，程序里没有。现在同一步发两次检索：①「%s latest quarter earnings beat estimates EPS revenue consensus」②「%s earnings guidance next quarter revenue gross margin」。" % (s, s),
+                            "检索完再调一次这个程序": "同样的 datasets；params_json 里把查到的填进 consensus 和 guidance，每个都带网页链接 url，再加 \"searched\":true。真的一样都没搜到，就只加 \"searched\":true，程序给整份",
+                            "已经取到": "营收 %s 百万美元、每股收益 %s（数是好的，整份等下一次调用给）" % (o.get("营收（百万美元）"), o.get("稀释每股收益"))}
                 ae = _f((p.get("actual_eps") or {}).get(s))
                 if ae is None:
                     ae = o.get("稀释每股收益")

@@ -1,6 +1,6 @@
 ---
 name: xing-valuation
-description: 一家公司值多少钱、现在贵不贵（「NVDA 值多少钱」问的是估值，不是现价）：先说偏贵、合理还是偏便宜，没买的怎么做、已经拿着的怎么做，再说值多少到多少。追问时才给坏 / 中 / 好三种情况、假设和现价押了多高的增长。用户说「值多少钱」「贵不贵」「合理估值」「目标价」「高估低估」，或英文 fair value / intrinsic value / overvalued / DCF 时使用。只查市盈率、市值这类单个数不用；要成文报告用 equity-research。
+description: 估值的细账：坏 / 中 / 好三种情况、用了什么假设、现价押了多高的增长、折现率怎么来、和同行比贵不贵。用户追问「三种情况」「假设是什么」「怎么算的」，或直接要 DCF、现金流折现、intrinsic value 时使用。第一次问「值多少钱」「贵不贵」「现在该不该买」用 xing-technical-analysis；要成文报告用 equity-research。
 display_name: 估值
 display_description: 这家公司值多少、贵不贵、现价押了多高的增长
 ---
