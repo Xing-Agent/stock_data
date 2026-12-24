@@ -336,6 +336,8 @@ def main(data=None, params=None):
         except Exception:
             pass
         out["这次的口径"] = how
+        if not p.get("target"):                   # V0.30.6：6 遍里 6 遍没检索就写「没查到」（工单 B-1224-05）
+            out["写之前先补一次（只补这一次）"] = "分析师平均目标价要真的公开检索过才能写：搜一次「<代码> analyst average price target consensus」，查到就写数、来源、日期；搜过还没有，才写「没查到分析师目标价」。不用重跑"
         zh = (val.get("中文") or "") if isinstance(val, dict) else ""
         # 第二把尺子：按它自己过去的市盈率 / 市销率给的区间，和现金流折现并排（《1483》第 10 题：折现 21~33 对现价 206 没把关就报了）
         band, qk = None, {}

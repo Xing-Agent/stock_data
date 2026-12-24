@@ -2820,7 +2820,10 @@ def t4_mkt_lights(ctx):
         out['仓位（照这句说）'] = pos
         zh += ' 仓位（按 %s美元本金）：%s。好处和代价：这是一份保险。1993–2021 年拿标普试过，跌破就换一半，2000 年和 2008 年两次大熊市里最深亏损从 55%% 减到 29%%；代价是大涨的年份每年少赚约 2 个点，差不多一半的跌破是虚惊、会来回买卖一次。' % (w(cap), pos)
     en = 'Big-cycle lights (%s): yellow %s, red %s. On S&P 500 data 1928–2021 both lights caught all 13 major tops, but typically after a 10%%-ish decline (yellow 9.6%%, red 13.7%%), with 29 and 13 false alarms. A light means be careful, not that the top is in; never a reason to short.' % (src, 'n/a' if yon is None else 'ON' if yon else 'off', 'n/a' if ron is None else 'ON' if ron else 'off')
-    return {'算出来的': out, '中文': zh, 'English': en}
+    r_ = {'算出来的': out, '中文': zh, 'English': en}
+    if out.get('仓位（照这句说）'):
+        r_ = {'回答最后一句（必须写，数不许改）': out['仓位（照这句说）'], **r_}
+    return r_
 
 def t4__needs(name, what, how):
     return {'算出来的': {'要什么数': what}, '中文': '%s：这一样要全市场的数（%s），平台现在给不了，单看这只票和大盘算不出来。%s' % (name, what, how), 'English': '%s needs market-wide data (%s) that the platform does not provide; it cannot be computed from this ticker and SPY alone.' % (name, what)}

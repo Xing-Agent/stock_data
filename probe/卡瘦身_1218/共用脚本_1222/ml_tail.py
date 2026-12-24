@@ -96,10 +96,14 @@ def main(data, params=None):
         if not pos:                                    # ---------- 比强弱
             out, zh, en = {}, [], []
             for s in syms:
-                r = _one_main(_sub(data, s), {"symbol": s, "need": "levels", "lang": "both"})
+                r = _one_main(_sub(data, s), {"symbol": s, "need": "buy", "lang": "both"})
                 if "error" in r:
                     return {"error": "%s 没算成" % s, "原因": r.get("error"), "怎么办": r.get("怎么办")}
                 w = _blk(r, "位置一行")
+                pl_ = _blk(r, "计划一句话")            # V0.30.6：问「买哪个」要给新买的止损，不给持仓那条退出线（工单 C-1224-12：同一只票两个对话两个止损）
+                if isinstance(pl_, dict):
+                    w = dict(w, 现在要买=pl_.get("中文", ""))
+                    w["中文"] = w["中文"] + "现在要买：" + str(pl_.get("中文", "")); w["English"] = w["English"] + " To buy now: " + str(pl_.get("English", ""))
                 out[s] = {k: v for k, v in w.items() if k not in ("中文", "English")}
                 zh.append(w["中文"]); en.append(w["English"])
             o = {"每只的位置": out, "中文": " ".join(zh), "English": " ".join(en)}
@@ -130,7 +134,9 @@ def main(data, params=None):
         pp = _pp.main(None, {"positions": rows, **{k: p[k] for k in ("account_value", "capital", "cash", "max_single_pct", "max_loss", "max_loss_pct") if p.get(k) not in (None, "")}})
         if "error" in pp:
             return pp
-        steps, zh, en = {}, [pp.get("中文", "")], [pp.get("English", "")]
+        af_ = pp.get("调完以后") or {}              # V0.30.6：头一句由这里写好（工单 B-1224-03：3 遍里 1 遍漏了留多少股、现金多少钱）
+        h_zh = "先这样调：" + "；".join("%s 减 %s 股、留 %s 股" % (x["代码"], x["减"], x["留"]) if x["减"] else "%s 不动，%s 股" % (x["代码"], x["留"]) for x in pp.get("每只") or []) + "；调完现金约 %s 美元（占 %s）。" % ("{:,}".format(af_.get("现金", 0)), af_.get("现金占"))
+        steps, zh, en = {}, [h_zh, pp.get("中文", "")], [pp.get("English", "")]
         for row in pp.get("每只") or []:                # 留下来的股数，各自到哪卖多少、破哪走多少
             s, keep = row["代码"], int(row["留"])
             if keep < 1:
@@ -144,7 +150,7 @@ def main(data, params=None):
             mz = _re.search(r"涨到.*?全走。", h["中文"]); me = _re.search(r"at [0-9.]+ \(.*?(?:sell all \d+|sell the remaining \d+)\.", h["English"])
             if mz: zh.append("%s 留下的 %d 股：%s" % (s, keep, mz.group(0)))
             if me: en.append("%s, the %d shares kept: %s" % (s, keep, me.group(0)))
-        o = {"整个仓位": {k: v for k, v in pp.items() if k not in ("中文", "English")}, "留下的每只怎么走": steps, "中文": "".join(zh), "English": " ".join(x for x in en if x)}
+        o = {"第一句（照写，每只减几股、留几股、现金剩多少钱，一个不少）": h_zh, "整个仓位": {k: v for k, v in pp.items() if k not in ("中文", "English")}, "留下的每只怎么走": steps, "中文": "".join(zh), "English": " ".join(x for x in en if x)}
         return _only_lang(o, "en" if lang == "en" else "zh")
     except Exception as e:
         return {"error": "没算成", "原因": type(e).__name__ + ": " + str(e)[:200], "怎么办": "照卡里的模板原样再调一次（不要自己写代码拼）；还不成就照实说这次没算出来，不编数。"}

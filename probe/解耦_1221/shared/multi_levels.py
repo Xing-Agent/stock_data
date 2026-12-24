@@ -1125,6 +1125,18 @@ def _bounce_plan(full):
         return None
 
 
+def _drop_line(buy, stop, by_close):
+    """照计划买了以后问「跌 5%、10% 怎么办」：直接说落在计划哪里（工单 C-1224-06：只算了亏多少，没说该不该走）。"""
+    o = []
+    for k in (5, 10):
+        x = buy * (1 - k / 100.0)
+        if x <= stop:
+            o.append("从买入价 %s 算，跌 %d%% 是 %s，已经在止损 %s 下面：按计划在 %s 就走了，不等跌到这里" % (r2(buy), k, r2(x), r2(stop), r2(stop)))
+        else:
+            o.append("从买入价 %s 算，跌 %d%% 是 %s，还在止损 %s 上面：不动，%s才走" % (r2(buy), k, r2(x), r2(stop), "收盘跌破 %s " % r2(stop) if by_close else "跌到 %s " % r2(stop)))
+    return "；".join(o) + "。"
+
+
 def _plan_buy(full, n, cost, last, by_plan=False):
     """用户的买入价落在回踩那套的等待区里、或贴着突破位：止损、目标、分步全用那一套自己的，不按现价重算。"""
     lp = ((full.get("计划") or {}).get("long") or {})
@@ -1185,7 +1197,7 @@ def _plan_buy(full, n, cost, last, by_plan=False):
           % (n, r2(cost), nm_en, stop, abs(pct_s), "{:,.0f}".format(abs(loss)), tgt, pct_t, half, "{:,.0f}".format(gain), rest, r2(cost),
              r2(cost), r2(cost * 1.05), r2(cost * 1.08), r2(cost * 1.10), st_en))
     return {"按哪一套": nm, "买入价": r2(cost), "股数": n, "现价": r2(last), "止损（那一套的）": stop, "第一目标（那一套的）": tgt,
-            "往上": {"到": tgt, "先平": half, "剩下": rest, "剩下的止损挪到": r2(cost)}, "往下": {"跌到": stop, "全走": n},
+            "往上": {"到": tgt, "先平": half, "剩下": rest, "剩下的止损挪到": r2(cost)}, "往下": {"跌到": stop, "全走": n}, "他问跌 5%、10% 怎么办（照这句说）": _drop_line(float(cost), stop, nm.startswith("支撑位")),
             "给你看的（别照念）": "之后用户说「涨了 X%」，一律从买入价算，再对一下离第一目标还差多少；不要拿最新价重新出一套持仓线", "从买入价算": {"涨5%": r2(cost * 1.05), "涨8%": r2(cost * 1.08), "涨10%": r2(cost * 1.10)},
             "中文": zh.strip(), "English": en.strip()}
 
@@ -1362,7 +1374,7 @@ def _where(full, sym):
     reg = full.get("日线行情", "")
     o = {"代码": sym, "日线": reg, "现价": r2(last), "近 20 个交易日": mv.get("近 20 个交易日"), "离一年内最高": mv.get("离一年内最高"),
          "下方保护线": line, "上方最近阻力": r1}
-    o["中文"] = "%s：日线%s，现价 %s，近 20 个交易日 %s，离一年内最高 %s；下方保护线 %s，上方最近阻力 %s。" % (
+    o["中文"] = "%s：日线%s，现价 %s，近 20 个交易日 %s，离一年内最高 %s；已经拿着的，收盘跌破 %s 就走（新买的止损另算）；上方最近阻力 %s。" % (
         sym or "这只", reg, r2(last), mv.get("近 20 个交易日"), mv.get("离一年内最高"), line if line is not None else "没找到", r1 if r1 is not None else "没有")
     o["English"] = "%s: daily trend %s, price %s, %s over 20 sessions, %s from the 1-year high; protective line below at %s, nearest resistance above at %s." % (
         sym or "This one", {"上涨": "up", "下跌": "down", "震荡": "sideways"}.get(reg, reg), r2(last), mv.get("近 20 个交易日"), mv.get("离一年内最高"),
@@ -1705,8 +1717,8 @@ def main(data, params=None):
                     nums = _re.findall(r"[0-9]+(?:\.[0-9]+)?", str(six.get("等待区")))
                     es.append("Pullback: wait for %s, enter on a 1-hour reversal signal, stop %s, first target %s." % (" to ".join(nums[:2]), cut(six.get("止损")), cut(six.get("第一目标"))))
                 if sp:
-                    out["他要是照支撑位抢反弹那份买了（成交价高一点也算），止损就用这一条，不换成保护线"] = "止损 %s，日线收盘跌破就走，不补仓；第一目标 %s，到了先卖一半，剩下的止损挪到买入价。" % (sp["止损"], sp["第一目标"])
-                    zs.append("等支撑（逆势单，仓位减半）：等 %s 附近，1 小时线出止跌信号再进，止损 %s，第一目标 %s。" % (sp["买点"], sp["止损"], sp["第一目标"]))
+                    out["他要是照支撑位抢反弹那份买了（成交价高一点也算），止损就用这一条，不换成保护线"] = _drop_line(sp["买点"], sp["止损"], True) + "止损 %s，日线收盘跌破就走，不补仓；第一目标 %s，到了先卖一半，剩下的止损挪到买入价。" % (sp["止损"], sp["第一目标"])
+                    zs.append("等支撑（逆势单，仓位减半）：等 %s 附近，1 小时线出止跌信号再进，止损 %s（这种单子看日线收盘，盘中刺破不算），第一目标 %s。" % (sp["买点"], sp["止损"], sp["第一目标"]))
                     es.append("At support (counter-trend, half size): wait for %s, enter on a 1-hour reversal signal, stop %s, first target %s." % (sp["买点"], sp["止损"], sp["第一目标"]))
                     if isinstance(out.get("计划"), dict) and "long" in out["计划"]:      # 相反的那段「没有等待区、止损、目标」不再一起返回
                         out["计划"] = {k: v for k, v in out["计划"].items() if k != "long"}
@@ -1720,6 +1732,12 @@ def main(data, params=None):
                     es.append("Breakout: only on a daily close above %s; half size first, stop %s, first target %s, the other half on a retest of %s that holds." % (bo_["突破位"], bo_["止损"], bo_["第一目标"], bo_["突破位"]))
                 if isinstance(six, dict):
                     out["他要是照等回踩那份计划买了（成交价高一点也算），止损就用这一条，不换成保护线"] = "止损 %s，盘中跌到就走；第一目标 %s，到了先卖一半，剩下的止损挪到买入价。" % (cut(six.get("止损")), cut(six.get("第一目标")))
+                    try:
+                        _z = [float(x) for x in _re.findall(r"[0-9]+(?:\.[0-9]+)?", str(six.get("等待区")))[:2]]
+                        _s = float(_re.findall(r"[0-9]+(?:\.[0-9]+)?", cut(six.get("止损")))[0])
+                        out["照计划买了以后，他问跌 5%、10% 怎么办（照这句说）"] = _drop_line(max(_z), _s, False)
+                    except Exception:
+                        pass
                 if isinstance(bo_, dict):
                     out["他要是照突破那份计划买了，止损就用这一条，不换成保护线"] = "止损 %s，盘中跌到就走；第一目标 %s，到了先卖一半，剩下的止损挪到买入价。" % (bo_["止损"], bo_["第一目标"])
                 up_ = _first(out, "转强提醒")
@@ -1870,10 +1888,14 @@ def main(data, params=None):
         if not pos:                                    # ---------- 比强弱
             out, zh, en = {}, [], []
             for s in syms:
-                r = _one_main(_sub(data, s), {"symbol": s, "need": "levels", "lang": "both"})
+                r = _one_main(_sub(data, s), {"symbol": s, "need": "buy", "lang": "both"})
                 if "error" in r:
                     return {"error": "%s 没算成" % s, "原因": r.get("error"), "怎么办": r.get("怎么办")}
                 w = _blk(r, "位置一行")
+                pl_ = _blk(r, "计划一句话")            # V0.30.6：问「买哪个」要给新买的止损，不给持仓那条退出线（工单 C-1224-12：同一只票两个对话两个止损）
+                if isinstance(pl_, dict):
+                    w = dict(w, 现在要买=pl_.get("中文", ""))
+                    w["中文"] = w["中文"] + "现在要买：" + str(pl_.get("中文", "")); w["English"] = w["English"] + " To buy now: " + str(pl_.get("English", ""))
                 out[s] = {k: v for k, v in w.items() if k not in ("中文", "English")}
                 zh.append(w["中文"]); en.append(w["English"])
             o = {"每只的位置": out, "中文": " ".join(zh), "English": " ".join(en)}
@@ -1904,7 +1926,9 @@ def main(data, params=None):
         pp = _pp.main(None, {"positions": rows, **{k: p[k] for k in ("account_value", "capital", "cash", "max_single_pct", "max_loss", "max_loss_pct") if p.get(k) not in (None, "")}})
         if "error" in pp:
             return pp
-        steps, zh, en = {}, [pp.get("中文", "")], [pp.get("English", "")]
+        af_ = pp.get("调完以后") or {}              # V0.30.6：头一句由这里写好（工单 B-1224-03：3 遍里 1 遍漏了留多少股、现金多少钱）
+        h_zh = "先这样调：" + "；".join("%s 减 %s 股、留 %s 股" % (x["代码"], x["减"], x["留"]) if x["减"] else "%s 不动，%s 股" % (x["代码"], x["留"]) for x in pp.get("每只") or []) + "；调完现金约 %s 美元（占 %s）。" % ("{:,}".format(af_.get("现金", 0)), af_.get("现金占"))
+        steps, zh, en = {}, [h_zh, pp.get("中文", "")], [pp.get("English", "")]
         for row in pp.get("每只") or []:                # 留下来的股数，各自到哪卖多少、破哪走多少
             s, keep = row["代码"], int(row["留"])
             if keep < 1:
@@ -1918,7 +1942,7 @@ def main(data, params=None):
             mz = _re.search(r"涨到.*?全走。", h["中文"]); me = _re.search(r"at [0-9.]+ \(.*?(?:sell all \d+|sell the remaining \d+)\.", h["English"])
             if mz: zh.append("%s 留下的 %d 股：%s" % (s, keep, mz.group(0)))
             if me: en.append("%s, the %d shares kept: %s" % (s, keep, me.group(0)))
-        o = {"整个仓位": {k: v for k, v in pp.items() if k not in ("中文", "English")}, "留下的每只怎么走": steps, "中文": "".join(zh), "English": " ".join(x for x in en if x)}
+        o = {"第一句（照写，每只减几股、留几股、现金剩多少钱，一个不少）": h_zh, "整个仓位": {k: v for k, v in pp.items() if k not in ("中文", "English")}, "留下的每只怎么走": steps, "中文": "".join(zh), "English": " ".join(x for x in en if x)}
         return _only_lang(o, "en" if lang == "en" else "zh")
     except Exception as e:
         return {"error": "没算成", "原因": type(e).__name__ + ": " + str(e)[:200], "怎么办": "照卡里的模板原样再调一次（不要自己写代码拼）；还不成就照实说这次没算出来，不编数。"}

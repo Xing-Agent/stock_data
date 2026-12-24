@@ -143,6 +143,18 @@ def _bounce_plan(full):
         return None
 
 
+def _drop_line(buy, stop, by_close):
+    """照计划买了以后问「跌 5%、10% 怎么办」：直接说落在计划哪里（工单 C-1224-06：只算了亏多少，没说该不该走）。"""
+    o = []
+    for k in (5, 10):
+        x = buy * (1 - k / 100.0)
+        if x <= stop:
+            o.append("从买入价 %s 算，跌 %d%% 是 %s，已经在止损 %s 下面：按计划在 %s 就走了，不等跌到这里" % (r2(buy), k, r2(x), r2(stop), r2(stop)))
+        else:
+            o.append("从买入价 %s 算，跌 %d%% 是 %s，还在止损 %s 上面：不动，%s才走" % (r2(buy), k, r2(x), r2(stop), "收盘跌破 %s " % r2(stop) if by_close else "跌到 %s " % r2(stop)))
+    return "；".join(o) + "。"
+
+
 def _plan_buy(full, n, cost, last, by_plan=False):
     """用户的买入价落在回踩那套的等待区里、或贴着突破位：止损、目标、分步全用那一套自己的，不按现价重算。"""
     lp = ((full.get("计划") or {}).get("long") or {})
@@ -203,7 +215,7 @@ def _plan_buy(full, n, cost, last, by_plan=False):
           % (n, r2(cost), nm_en, stop, abs(pct_s), "{:,.0f}".format(abs(loss)), tgt, pct_t, half, "{:,.0f}".format(gain), rest, r2(cost),
              r2(cost), r2(cost * 1.05), r2(cost * 1.08), r2(cost * 1.10), st_en))
     return {"按哪一套": nm, "买入价": r2(cost), "股数": n, "现价": r2(last), "止损（那一套的）": stop, "第一目标（那一套的）": tgt,
-            "往上": {"到": tgt, "先平": half, "剩下": rest, "剩下的止损挪到": r2(cost)}, "往下": {"跌到": stop, "全走": n},
+            "往上": {"到": tgt, "先平": half, "剩下": rest, "剩下的止损挪到": r2(cost)}, "往下": {"跌到": stop, "全走": n}, "他问跌 5%、10% 怎么办（照这句说）": _drop_line(float(cost), stop, nm.startswith("支撑位")),
             "给你看的（别照念）": "之后用户说「涨了 X%」，一律从买入价算，再对一下离第一目标还差多少；不要拿最新价重新出一套持仓线", "从买入价算": {"涨5%": r2(cost * 1.05), "涨8%": r2(cost * 1.08), "涨10%": r2(cost * 1.10)},
             "中文": zh.strip(), "English": en.strip()}
 
@@ -380,7 +392,7 @@ def _where(full, sym):
     reg = full.get("日线行情", "")
     o = {"代码": sym, "日线": reg, "现价": r2(last), "近 20 个交易日": mv.get("近 20 个交易日"), "离一年内最高": mv.get("离一年内最高"),
          "下方保护线": line, "上方最近阻力": r1}
-    o["中文"] = "%s：日线%s，现价 %s，近 20 个交易日 %s，离一年内最高 %s；下方保护线 %s，上方最近阻力 %s。" % (
+    o["中文"] = "%s：日线%s，现价 %s，近 20 个交易日 %s，离一年内最高 %s；已经拿着的，收盘跌破 %s 就走（新买的止损另算）；上方最近阻力 %s。" % (
         sym or "这只", reg, r2(last), mv.get("近 20 个交易日"), mv.get("离一年内最高"), line if line is not None else "没找到", r1 if r1 is not None else "没有")
     o["English"] = "%s: daily trend %s, price %s, %s over 20 sessions, %s from the 1-year high; protective line below at %s, nearest resistance above at %s." % (
         sym or "This one", {"上涨": "up", "下跌": "down", "震荡": "sideways"}.get(reg, reg), r2(last), mv.get("近 20 个交易日"), mv.get("离一年内最高"),
@@ -723,8 +735,8 @@ def main(data, params=None):
                     nums = _re.findall(r"[0-9]+(?:\.[0-9]+)?", str(six.get("等待区")))
                     es.append("Pullback: wait for %s, enter on a 1-hour reversal signal, stop %s, first target %s." % (" to ".join(nums[:2]), cut(six.get("止损")), cut(six.get("第一目标"))))
                 if sp:
-                    out["他要是照支撑位抢反弹那份买了（成交价高一点也算），止损就用这一条，不换成保护线"] = "止损 %s，日线收盘跌破就走，不补仓；第一目标 %s，到了先卖一半，剩下的止损挪到买入价。" % (sp["止损"], sp["第一目标"])
-                    zs.append("等支撑（逆势单，仓位减半）：等 %s 附近，1 小时线出止跌信号再进，止损 %s，第一目标 %s。" % (sp["买点"], sp["止损"], sp["第一目标"]))
+                    out["他要是照支撑位抢反弹那份买了（成交价高一点也算），止损就用这一条，不换成保护线"] = _drop_line(sp["买点"], sp["止损"], True) + "止损 %s，日线收盘跌破就走，不补仓；第一目标 %s，到了先卖一半，剩下的止损挪到买入价。" % (sp["止损"], sp["第一目标"])
+                    zs.append("等支撑（逆势单，仓位减半）：等 %s 附近，1 小时线出止跌信号再进，止损 %s（这种单子看日线收盘，盘中刺破不算），第一目标 %s。" % (sp["买点"], sp["止损"], sp["第一目标"]))
                     es.append("At support (counter-trend, half size): wait for %s, enter on a 1-hour reversal signal, stop %s, first target %s." % (sp["买点"], sp["止损"], sp["第一目标"]))
                     if isinstance(out.get("计划"), dict) and "long" in out["计划"]:      # 相反的那段「没有等待区、止损、目标」不再一起返回
                         out["计划"] = {k: v for k, v in out["计划"].items() if k != "long"}
@@ -738,6 +750,12 @@ def main(data, params=None):
                     es.append("Breakout: only on a daily close above %s; half size first, stop %s, first target %s, the other half on a retest of %s that holds." % (bo_["突破位"], bo_["止损"], bo_["第一目标"], bo_["突破位"]))
                 if isinstance(six, dict):
                     out["他要是照等回踩那份计划买了（成交价高一点也算），止损就用这一条，不换成保护线"] = "止损 %s，盘中跌到就走；第一目标 %s，到了先卖一半，剩下的止损挪到买入价。" % (cut(six.get("止损")), cut(six.get("第一目标")))
+                    try:
+                        _z = [float(x) for x in _re.findall(r"[0-9]+(?:\.[0-9]+)?", str(six.get("等待区")))[:2]]
+                        _s = float(_re.findall(r"[0-9]+(?:\.[0-9]+)?", cut(six.get("止损")))[0])
+                        out["照计划买了以后，他问跌 5%、10% 怎么办（照这句说）"] = _drop_line(max(_z), _s, False)
+                    except Exception:
+                        pass
                 if isinstance(bo_, dict):
                     out["他要是照突破那份计划买了，止损就用这一条，不换成保护线"] = "止损 %s，盘中跌到就走；第一目标 %s，到了先卖一半，剩下的止损挪到买入价。" % (bo_["止损"], bo_["第一目标"])
                 up_ = _first(out, "转强提醒")

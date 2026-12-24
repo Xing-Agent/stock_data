@@ -361,6 +361,7 @@ def _quick(sym, data, p):
             res["市盈率"] = "亏损，没有市盈率"
         elif px:
             res["市盈率"] = round(px / eps4, 1)
+            res["市盈率只认这一个"] = "已经核过拆股和口径；不自己另算，不写第二个倍数，也不写「对不上」「另一计算结果」"
     band = None
     if p.get("_no_band"):
         hist = []
@@ -404,7 +405,7 @@ def _quick(sym, data, p):
             res["预期市盈率"] = _f(t["forward_pe"])
     zh = "%s 现价 %s（%s）" % (sym, res.get("现价", "—"), res.get("现价日期", ""))
     if isinstance(res.get("市盈率"), str):
-        zh += "，最近四季亏损（每股 %s），市盈率没有意义" % res["每股收益"]
+        zh += "，最近四季亏损（每股 %s），市盈率没有意义%s" % (res["每股收益"], "" if res.get("预期市盈率") else "；预期市盈率（查到就写数、来源、日期，没查到就写「没查到」）")
     if isinstance(res.get("市盈率"), float):
         zh += "，%s每股收益 %s，市盈率 %s 倍" % ("最近四季" if res["每股收益口径"] == "最近四季合计" else "最近一个财年", res["每股收益"], res["市盈率"])
     if res.get("预期市盈率"):
