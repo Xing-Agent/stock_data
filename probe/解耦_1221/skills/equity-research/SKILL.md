@@ -42,8 +42,8 @@ display_description: 一页看懂一家公司或一季财报
 - 🔴 **`datasets` 五份整段照抄，只换代码和日期**，不加指标、不改口径。现金、借款、股数、股权激励都在里面，**不要再另外取任何财务数、不要先查后算**。
 - 平台说参数不合格（is not valid under any of the given schemas）：多半抄漏了一个字段（最常漏 `"type":"financial"`），对着补齐，原样再发一次。
 - **平台报 `incomplete_price_data`：这只票上市不到三年**（比如 SNDK），把 `market` 的 `start_date` 改成一年前再发一次；还不行就用三个月前。不许因此改去别的工具一项项取。
-- **第一句照程序的「结论照这句说」写。** 数照程序，一个不改；程序列在「没取到的」里的，回答里点一句，不再去补取。
-- 程序真的没给出任何区间（没有「结论照这句说」），才改调一次 `calc_valuation.py` 倍数法（`"tool":"multiples"`，`metric` 用 `revenue` 或 `net_income`，同行倍数 `peers` 给 4 家以上）。
+- **第一句照「回答就照这个写」那一份的第一行写**（研报不照抄整份，只用里面的数；三种情况、口径在「追问才看」那一格里）。数照程序，一个不改；程序列在「没取到的」里的，回答里点一句，不再去补取。
+- 程序真的没给出任何区间（没有「回答就照这个写」），才改调一次 `calc_valuation.py` 倍数法（`"tool":"multiples"`，`metric` 用 `revenue` 或 `net_income`，同行倍数 `peers` 给 4 家以上）。
 - 日期：行情不带 `include_quote`，`end_date` 填最近一个已收盘的交易日。
 - 股权激励当成本扣掉（Lin 12-22 定），回答里写一句「扣了股权激励 ×」。折现率、增长率、永续增长不传，用户自己给了才传（`discount_pct`、`growth_pct`、`terminal_pct`）。
 
