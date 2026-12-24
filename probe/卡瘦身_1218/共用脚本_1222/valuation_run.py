@@ -291,7 +291,7 @@ def _say_val(out, qk, how, px, lo, mid, hi, do_, base):
 
 def _front(out, detail=False):
     """《1550》：整份在最后面，小星就照前面的零碎句子写，漏掉「没买 / 拿着怎么做」。整份挪到最前面，零碎句子拿掉。"""
-    out.pop("_价位", None); out.pop("_估", None)
+    out.pop("_价位", None); out.pop("_估", None); out.pop("_押", None)
     k = next((x for x in out if x.startswith("回答就照这个写")), None)
     if not k or not out[k]:
         return out
@@ -327,7 +327,7 @@ def _with_plan(out, p):
             except Exception:
                 pass
             if g is not None and "攒下现金" not in e["base"]:
-                w += "这是按它往后五年每年多赚约 %.0f%% 算的；慢两个点、要的回报高一点，就只值 %s，快两个点就值 %s。" % (g, m(lo), m(hi))
+                w += "这是按它往后五年每年多赚约 %.0f%% 算的。" % g
             else:
                 w += "它最近一年没攒下现金，所以是拿它自己过去的估值比出来的。"
         else:
@@ -337,9 +337,26 @@ def _with_plan(out, p):
             w += "市盈率 %.1f 倍%s。" % (qk["市盈率"], ("，" + str(qk["现价落在哪"])) if qk.get("现价落在哪") else "")
         if qk.get("营收同比") is not None:
             w += "最近一季营收同比 %+.1f%%。" % qk["营收同比"]
-        L = ["**%s。**现价 %.2f。" % (v, px), "**值多少钱：** " + w]
+        two = ""
+        bd = qk.get("按它自己过去的估值算的合理价") if isinstance(qk, dict) else None
+        if g is not None and lo and hi and isinstance(bd, dict) and bd.get("偏低") and bd.get("偏高"):
+            b1, b2 = float(bd["偏低"]), float(bd["偏高"])
+            a_ = "低" if px < b1 else "高" if px > b2 else "中"
+            z_ = "低" if px < mid * .9 else "高" if px > mid * 1.1 else "中"
+            two = "**换一种算法对一下：** 按%s，大约 %s～%s，现价%s。" % (bd.get("尺子") or "市盈率", m(b1), m(b2), {"低": "在这个区间下面", "高": "在这个区间上面", "中": "在这个区间里"}[a_])
+            if {a_, z_} == {"低", "高"}:
+                two += "两种算法说的相反，差别就在一件事：它的高增长还能撑几年。"
+                v = "两种算法说的相反，关键看高增长还能撑几年"
+        gr = ""
+        im, yoy = out.get("_押"), qk.get("营收同比") if isinstance(qk, dict) else None
+        if g is not None and lo and hi:
+            if isinstance(yoy, (int, float)) and yoy > g + 15:
+                gr = "**为什么只按每年 %.0f%% 算：** 它现在营收一年长 %.0f%%，可这么快的速度很少有公司能撑五年，所以往保守里算。" % (g, yoy)
+            if im is not None and -20 < im < 60:
+                gr = (gr or "**现价押的是什么：** ") + "现在这个价，等于押它往后五年每年多赚约 %.0f%%。你觉得它做得到，就不算贵；做不到，就是贵了。" % im
+        L = ["**%s。**现价 %.2f。" % (v, px), "**值多少钱：** " + w] + [x for x in (two, gr) if x]
         if lo and hi and mid and g is not None:
-            L.append("**三种情况**\n- **差一点（%s）：** （用它自己的业务讲一句，比如大客户少买了、毛利率往下走）\n- **照现在的势头（%s）：** 往后五年每年多赚约 %.0f%%\n- **好一点（%s）：** （用它自己的业务讲一句）" % (m(lo), m(mid), g, m(hi)))
+            L.append("**三种情况**\n- **差一点（%s）：** 每年少长两个点，要的回报也高一点（用它自己的业务讲一句，比如大客户少买了、毛利率往下走）\n- **照现在的势头（%s）：** 往后五年每年多赚约 %.0f%%\n- **好一点（%s）：** 每年多长两个点（用它自己的业务讲一句）" % (m(lo), m(mid), g, m(hi)))
         L += ["**最要小心的：** （一句话：最可能让它不值这个价的一件事，要查得到的）",
               "**分析师平均目标价：** （查到就写数、来源、日期；真查过没有，就写「没查到」）",
               "→ 那我现在能不能买、在哪买、哪里止损？"]
@@ -558,6 +575,11 @@ def main(data=None, params=None):
             zh = s1 + "。" + do_ + zh
         if band and fcf > 0 and not gate:
             zh += " 第二把尺子（%s）：大约 %s~%s。" % (band["尺子"], band["偏低"], band["偏高"])
+        try:                                      # V0.30.28：现价押了多高的增长，正常情形也算（盲评《1571附三》：只给一个 15%，没交叉验证、没解释）
+            if px and fcf > 0:
+                out["_押"] = _implied(fcf, disc, float(p.get("terminal_pct") or 2.5), debt - cash, c["shares"], px)
+        except Exception:
+            pass
         if px and out.get("结论照这句说") and out.get("这个价怎么做（接在结论后面，照这句说）"):
             neg_ = bool(band and fcf <= 0)
             l_, m_, h_ = (band["偏低"], band["中间"], band["偏高"]) if neg_ else (lo, mid, hi)
