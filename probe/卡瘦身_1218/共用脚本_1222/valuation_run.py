@@ -183,6 +183,18 @@ def _implied(fcf, disc, term, net_debt, shares, px):
         return None
 
 
+def _do(px, lo, mid, hi):
+    """贵不贵说完，接一句这个价怎么做。只用已经算好的低、中、高三个数。"""
+    m = lambda x: "%.0f" % x if x >= 20 else "%.2f" % x
+    if px > hi:
+        return "没买的：先不追，等回到 %s 以下再考虑，%s 附近才算不贵。已经拿着的：不因为贵就全卖，但别再加，先定好一条退出线。" % (m(hi), m(mid))
+    if px >= mid * 1.1:
+        return "没买的：别一次买满，先买三分之一，等到 %s 附近再买剩下的。已经拿着的：继续拿，先不加。" % m(mid)
+    if px >= lo:
+        return "没买的：可以分三次买，别一次买满；到 %s 以下才算便宜。已经拿着的：继续拿。" % m(lo)
+    return "没买的：可以分三次买，买之前先查清市场在担心什么。已经拿着的：不必因为跌了就卖，看公司的理由还在不在。"
+
+
 def main(data=None, params=None):
     try:
         p = dict(params or {})
@@ -360,12 +372,19 @@ def main(data=None, params=None):
             out["现价押了多高的增长（照这句说）"] = head
             out["不给坏中好三个数的原因（用户问到才说）"] = "这家公司现在的现金流，和市场押的将来差太远，用现金流折现算出来的数没有参考价值"
             out["结论照这句说"] = head + "。"
-            out["中文"] = head + "。" + "；".join("%s：%s" % kv for kv in how.items()) + "。最后写一行分析师平均目标价（照这次公开检索的结果写，带来源和日期；检索里没有就写「没查到分析师目标价」）。"
+            do_ = ("没买的：这个价别一次买满，想参与先用小仓位，等回调或下一季业绩跟上再加。已经拿着的：不因为贵就全卖，但别再加，先定好一条退出线。" if mid < px else
+                   "没买的：先弄清利润是不是在高点，再分几次买。已经拿着的：盯下一季利润有没有往下掉。")
+            out["这个价怎么做（接在结论后面，照这句说）"] = do_
+            out["中文"] = head + "。" + do_ + "；".join("%s：%s" % kv for kv in how.items()) + "。最后写一行分析师平均目标价（照这次公开检索的结果写，带来源和日期；检索里没有就写「没查到分析师目标价」）。"
             return out
         if band and fcf <= 0:
             out["结论照这句说"] = "%s：这家公司最近四季扣完投资和股权激励，剩下的现金是负的（%s 百万美元），不能用现金流折现；合理价用%s：大约 %s~%s，现价 %.2f %s。" % (
                 "偏贵" if px and px > band["中间"] else "不算贵，但它还没赚到现钱", round(fcf), band["尺子"], band["偏低"], band["偏高"], px or 0, qk.get("现价落在哪", ""))
             zh += " " + out["结论照这句说"]
+            if px:
+                do_ = _do(px, band["偏低"], band["中间"], band["偏高"])
+                out["这个价怎么做（接在结论后面，照这句说）"] = do_
+                zh += do_
         elif isinstance(val, dict) and px and mid and lo and hi:
             gap = px / mid - 1
             verdict = "偏贵" if px > hi else ("偏便宜" if px < lo else ("合理，稍偏贵" if gap >= .1 else ("合理，稍偏便宜" if gap <= -.1 else "合理")))
@@ -377,7 +396,9 @@ def main(data=None, params=None):
             if qk.get("营收同比") is not None:
                 s1 += "；最近一季营收同比 %+.1f%%" % qk["营收同比"]
             out["结论照这句说"] = s1 + "。"
-            zh = s1 + "。" + zh
+            do_ = _do(px, lo, mid, hi)            # V0.30.3：盲评嫌只说贵不贵、没说怎么做
+            out["这个价怎么做（接在结论后面，照这句说）"] = do_
+            zh = s1 + "。" + do_ + zh
         if band and fcf > 0 and not gate:
             zh += " 第二把尺子（%s）：大约 %s~%s。" % (band["尺子"], band["偏低"], band["偏高"])
         out["中文"] = "；".join("%s：%s" % kv for kv in how.items()) + "。" + zh + ((" " + out["现价和中档比（照这句说，不要自己换算）"] + "。") if out.get("现价和中档比（照这句说，不要自己换算）") else "") + (" " + chk["中文"] if chk.get("问题") != "没有" or chk.get("历史市盈率区间") else "") + "最后写一行分析师平均目标价（照这次公开检索的结果写，带来源和日期；检索里没有就写「没查到分析师目标价」）。"

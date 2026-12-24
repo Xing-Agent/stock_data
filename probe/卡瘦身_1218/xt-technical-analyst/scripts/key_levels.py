@@ -1255,6 +1255,12 @@ def _holding(full, shares, cost, capital=0):
         zh += "要是没涨到目标、直接在保护线全走，合计%s约 %s。" % ("赚" if worst >= 0 else "亏", "{:,.0f}".format(abs(worst)))
         en = "You hold %d shares at a cost of %s; at %s that is an open %s of about $%s (%+.1f%%). " % (n, r2(cost), r2(last), "gain" if pnl >= 0 else "loss", "{:,.0f}".format(abs(pnl)), (last / cost - 1) * 100) + en[en.index(":") + 2:]
         en += " If the target is never reached and you exit on the protective line, the total result is a %s of about $%s." % ("gain" if worst >= 0 else "loss", "{:,.0f}".format(abs(worst)))
+    near_r = next((r2(x[0]) for x in sorted(res, key=lambda z: z[0]) if last < x[0] <= last + a and x[0] < up), None)
+    third = n // 3
+    if near_r is not None and third >= 1:         # V0.30.3：压力就在眼前（1 个 ATR 内）：想先收一点的，说清卖几股（盲评第 4 题「再减一小部分」没说多少）
+        o["眼前的压力"] = {"价位": near_r, "冲不过去": "1 小时线冲高掉头，先卖三分之一", "先卖": third, "剩下": n - third, "收盘站上": "不卖，看 %s" % up}
+        zh += "眼前的压力 %s 离得很近：到了冲不过去、1 小时线掉头，可以先卖三分之一（%d 股），剩下 %d 股；收盘站上就不卖，看 %s。" % (near_r, third, n - third, up)
+        en += " Resistance at %s is close: if price gets there and turns down on the 1-hour chart, you can sell a third (%d shares) and keep %d; on a daily close above it, hold for %s." % (near_r, third, n - third, up)
     # v0.6：挂单清单（睡前、没法盯盘时用）。默认：目标位挂限价卖；保护线看收盘，不挂止损单。
     o["挂单清单"] = {
         "默认": [{"单": "限价卖单", "价位": up, "股数": half, "怎么成交": "涨到这个价自动卖出"}],
@@ -1414,6 +1420,71 @@ def _breakout(full, cap):
     return o
 
 
+def _chart_plan(full, out, hold, p, cost, short_cost, data, assumed):
+    """给图、计划卡、提醒用的固定格式（产品-1《1276》）。字段只加不改；价位全是前面算好的，这里不另算。
+    kind：pullback / breakout / bounce（逆势抢反弹，仓位减半）/ by_plan（照计划买的）/ holding（早就拿着）/ short / none
+    basis：intraday（盘中碰到就算）/ daily_close（看日线收盘）/ h1_signal（到了还要等 1 小时线信号）"""
+    try:
+        px = _px(full)
+        bars = ((_as_data(data) or {}).get("market") or {}).get("bars") or []
+        c = {"v": 1, "symbol": str(p.get("symbol") or "").upper(), "bar_date": str((bars[-1] if bars else {}).get("date", ""))[:10] or None, "last": r2(px), "kind": "none", "plans": [],
+             "resistance": sorted({r2(x[0]) for x in (_first(full, "上方阻力") or []) if x[0] > px})[:2],
+             "support": sorted({r2(x[0]) for x in (_first(full, "下方支撑") or []) if x[0] < px}, reverse=True)[:2]}
+        L = lambda t, price, basis, text, **k: dict({"type": t, "price": r2(float(price)), "basis": basis, "text": text}, **k)
+        if short_cost not in (None, "") or str(p.get("side", "")).lower() == "short":
+            c["kind"] = "short"
+            return c
+        if hold:
+            n = int(hold.get("股数") or 0)
+            sh = {"shares_assumed": True} if assumed else {}
+            ls = []
+            if cost not in (None, ""):
+                ls.append(L("cost", cost, "intraday", "你的买入价"))
+            up, dn = hold.get("往上") or {}, hold.get("往下") or {}
+            if hold.get("按哪一套"):
+                b = "daily_close" if str(hold["按哪一套"]).startswith("支撑位") else "intraday"
+                ls.append(L("stop", hold["止损（那一套的）"], b, "跌破就全走", shares=n, **sh))
+                ls.append(L("target", up["到"], "intraday", "到了先卖一半，剩下的止损挪到买入价", shares=up["先平"], **sh))
+                c["kind"] = "by_plan"
+            else:
+                d1, d2 = dn.get("第一道（保护线）"), dn.get("第二道（和打法里的作废线是同一条）")
+                if d1 and d2:
+                    ls.append(L("protect", d1["收盘跌破"], "daily_close", "收盘跌破先卖一半", shares=d1["先走"], **sh))
+                    ls.append(L("exit", d2["收盘跌破"], "daily_close", "收盘再跌破，剩下的全走", shares=d2["剩下的全走"], **sh))
+                elif dn.get("收盘跌破") is not None:
+                    ls.append(L("protect", dn["收盘跌破"], "daily_close", "收盘跌破就全走", shares=dn.get("全走"), **sh))
+                if up.get("到") is not None:
+                    ls.append(L("reduce", up["到"], "intraday", "到了先卖一半", shares=up.get("先平"), **sh))
+                c["kind"] = "holding"
+            c["plans"].append({"kind": c["kind"], "lines": ls})
+            return c
+        sp = _bounce_plan(full) if any(k.startswith("下跌行情里") for k in out) else None
+        lp = ((full.get("计划") or {}).get("long") or {})
+        six = None if sp else _first(lp, "照这六行排")
+        if sp:
+            c["plans"].append({"kind": "bounce", "half_size": True, "lines": [
+                L("entry", sp["买点"], "h1_signal", "到这附近，等 1 小时线止跌再买，仓位减半"),
+                L("stop", sp["止损"], "daily_close", "收盘跌破就走，不补仓"), L("target", sp["第一目标"], "intraday", "到了先卖一半，剩下的止损挪到买入价")]})
+        elif isinstance(six, dict):
+            f = lambda t: [float(x) for x in _re.findall(r"[0-9]+(?:\.[0-9]+)?", _re.split(r"[（，,]", str(t))[0])]
+            z, s, t = f(six.get("等待区")), f(six.get("止损")), f(six.get("第一目标"))
+            if z and s and t:
+                z = z[:2] if len(z) > 1 else [z[0], z[0]]
+                c["plans"].append({"kind": "pullback", "half_size": False, "lines": [
+                    L("entry_zone", min(z), "h1_signal", "回到这一带，等 1 小时线止跌再买", price_high=r2(max(z))),
+                    L("stop", s[0], "intraday", "跌到就走"), L("target", t[0], "intraday", "到了先卖一半，剩下的止损挪到买入价")]})
+        bo = _first(out, "第二种走法")
+        if isinstance(bo, dict) and isinstance(bo.get("突破位"), (int, float)):
+            c["plans"].append({"kind": "breakout", "half_size": True, "lines": [
+                L("breakout", bo["突破位"], "daily_close", "收盘站上才算突破，先买一半"),
+                L("stop", bo["止损"], "intraday", "跌到就走"), L("target", bo["第一目标"], "intraday", "到了先卖一半，剩下的止损挪到买入价")]})
+        if c["plans"]:
+            c["kind"] = c["plans"][0]["kind"]
+        return c
+    except Exception:
+        return None
+
+
 def main(data, params=None):
     try:
         p = _as_params(params)
@@ -1442,6 +1513,9 @@ def main(data, params=None):
             except Exception:
                 coins = None
             shares = None
+        assumed = False                           # V0.30.3：拿着但没说股数，先按 100 股算给他看（盲评 4、5、14 题都被嫌「没说卖几股」）
+        if shares in (None, "") and coins is None and not coin and short_cost in (None, "") and str(p.get("side", "")).lower() != "short" and (need == "stop" or cost not in (None, "")):
+            shares, assumed = 100, True
         try:
             if shares is not None and float(shares) > 0 and (str(p.get("side", "")).lower() == "short" or need == "short"):
                 shares = None                   # v0.19b：空单持仓不走多单的持仓动作（《1461》第二轮 TQQQ 空单被当成回踩买入）
@@ -1452,6 +1526,10 @@ def main(data, params=None):
             hold = None
         if hold and need in ("", "buy"):
             need = "stop" if need == "buy" else need
+        if hold and assumed:
+            hold["股数是假设的"] = "他没说股数，按 100 股算"
+            hold["中文"] = "没说股数，先按 100 股算，你的不一样就按比例换：" + str(hold.get("中文", "")).replace("按你的 100 股算：", "")
+            hold["English"] = "No share count given, so this uses 100 shares; scale to yours. " + str(hold.get("English", ""))
         out = dict(_pick(full, need, ""))
         out.pop("最新收盘", None)          # 只留「现价」那一句里的日线收盘，免得出现两个现价
         try:                                      # v0.20：有最新报价时把「收盘」和「最新价」说死，免得把盘后价说成收盘
@@ -1619,6 +1697,7 @@ def main(data, params=None):
                 out["数据提醒（放在回答最后，说这一句就够）"] = {"中文": "这次拿到的行情比平时少几天，价位可能略有出入。", "English": "A few days of price history were missing this time, so the levels may be slightly off."}
         except Exception:
             pass
+        chart = _chart_plan(full, out, hold, dict(p, side="short") if need == "short" else p, cost, short_cost, data, assumed)
         out = _free(out)
         try:                                      # v0.5：仓位那句里的「按现价」也只认日线收盘那一个
             px = _px(full); cap = float(p.get("capital") or 0)
@@ -1634,6 +1713,8 @@ def main(data, params=None):
             pass
         if lang != "both":                        # v0.16：没说语言就只留中文（返回的东西短一半）；要英文传 lang=en；多只脚本内部用 both
             out = _only_lang(out, "en" if lang == "en" else "zh")
+        if chart:
+            out["chart_plan"] = chart
         return out
     except Exception as e:
         return {"error": "没算成", "原因": type(e).__name__ + ": " + str(e)[:200], "怎么办": "原样再调一次；还不成就照实告诉用户这次价位没算出来，只讲方向，不要自己编价位。"}

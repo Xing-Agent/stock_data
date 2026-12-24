@@ -2728,6 +2728,27 @@ def t4__yellow_light(wk):
     w = n - 1
     return (on, since, {'周收盘': t4_r2(c[w]), '之前 13 周最低周收盘': t4_r2(min(c[w - 13:w])), '40 周线': t4_r2(ma[w]), '40 周线过去 52 周最高': t4_r2(max(ma[w - 51:w + 1]))})
 
+def t4__ma200_switch(c):
+    """连续 3 天收在 200 日线下方 → 长期部分换一半现金；连续 10 天收回上方 → 买回（Lin 2026-12-24 定，《1137》）。返回（现在是不是换着、哪一根开始、连着几天在线上/线下）"""
+    n = len(c)
+    if n < 210:
+        return (None, None, 0, 0)
+    s = sum(c[:200])
+    out, since, lo, hi, armed = False, None, 0, 0, True
+    for i in range(199, n):
+        if i > 199:
+            s += c[i] - c[i - 200]
+        m = s / 200.0
+        lo = lo + 1 if c[i] < m else 0
+        hi = hi + 1 if c[i] > m else 0
+        if hi and not out:
+            armed = True
+        if not out and armed and lo >= 3:
+            out, since = True, i
+        elif out and hi >= 10:
+            out, since, armed = False, i, True
+    return (out, since if out else None, lo, hi)
+
 def t4_mkt_lights(ctx):
     ix = t4__idx(ctx)
     name = '大周期黄灯、红灯'
@@ -2768,7 +2789,7 @@ def t4_mkt_lights(ctx):
     key = (bool(yon), bool(ron)) if yon is not None and ron is not None else None
     out['每笔风险照这套规则该用'] = rp.get(key)
     yz = '黄灯%s' % ('算不了（%s）' % out['黄灯']['算不了'] if yon is None else '亮着（%s 那周亮的）：周收盘跌破了之前 13 周的最低，40 周线也不再创新高，先不开新的多单，手里的不用因为这一条就卖' % out['黄灯']['亮在哪周'] if yon else '没亮')
-    rz = '红灯%s' % ('算不了（%s）' % out['红灯']['算不了'] if ron is None else '亮着（%s 亮的，%s），按这套规则是减仓的信号，减多少由你定' % (out['红灯']['亮在哪天'], out['红灯']['走的哪条路']) if ron else '没亮')
+    rz = '红灯%s' % ('算不了（%s）' % out['红灯']['算不了'] if ron is None else '亮着（%s 亮的，%s）' % (out['红灯']['亮在哪天'], out['红灯']['走的哪条路']) if ron else '没亮')
     zh = '大周期黄灯、红灯（算的是 %s）：%s；%s。' % (src, yz, rz)
     if key:
         zh += '照这套规则，每笔风险用 %s。' % out['每笔风险照这套规则该用']
@@ -2781,14 +2802,23 @@ def t4_mkt_lights(ctx):
         except Exception:
             cap = 100000.0
         w = lambda x: ('%g 万' % round(x / 10000.0, 2)) if x >= 10000 else '%d ' % round(x)
-        if ron:
-            pos = '红灯亮着：现金提到四成以上（%s美元以上），每笔最多亏 0.125%%（%d 美元）' % (w(cap * .4), cap * .00125)
-        elif yon:
-            pos = '黄灯亮着：先不加新的多单；非要开，每笔最多亏减半到 0.25%%（%d 美元）；现金留两到三成（%s~%s美元）' % (cap * .0025, w(cap * .2), w(cap * .3))
+        sw, sws, lo_, hi_ = t4__ma200_switch(c)
+        risk = .00125 if ron else .0025 if (yon or sw) else .005
+        new_ = '短线新单每笔最多亏 %g%%（%d 美元）' % (risk * 100, cap * risk)
+        if yon:
+            new_ = '先不加新的多单；非要开，每笔最多亏 %g%%（%d 美元）' % (risk * 100, cap * risk)
+        if sw:
+            pos = '标普从 %s 起连续 3 天收在 200 日线下面，还没站稳回来：长期拿着的股票先换一半成现金。假如股票 %s美元、现金 %s美元，就卖出约 %s美元；只换这一次，跌更深也不追加。%s。等标普连续 10 天收回 200 日线上面，再买回来%s' % (bars[sws]['date'][:10], w(cap * .75), w(cap * .25), w(cap * .375), new_, '；那时灯还亮着，短线新单继续照灯减着，灯灭了再恢复' if (yon or ron) else '')
+            out['每笔风险照这套规则该用'] = '%g%%' % (risk * 100)
+        elif yon or ron:
+            pos = '灯亮着，但标普没有连续 3 天收在 200 日线下面：长期拿着的先不动，跌破 3 天再换一半现金。%s' % new_
         else:
-            pos = '两盏灯都没亮：股票放七到八成（%s~%s美元），现金留两到三成（%s~%s美元），每笔最多亏 0.5%%（%d 美元）。以后亮黄灯，每笔风险减半；亮红灯，减到四分之一，现金提到四成以上' % (w(cap * .7), w(cap * .8), w(cap * .2), w(cap * .3), cap * .005)
+            pos = '两盏灯都没亮，标普也在 200 日线上方站着：股票放七到八成（%s~%s美元），现金留两到三成（%s~%s美元），每笔最多亏 0.5%%（%d 美元）。以后标普连续 3 天收在 200 日线下面，长期拿着的先换一半成现金，连续 10 天收回来再买回' % (w(cap * .7), w(cap * .8), w(cap * .2), w(cap * .3), cap * .005)
+            if c[-1] < sum(c[-200:]) / 200.0:
+                pos = pos.replace('标普也在 200 日线上方站着', '标普刚收在 200 日线下面 %d 天，还没到 3 天' % lo_)
+        out['200 日线开关'] = {'长期部分该不该换一半现金': bool(sw), '从哪天开始': bars[sws]['date'][:10] if sw else None}
         out['仓位（照这句说）'] = pos
-        zh += ' 仓位（按 %s美元本金）：%s。好处和代价：2005–2014 年（含 2008 年）这样做，最深亏损浅了约三分之一，但每年没多赚；2015–2021 年每年还少赚。这条是防大熊市的，平时会让你少赚一点。' % (w(cap), pos)
+        zh += ' 仓位（按 %s美元本金）：%s。好处和代价：这是一份保险。1993–2021 年拿标普试过，跌破就换一半，2000 年和 2008 年两次大熊市里最深亏损从 55%% 减到 29%%；代价是大涨的年份每年少赚约 2 个点，差不多一半的跌破是虚惊、会来回买卖一次。' % (w(cap), pos)
     en = 'Big-cycle lights (%s): yellow %s, red %s. On S&P 500 data 1928–2021 both lights caught all 13 major tops, but typically after a 10%%-ish decline (yellow 9.6%%, red 13.7%%), with 29 and 13 false alarms. A light means be careful, not that the top is in; never a reason to short.' % (src, 'n/a' if yon is None else 'ON' if yon else 'off', 'n/a' if ron is None else 'ON' if ron else 'off')
     return {'算出来的': out, '中文': zh, 'English': en}
 

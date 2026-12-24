@@ -524,6 +524,8 @@ def main(data=None, params=None):
                     vs["预期来源"] = "%s（%s）" % (c.get("source", "没写"), c.get("date", "没写日期"))
                 else:
                     o["缺"].append("市场预期（没传 consensus）")
+                    # V0.30.3：苹果那题两版都答「没核实到预期，不能判断超没超」（《1518》《1540》第 11 题）
+                    res["写之前先补一次（只补这一次）"] = "公开检索「%s 最近这季 earnings beat estimates EPS revenue consensus」，发布当天的新闻里就有实际和预期；拿到后第一句直接写超没超预期、营收和每股收益各超多少，不用重跑程序" % s
                 if ae is not None:
                     o["稀释每股收益"] = ae
                 o["和预期比"] = vs or "没传预期，不能说超没超预期"
