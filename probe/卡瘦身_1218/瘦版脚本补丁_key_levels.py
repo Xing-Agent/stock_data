@@ -528,7 +528,7 @@ def _say_add(full, shares, cost, cash, capital, asm):
                 hi, lo = max(z), min(z)
                 L.append("- **在哪加：** %s %s～%s 这一段。先看 1 小时图，跌不动了、开始往上走，再加。" % ("等它跌到" if px > hi else "就在", r2(lo), r2(hi)))
                 base = tot or 100000.0
-                q = int(min(base * .005 / (hi - s[0]), max(0.0, base * .25 - n * px) / hi, (cash if cash is not None else 1e18) / hi))
+                q = int(min(base * .005 / (hi - s[0]), max(0.0, base * .25 - n * px) / max(hi, px), (cash if cash is not None else 1e18) / hi))
                 if q > 0:
                     L.append("- **加多少：** 最多 %d 股（%s）。加完这一只占 %.0f%%，不超过四分之一。" % (q, "按你的 %s美元算" % ("%g 万" % round(base / 1e4, 2)) if tot else "按 10 万美元的账户算", (n + q) * px / base * 100))
                 L.append("- **加的这笔止损：** 跌到 %s 就卖掉加的这部分。" % r2(s[0]))
