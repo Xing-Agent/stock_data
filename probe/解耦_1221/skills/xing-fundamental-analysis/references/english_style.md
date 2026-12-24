@@ -27,7 +27,7 @@
 | 颈线 | neckline | |
 | 放量 | on heavy volume | |
 | 日线 / 4 小时 / 1 小时 | daily / 4-hour / 1-hour chart | |
-| 大周期黄灯 / 红灯 | yellow light / red light on the big-picture trend | 第一次出现时解释灯是什么 |
+| 大周期黄灯 / 红灯（内部叫法） | the S&P 500 just hit a three-month low / fell below its 200-day average | 对用户不说 light |
 | 拿过去的数据试过 | tested on past data | 不说 backtested |
 | 没有拿过去的数据试过 | not tested on past data | |
 | 这是经验，没有统计 | a rule of thumb, with no statistics behind it | |

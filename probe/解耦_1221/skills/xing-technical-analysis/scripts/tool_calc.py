@@ -2793,7 +2793,7 @@ def t4_mkt_lights(ctx):
     zh = '大周期黄灯、红灯（算的是 %s）：%s；%s。' % (src, yz, rz)
     if key:
         zh += '照这套规则，每笔风险用 %s。' % out['每笔风险照这套规则该用']
-    zh += '拿标普 1928–2021 年的数据试过：13 个大顶两种灯都亮了，但亮灯时一般已经离最高点跌了一成上下（黄灯 9.6%、红灯 13.7%）；虚惊也不少，黄灯 29 次、红灯 13 次。所以亮灯是「该小心了」，不是「大顶到了」，也不拿它当做空的理由。'
+    zh += '（黄灯、红灯是内部叫法，对用户不说，只说「标普跌到三个月最低」「跌破长期均价」这种看得懂的事。）提醒出现时一般已经离最高点跌了一成上下，虚惊也不少，所以只是「该小心了」，不是「大顶到了」，也不拿它当做空的理由。'
     if bc:
         zh += ' ' + ' '.join(out['大周期体检'])
     if key:
@@ -2824,22 +2824,24 @@ def t4_mkt_lights(ctx):
                      '- **短线新买的：** 每笔最多亏 %d 美元（平时 %d）%s。' % (cap * risk, cap * .005, '，最好先别开新的' if yon else ''),
                      '- **什么时候买回来：** 标普连着 10 天收回 200 日线上面，再买回来。']
             elif yon or ron:
-                L = ['**该小心了，但长期拿着的先不动。**我们盯大顶用两个提醒信号，现在%s亮了；标普还没有连着 3 天收在 200 日线下面。' % ('黄灯和红灯都' if yon and ron else '红灯' if ron else '黄灯'), '', '**怎么做**',
+                L = ['**该小心了，但长期拿着的先不动。**%s' % ('标普跌破了长期均价，中间弹了一下也没收回来，说明走势在变坏。' if ron and '慢' in str(rhow) else '标普前阵子几天就跌了一成，还没站稳回来。' if ron else '标普有一周收在了三个月来的最低，长期走势也不再往上。'), '', '**怎么做**',
                      '- **长期拿的：** 先不动。标普连着 3 天收在 200 日线下面，再卖一半换成现金。',
                      '- **短线新买的：** 每笔最多亏 %d 美元（平时 %d）%s。' % (cap * risk, cap * .005, '，最好先别开新的' if yon else '')]
             else:
-                L = ['**大盘还正常，照常做。**我们盯大顶用的两个提醒信号都没亮。', '', '**怎么做**',
+                ma_ = sum(c[-200:]) / 200.0
+                gap_ = '标普 ETF（SPY）收在 %.2f，最近 200 天的平均价（200 日线）是 %.2f，' % (c[-1], ma_)
+                L = [('**大盘还正常，照常做。**' + gap_ + '还在它上面。') if c[-1] >= ma_ else ('**先照常做，但离减仓只差一步。**' + gap_ + '刚跌破 %d 天；连着 3 天收在下面，才动手。' % lo_), '', '**怎么做**',
                      '- **股票放多少：** 按 %s美元算，股票 %s～%s美元，现金留 %s～%s美元。' % (w(cap), w(cap * .7), w(cap * .8), w(cap * .2), w(cap * .3)),
                      '- **每笔最多亏：** %d 美元。' % (cap * .005),
                      '- **什么时候要小心：** 标普连着 3 天收在 200 日线下面，长期拿着的先卖一半换成现金；连着 10 天收回来，再买回。']
-            L += ['', '**为什么这么做：** 这是买保险。拿标普 1993 到 2021 年试过，2000 年和 2008 年两次大跌，这样做最多亏 29%，不这样做最多亏 55%。', '', '**代价：** 大涨的年份每年少赚约 2 个点；大约一半的时候是虚惊，会白卖白买一次。', '', '**记住一句：** 保险是花小钱防大跌，不是用来猜顶的。']
+            L += ['', '**这个办法过去灵不灵**', '- **躲大跌：** 1928 到 2021 年，标普有过 13 次大跌。照这样做，12 次都明显少亏：平均本来要亏 41%，这样做亏 28%。', '- **躲不开的：** 像 1987 年那种几天就砸下来的，来不及卖。', '- **赚得多不多：** 1993 到 2021 年算下来，赚得和不卖差不多，最惨的时候从亏 55% 变成亏 29%。', '- **代价：** 平均一年要卖一次，五次里有四次是虚惊，买回来时已经更贵了。大涨的年份，每年少赚约 2 个点。', '', '**记住一句：** 保险是花小钱防大跌，不是用来猜顶的。']
             out['回答就照这个写（分段、分行、每个数字都照抄）'] = '\n'.join(L)
         except Exception:
             pass
         out['200 日线开关'] = {'长期部分该不该换一半现金': bool(sw), '从哪天开始': bars[sws]['date'][:10] if sw else None}
         out['仓位（照这句说）'] = pos
-        zh += ' 仓位（按 %s美元本金）：%s。好处和代价：这是一份保险。1993–2021 年拿标普试过，跌破就换一半，2000 年和 2008 年两次大熊市里最深亏损从 55%% 减到 29%%；代价是大涨的年份每年少赚约 2 个点，差不多一半的跌破是虚惊、会来回买卖一次。' % (w(cap), pos)
-    en = 'Big-cycle lights (%s): yellow %s, red %s. On S&P 500 data 1928–2021 both lights caught all 13 major tops, but typically after a 10%%-ish decline (yellow 9.6%%, red 13.7%%), with 29 and 13 false alarms. A light means be careful, not that the top is in; never a reason to short.' % (src, 'n/a' if yon is None else 'ON' if yon else 'off', 'n/a' if ron is None else 'ON' if ron else 'off')
+        zh += ' 仓位（按 %s美元本金）：%s。好处和代价：这是一份保险。1993–2021 年拿标普试过，跌破就换一半，2000 年和 2008 年两次大熊市里最深亏损从 55%% 减到 29%%；代价是大涨的年份每年少赚约 2 个点，五次卖出里大约四次是虚惊、买回来更贵。' % (w(cap), pos)
+    en = 'Market check (%s): early warning %s, stronger warning %s (never say yellow/red light to the user; describe what happened). The plan: if the S&P 500 closes below its 200-day average for 3 straight days, move half of long-term stock holdings to cash; buy back after 10 straight closes above it. In 13 major S&P 500 declines from 1928 to 2021 this clearly cut the loss in 12: average loss 28%% instead of 41%%. It cannot dodge a crash that takes days, like 1987. From 1993 to 2021 the return was about the same, with the worst loss 29%% instead of 55%%. The cost: about one sale a year, and roughly four out of five are false alarms. Never a reason to short.' % (src, 'n/a' if yon is None else 'ON' if yon else 'off', 'n/a' if ron is None else 'ON' if ron else 'off')
     r_ = {'算出来的': out, '中文': zh, 'English': en}
     if out.get('回答就照这个写（分段、分行、每个数字都照抄）'):
         r_ = {'回答就照这个写（分段、分行、每个数字都照抄）': out.pop('回答就照这个写（分段、分行、每个数字都照抄）'), **r_}
