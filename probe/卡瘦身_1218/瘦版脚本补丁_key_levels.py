@@ -495,6 +495,45 @@ def _say_coin(h, cost, px, assumed):
         return None
 
 
+_NY_OFF = {"2026-12-25", "2027-01-01", "2027-01-18", "2027-02-15", "2027-03-26", "2027-05-31", "2027-06-18", "2027-07-05", "2027-09-06", "2027-11-25", "2027-12-24"}
+_NY_HALF = {"2026-12-24", "2027-11-26"}
+
+
+def _next_open(now=None, last=None):
+    """下一次开盘是北京什么时候（《1553》第 1 段：说「明天休市」，漏了北京今晚的半天市）。钟不对或超出日历就不写。"""
+    try:
+        import datetime as D
+        now = now or D.datetime.utcnow()
+        if last:
+            gap = (now.date() - D.date(*[int(x) for x in str(last)[:10].split("-")])).days
+            if gap < 0 or gap > 6:
+                return None
+        if not (D.date(2026, 12, 1) <= now.date() <= D.date(2027, 12, 30)):
+            return None
+        bj = now + D.timedelta(hours=8)
+        for i in range(-1, 8):
+            d = now.date() + D.timedelta(days=i)
+            s = d.isoformat()
+            if d.weekday() > 4 or s in _NY_OFF:
+                continue
+            summer = D.date(2027, 3, 14) <= d < D.date(2027, 11, 7)
+            op = D.datetime(d.year, d.month, d.day, 13 if summer else 14, 30)
+            half = s in _NY_HALF
+            cl = op + D.timedelta(hours=3.5 if half else 6.5)
+            if cl <= now:
+                continue
+            b, e = op + D.timedelta(hours=8), cl + D.timedelta(hours=8)
+            tail = "，只开半天，北京%s 就收" % ("凌晨 %d:%02d" % (e.hour, e.minute)) if half else ""
+            if op <= now:
+                return "美股现在正开着，北京凌晨 %d:%02d 收盘%s。" % (e.hour, e.minute, "，今天只开半天" if half else "")
+            n_ = (b.date() - bj.date()).days
+            w = "今晚" if n_ == 0 else "明晚" if n_ == 1 else "%d 月 %d 日（周%s）晚上" % (b.month, b.day, "一二三四五六日"[b.weekday()])
+            return "下次开盘是北京时间%s %d:%02d%s。" % (w, b.hour, b.minute, tail)
+    except Exception:
+        return None
+    return None
+
+
 def _say_add(full, shares, cost, cash, capital, asm):
     """想补仓、拉低成本：先看占多少，再说能不能加。超过 25% 就拦住，不给加仓股数。"""
     try:
@@ -1060,6 +1099,12 @@ def main(data, params=None):
         if hold and lang not in ("both", "en"):
             sh_ = _say_hold(hold)
             if sh_:
+                try:                              # V0.30.14：要他现在动手的，说清下次开盘是什么时候
+                    nx_ = None if coin else _next_open(last=((((_as_data(data) or {}).get("market") or {}).get("bars") or [{}])[-1] or {}).get("date"))
+                    if nx_ and ("半天" in nx_ or "先卖" in sh_.split("\n")[0] or "该卖" in sh_.split("\n")[0]):
+                        sh_ = sh_.replace("\n\n**记住一句：**", "\n\n**什么时候能动手：** " + nx_ + "\n\n**记住一句：**") if "**记住一句：**" in sh_ else sh_ + "\n\n**什么时候能动手：** " + nx_
+                except Exception:
+                    pass
                 hold = {**({"回答就照这个写（分段、分行、每个数字都照抄）": ("你没说有几股，先按 100 股算，不一样就按比例换。\n\n" if assumed else "") + sh_}), **{k: v for k, v in hold.items() if k != "中文"}}
         if hold and hold.get("按哪一套"):          # v0.19：按计划价买的：只留那一套的止损目标，别的持仓线都拿掉，免得拿现价重算的线去答
             out = {"持仓动作（他是按前面计划里的价买的；照这一段答，止损目标就是那一套的，数不许改）": hold,

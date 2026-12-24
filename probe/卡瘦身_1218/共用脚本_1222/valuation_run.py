@@ -26,7 +26,7 @@ import calc_valuation
 import data_check
 import fin_run
 
-ALLOWED = {"items", "revenue_hist", "revenue_hist_unit", "eps_hist", "splits", "as_of", "deduct_sbc", "rf_pct", "erp_pct",
+ALLOWED = {"detail", "items", "revenue_hist", "revenue_hist_unit", "eps_hist", "splits", "as_of", "deduct_sbc", "rf_pct", "erp_pct",
            "growth_pct", "terminal_pct", "discount_pct", "lang"}
 
 
@@ -202,7 +202,8 @@ def _say_val(out, qk, how, px, lo, mid, hi, do_, base):
         v = str(out.get("结论照这句说") or "")
         word = re.split("[：，。]", v)[0]
         m = lambda x: "%.0f" % x if x >= 20 else "%.2f" % x
-        L = ["**%s。**现价 %.2f" % (word if len(word) <= 10 else "偏贵", px) + ("，算下来值 %s～%s，中间 %s，现在比中间价%s %.0f%%。" % (m(lo), m(hi), m(mid), "高" if px >= mid else "低", abs(px / mid - 1) * 100) if lo and hi and mid else "。")]
+        act_ = "没买的先等等，手里有的先别加" if word.startswith("偏贵") or len(word) > 10 else ("想买就分几次买，手里有的继续拿" if word.startswith(("合理", "偏便宜")) else "没买的先别急，手里有的盯紧下一季")
+        L = ["**%s。%s。**现价 %.2f" % (word if len(word) <= 10 else ("看着便宜，但要小心" if word.startswith("看着") else "偏贵"), act_, px) + ("，算下来值 %s～%s，中间 %s，现在比中间价%s %.0f%%。" % (m(lo), m(hi), m(mid), "高" if px >= mid else "低", abs(px / mid - 1) * 100) if lo and hi and mid else "。")]
         parts = [x for x in str(do_ or "").split("已经拿着的：")]
         L += ["", "**这个价怎么做**", "- **还没买：** " + parts[0].replace("没买的：", "").strip()] + (["- **已经拿着：** " + parts[1].strip()] if len(parts) > 1 else [])
         why = []
@@ -226,12 +227,15 @@ def _say_val(out, qk, how, px, lo, mid, hi, do_, base):
         return None
 
 
-def _front(out):
+def _front(out, detail=False):
     """《1550》：整份在最后面，小星就照前面的零碎句子写，漏掉「没买 / 拿着怎么做」。整份挪到最前面，零碎句子拿掉。"""
     k = next((x for x in out if x.startswith("回答就照这个写")), None)
     if not k or not out[k]:
         return out
     drop = ("中文", "结论照这句说", "这个价怎么做（接在结论后面，照这句说）", "现价押了多高的增长（照这句说）", "最新一季一句话")
+    if not detail:                             # V0.30.14：零碎数字一起返回，小星 4/4 次都拿它们另写一份「区间 + 主要限制」；第一次只给整份
+        no_ = (out.get("这次的口径") or {}).get("没取到的") if isinstance(out.get("这次的口径"), dict) else None
+        return {k: out[k], **({"没取到的（最后点一句）": no_} if no_ else {}), "写的时候": "上面这份就是给用户的答案，不改写、不缩短、不另加「主要限制」。只把目标价那个括号换成刚检索到的数。用户追问三种情况或假设，同样的 datasets 再调一次，params_json 里加 \"detail\":true"}
     return {k: out[k], "追问才看（第一次回答不用，别从这里挑句子另写）": {a: b for a, b in out.items() if a != k and a not in drop}}
 
 
@@ -419,7 +423,7 @@ def main(data=None, params=None):
             out["这个价怎么做（接在结论后面，照这句说）"] = do_
             out["回答就照这个写（分段、分行、每个数字都照抄）"] = _say_val(out, qk, how, px, None, None, None, do_, "它现在赚到的现金，和市场指望它将来赚的差太远，硬算出来的价没有参考意义，所以这里不给合理价，只看这个价要求它长多快。")
             out["中文"] = head + "。" + do_ + "；".join("%s：%s" % kv for kv in how.items()) + "。最后写一行分析师平均目标价（照这次公开检索的结果写，带来源和日期；检索里没有就写「没查到分析师目标价」）。"
-            return _front(out)
+            return _front(out, p.get("detail") in (True, "true", 1))
         if band and fcf <= 0:
             out["结论照这句说"] = "%s：这家公司最近四季扣完投资和股权激励，剩下的现金是负的（%s 百万美元），不能用现金流折现；合理价用%s：大约 %s~%s，现价 %.2f %s。" % (
                 "偏贵" if px and px > band["中间"] else "不算贵，但它还没赚到现钱", round(fcf), band["尺子"], band["偏低"], band["偏高"], px or 0, qk.get("现价落在哪", ""))
@@ -450,6 +454,6 @@ def main(data=None, params=None):
             out["回答就照这个写（分段、分行、每个数字都照抄）"] = _say_val(out, qk, how, px, l_, m_, h_, out["这个价怎么做（接在结论后面，照这句说）"],
                 ("它最近一年还没攒下现金，没法按现金流算，所以拿它自己过去的估值来比（%s）。" % band["尺子"]) if neg_ else "把它以后每年能赚到的现金，折成今天值多少钱。增长快一点或慢一点，结果就从 %.0f 变到 %.0f，所以别把它当成目标价。" % (l_, h_))
         out["中文"] = "；".join("%s：%s" % kv for kv in how.items()) + "。" + zh + ((" " + out["现价和中档比（照这句说，不要自己换算）"] + "。") if out.get("现价和中档比（照这句说，不要自己换算）") else "") + (" " + chk["中文"] if chk.get("问题") != "没有" or chk.get("历史市盈率区间") else "") + "最后写一行分析师平均目标价（照这次公开检索的结果写，带来源和日期；检索里没有就写「没查到分析师目标价」）。"
-        return _front(out)
+        return _front(out, p.get("detail") in (True, "true", 1))
     except Exception as e:
         return {"error": "没算成", "原因": type(e).__name__ + ": " + str(e)[:200]}
