@@ -1062,7 +1062,7 @@ def _coin_block(full, out, capital, coins, cost):
             up, trail, dn = h["往上"]["到"], h["往上"]["剩下的止损挪到"], h["往下"]
             half = _q4(coins / 2.0)
             line = dn.get("收盘跌破") or (dn.get("第一道（保护线）") or {}).get("收盘跌破")
-            void = (dn.get("第二道（作废线）") or {}).get("收盘跌破")
+            void = (_first(dn, "第二道") or {}).get("收盘跌破")
             o["手里的"] = {"数量": coins, "涨到": up, "先卖": half, "剩下的止损挪到": trail, "收盘跌破": line, **({"再跌破（全走）": void} if void else {})}
             t = "你手里 %s 枚" % coins
             if c_:
@@ -1420,7 +1420,7 @@ def _breakout(full, cap):
     return o
 
 
-def _chart_plan(full, out, hold, p, cost, short_cost, data, assumed):
+def _chart_plan(full, out, hold, p, cost, short_cost, data, assumed, coins=None, cb=None):
     """给图、计划卡、提醒用的固定格式（产品-1《1276》）。字段只加不改；价位全是前面算好的，这里不另算。
     kind：pullback / breakout / bounce（逆势抢反弹，仓位减半）/ by_plan（照计划买的）/ holding（早就拿着）/ short / none
     basis：intraday（盘中碰到就算）/ daily_close（看日线收盘）/ h1_signal（到了还要等 1 小时线信号）"""
@@ -1431,8 +1431,27 @@ def _chart_plan(full, out, hold, p, cost, short_cost, data, assumed):
              "resistance": sorted({r2(x[0]) for x in (_first(full, "上方阻力") or []) if x[0] > px})[:2],
              "support": sorted({r2(x[0]) for x in (_first(full, "下方支撑") or []) if x[0] < px}, reverse=True)[:2]}
         L = lambda t, price, basis, text, **k: dict({"type": t, "price": r2(float(price)), "basis": basis, "text": text}, **k)
+        if any(k.startswith("数据提醒") for k in out):
+            c["short_data"] = True
+        w = _first(out, "转强提醒")
+        if isinstance(w, dict):
+            c["watch"] = [L("strength", w["转强线"], "daily_close", "收盘站上说明转强，别追，等它回踩再买")]
         if short_cost not in (None, "") or str(p.get("side", "")).lower() == "short":
             c["kind"] = "short"
+            c.pop("watch", None)
+            return c
+        if coins:                                  # 币：按枚，数量可以是小数
+            mine = (cb or {}).get("手里的") or {}
+            ls = [L("cost", cost, "intraday", "你的买入价")] if cost not in (None, "") else []
+            if mine.get("收盘跌破") is not None:
+                v = mine.get("再跌破（全走）")
+                ls.append(L("protect", mine["收盘跌破"], "daily_close", "收盘跌破先卖一半" if v else "收盘跌破就全走", shares=mine["先卖"] if v else mine["数量"]))
+                if v:
+                    ls.append(L("exit", v, "daily_close", "收盘再跌破，剩下的全走", shares=_q4(mine["数量"] - mine["先卖"])))
+            if mine.get("涨到") is not None:
+                ls.append(L("reduce", mine["涨到"], "intraday", "到了先卖一半", shares=mine["先卖"]))
+            c["kind"] = "holding"
+            c["plans"].append({"kind": "holding", "lines": ls})
             return c
         if hold:
             n = int(hold.get("股数") or 0)
@@ -1443,18 +1462,19 @@ def _chart_plan(full, out, hold, p, cost, short_cost, data, assumed):
             up, dn = hold.get("往上") or {}, hold.get("往下") or {}
             if hold.get("按哪一套"):
                 b = "daily_close" if str(hold["按哪一套"]).startswith("支撑位") else "intraday"
-                ls.append(L("stop", hold["止损（那一套的）"], b, "跌破就全走", shares=n, **sh))
-                ls.append(L("target", up["到"], "intraday", "到了先卖一半，剩下的止损挪到买入价", shares=up["先平"], **sh))
+                ls.append(L("stop", hold["止损（那一套的）"], b, "收盘跌破就全走" if b == "daily_close" else "跌到就全走", shares=n, **sh))
+                ls.append(L("target", up["到"], "intraday", "到了先卖一半，剩下的止损挪到买入价" if n > 1 else "到了就卖", shares=up["先平"], **sh))
                 c["kind"] = "by_plan"
             else:
                 d1, d2 = dn.get("第一道（保护线）"), dn.get("第二道（和打法里的作废线是同一条）")
                 if d1 and d2:
-                    ls.append(L("protect", d1["收盘跌破"], "daily_close", "收盘跌破先卖一半", shares=d1["先走"], **sh))
-                    ls.append(L("exit", d2["收盘跌破"], "daily_close", "收盘再跌破，剩下的全走", shares=d2["剩下的全走"], **sh))
+                    if n > 1:
+                        ls.append(L("protect", d1["收盘跌破"], "daily_close", "收盘跌破先卖一半", shares=d1["先走"], **sh))
+                    ls.append(L("exit", d2["收盘跌破"], "daily_close", "收盘再跌破，剩下的全走" if n > 1 else "收盘跌破就走", shares=d2["剩下的全走"] or n, **sh))
                 elif dn.get("收盘跌破") is not None:
                     ls.append(L("protect", dn["收盘跌破"], "daily_close", "收盘跌破就全走", shares=dn.get("全走"), **sh))
                 if up.get("到") is not None:
-                    ls.append(L("reduce", up["到"], "intraday", "到了先卖一半", shares=up.get("先平"), **sh))
+                    ls.append(L("reduce", up["到"], "intraday", "到了先卖一半" if n > 1 else "到了就卖", shares=up.get("先平"), **sh))
                 c["kind"] = "holding"
             c["plans"].append({"kind": c["kind"], "lines": ls})
             return c
@@ -1558,8 +1578,14 @@ def main(data, params=None):
         try:
             if need in ("", "buy") and str(p.get("side", "")).lower() != "short":
                 bo = _breakout(full, float(p.get("capital") or 0))
-                if bo:
-                    out["第二种走法：突破（数不许改；和回踩那一套并排给）"] = bo
+                if bo and str(p.get("chase", "")).lower() in ("1", "true", "yes"):      # 他说就是要追突破，才给这一份
+                    bo["中文"] = "我们拿 2005–2021 年试过，突破当天追，两段平均下来都是小亏，不建议；你一定要追，就照这个来：" + bo["中文"].replace("第二种走法（突破）：", "").replace("这一种我们拿过去的数据试过：突破当天直接追，每笔平均不如等回踩，所以才只上一半。", "")
+                    bo["English"] = "We tested this on 2005–2021 data: chasing the breakout lost a little on average in both halves, so we do not recommend it. If you insist: " + bo["English"].replace("Second way in (breakout): it", "It").replace(" We tested this on past data: buying the breakout day itself did worse per trade than waiting for the pullback, which is why it gets only half size.", "")
+                    out["第二种走法：突破（他说就是要追才给；数不许改）"] = bo
+                elif bo:
+                    out["转强提醒（只当提醒说一句，不是买点，不给止损目标）"] = {"转强线": bo["突破位"],
+                        "中文": "日线收盘站上 %s 说明转强，别当天追，等它回头踩一下、1 小时线止跌再买；到时候我按新的走势重算买点和止损。" % bo["突破位"],
+                        "English": "A daily close above %s would show strength. Do not chase it that day; wait for a pullback and a 1-hour reversal, and I will recompute the entry and stop from the new move." % bo["突破位"]}
         except Exception:
             pass
         try:                                      # v0.8：不管问的是什么，上下的台阶都带着；追问「涨到 / 突破 / 跌到 ×」时查这里
@@ -1674,16 +1700,25 @@ def main(data, params=None):
                     zs.append("等回踩：" + str(dead.get("中文", "")))
                     es.append("Pullback: " + str(dead.get("English", "")))
                 if isinstance(bo_, dict):
-                    zs.append("突破：日线收盘站上 %s 才算，先上一半，止损 %s，第一目标 %s，另一半等回踩 %s 不破再加。" % (bo_["突破位"], bo_["止损"], bo_["第一目标"], bo_["突破位"]))
+                    zs.append("非要追突破：日线收盘站上 %s 才算，先上一半，止损 %s，第一目标 %s，另一半等回踩 %s 不破再加。" % (bo_["突破位"], bo_["止损"], bo_["第一目标"], bo_["突破位"]))
                     es.append("Breakout: only on a daily close above %s; half size first, stop %s, first target %s, the other half on a retest of %s that holds." % (bo_["突破位"], bo_["止损"], bo_["第一目标"], bo_["突破位"]))
                 if isinstance(six, dict):
                     out["他要是照等回踩那份计划买了（成交价高一点也算），止损就用这一条，不换成保护线"] = "止损 %s，盘中跌到就走；第一目标 %s，到了先卖一半，剩下的止损挪到买入价。" % (cut(six.get("止损")), cut(six.get("第一目标")))
                 if isinstance(bo_, dict):
                     out["他要是照突破那份计划买了，止损就用这一条，不换成保护线"] = "止损 %s，盘中跌到就走；第一目标 %s，到了先卖一半，剩下的止损挪到买入价。" % (bo_["止损"], bo_["第一目标"])
+                up_ = _first(out, "转强提醒")
+                m_ = _re.search(r"站回 ([0-9]+(?:\.[0-9]+)?) 上方", " ".join(zs)) if isinstance(dead, dict) and not sp else None
+                if isinstance(up_, dict) and m_:      # 走坏了的那种已经有一条「站回 × 再重新看」，不再给第二条线
+                    k_ = next(k for k in out if k.startswith("转强提醒"))
+                    out[k_] = {"转强线": r2(float(m_.group(1)))}
+                    up_ = None
+                if isinstance(up_, dict):
+                    zs.append(up_["中文"]); es.append(up_["English"])
                 if zs:
-                    out = {"两种走法一句话（第一次回答这只票，这里的每个价位都要写进正文；数不许改）": {"中文": "".join(zs), "English": " ".join(es)}, **out}
+                    out = {"计划一句话（第一次回答这只票，这里的每个价位都要写进正文；数不许改）": {"中文": "".join(zs), "English": " ".join(es)}, **out}
         except Exception:
             pass
+        cb = None
         if coin:
             try:
                 cb = _coin_block(full, out, p.get("capital") or (None if coins else 100000), coins, cost)
@@ -1697,7 +1732,7 @@ def main(data, params=None):
                 out["数据提醒（放在回答最后，说这一句就够）"] = {"中文": "这次拿到的行情比平时少几天，价位可能略有出入。", "English": "A few days of price history were missing this time, so the levels may be slightly off."}
         except Exception:
             pass
-        chart = _chart_plan(full, out, hold, dict(p, side="short") if need == "short" else p, cost, short_cost, data, assumed)
+        chart = None if (need not in ("", "buy", "stop")) else _chart_plan(full, out, hold, dict(p, side="short") if need == "short" else p, cost, short_cost, data, assumed, coins, cb)
         out = _free(out)
         try:                                      # v0.5：仓位那句里的「按现价」也只认日线收盘那一个
             px = _px(full); cap = float(p.get("capital") or 0)
