@@ -223,7 +223,7 @@ def main(data, params=None):
                 u, d = w["往上"], w["往下"]
                 d1 = d.get("第一道（保护线）"); d2 = next((v for k, v in d.items() if k.startswith("第二道")), None)
                 pxs_ = next((q_["price"] for q_ in rows if q_["symbol"] == x["代码"]), None)   # V0.30.31：没写按哪个价算，小星拿股数倒推出另一个价，就说「价位对不上」把股数全删了
-                say.append("- **%s（%s 股%s）：** 涨到 %s 先卖 %s 股；%s。" % (x["代码"], x["留"], "，按现价 %s 算" % r2(float(pxs_)) if pxs_ else "", u["到"], u["先平"], "收盘低于 %s 卖 %s 股，再低于 %s 剩下全卖" % (d1["收盘跌破"], d1["先走"], d2["收盘跌破"]) if d1 and d2 else "收盘低于 %s 全卖" % d.get("收盘跌破")))
+                say.append("- **%s（%s 股%s）：** 涨到 %s 先卖 %s 股；%s。" % (x["代码"], x["留"], "，按现价 %s 算" % r2(float(pxs_)) if pxs_ else "", u["到"], u["先平"], "收盘低于 %s 卖 %s 股，再低于 %s 剩下全卖" % (d1["收盘跌破"], d1["先走"], d2["收盘跌破"]) if d1 and d2 else "收盘低于 %s，手里剩多少全卖" % d.get("收盘跌破")))
             say += ["", "**最坏会亏多少：** 全都跌到该卖的价，一共亏约 %s 美元，占账户 %s。股数按整股取，和占比差几百美元是正常的。" % ("{:,}".format(af_.get("全部跌到退出线合计亏", 0)), af_.get("占账户")), "", "**记住一句：** 再看好的一只，也别让它一个决定你整个账户。"]
         except Exception:
             say = []
