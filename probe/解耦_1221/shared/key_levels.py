@@ -1234,11 +1234,13 @@ def _srcs(D, lo, hi, skip=()):
     P = [x for x in P if L <= x[2] <= H and not any(abs(x[2] - s) < 0.02 * a for s in skip)][-3:]
     if P:
         out.append("**前面的高低点：** " + "、".join("%s的%s %s" % (_md(d), k, r2(v)) for d, k, v in P) + "，都停在这附近。" if len(P) > 1 else "**前面的高低点：** %s的%s %s 就在这附近。" % (_md(P[0][0]), P[0][1], r2(P[0][2])))
+    if D[-1]["close"] > H and any(k == "高点" for _, k, _ in P):      # 顶底转换：涨过去以后，原来的压力变成支撑（Gemini 讲点位的固定一条）
+        out.append("**压力变支撑：** 这里以前是涨不过去的高点，后来涨过去了，再跌回来常常有人接。")
     c = [b["close"] for b in D]
     M = [(n, sum(c[-n:]) / n) for n in (20, 50, 100, 200) if len(c) >= n]
     M = [(n, m) for n, m in M if L <= m <= H]
     if M:
-        out.append("**均线：** " + "、".join("%d 日平均价 %s" % (n, r2(m)) for n, m in M) + "，也在这一带。")
+        out.append("**均线：** " + "、".join("%d 日平均价 %s%s" % (n, r2(m), "（也就是布林带中轨）" if n == 20 else "") for n, m in M) + "，也在这一带。")
     V = D[-120:]
     tot = sum(b.get("volume") or 0 for b in V)
     top, bot = max(b["high"] for b in V), min(b["low"] for b in V)
@@ -1315,7 +1317,7 @@ def _say_why(full, data, p, coin=False, held=""):
                 o.append("- **回撤 %s：** %s − %s × %s = %s。" % (f, r2(e0), r2(rg), f, r2(v)))
         R = _srcs(D, lo, hi, (s0, e0))
         o += ["- " + x for x in R] + ["- " + cnt(R)]
-        o += ["", "**第三步，止损 %s 怎么来的：** 买点最低那头 %s，再往下让 %s，约是平常波动的 %.1f 倍。放得太近，正常晃一下就被扫；跌到这里，这波涨势也就不成立了。" % (r2(stop), r2(lo), r2(lo - stop), (lo - stop) / a4)]
+        o += ["", "**第三步，止损 %s 怎么来的：** 买点最低那头 %s，再往下让 %s，约是平常波动的 %.1f 倍。为什么要让：贴着线放，正常晃一下就被扫掉。跌到这里说明什么：该撑住的地方没撑住，这波涨势不成立了，所以认错走人。**以后你自己也能这么算：止损 = 支撑的最低点 − 半根平常波动。**" % (r2(stop), r2(lo), r2(lo - stop), (lo - stop) / a4)]
         hit = "就是这一波的前高" if abs(tgt - e0) < 0.02 * rg else "是上面离得最近的一道压力"
         o += ["", "**第四步，第一目标 %s 怎么来的：** %s，套着的人和想获利的人容易在这里卖，所以先卖一半。" % (r2(tgt), hit)]
         rk = hi - stop
@@ -1415,6 +1417,11 @@ def _firm_line(data, sym, px):
         return ""
 
 
+def _ask_more(p):
+    """先给整份，再请他补信息（Lin 12-25 看了 Gemini 的问法后定：缺信息就请他补，补了重算）。"""
+    return "\n\n**补上这几样，我给你重算一份更合适的：** 打算拿多久、%s最多能亏多少。" % ("" if p.get("capital") else "有多少本金、")
+
+
 def _say_plan(full, six, sp, dead, p, times=None, watch=None):
     """整份买入计划，分块写好：先说现在做什么，再说怎么买、为什么、什么时候放弃。只用算好的数。"""
     px = _px(full)
@@ -1464,7 +1471,7 @@ def _say_plan(full, six, sp, dead, p, times=None, watch=None):
         o += ["", "**什么时候放弃：** 还没买，收盘就跌破了 %s，那就不买了，这波涨势坏了。已经买了，就只看 %s 这一条止损。" % (r2(lo), r2(stop)),]
         if r2(lo) == r2(hi):
             o = [x.replace("%s～%s 这一段" % (r2(lo), r2(hi)), "%s 附近" % r2(lo)).replace("%s～%s" % (r2(lo), r2(hi)), str(r2(lo))) for x in o]
-        return "\n".join(o) + (up if watch and watch > tgt * 1.002 else "") + "\n\n**记住一句：** 先想好最多亏多少，再决定买多少。范·撒普教人管仓位，头一条就是这个。"
+        return "\n".join(o) + (up if watch and watch > tgt * 1.002 else "") + "\n\n**记住一句：** 先想好最多亏多少，再决定买多少。范·撒普教人管仓位，头一条就是这个。" + _ask_more(p)
     if sp:
         b, s, t = sp["买点"], sp["止损"], sp["第一目标"]
         q = min(cap * 0.0025 / (b - s), cap * 0.125 / b) if b > s else 0
