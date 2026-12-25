@@ -1137,6 +1137,18 @@ def _bounce_plan(full):
         return None
 
 
+def _bounce_ok(full):
+    """抢反弹那份划算才给（V0.30.37：可口可乐赚 0.54 要亏 1.38 还照样给了买点，《1570附六》3-20）。不到 1.3 倍的记进 _thin，回答里直说别做。"""
+    sp = _bounce_plan(full)
+    if not sp:
+        return None
+    b, s, t = float(sp["买点"]), float(sp["止损"]), float(sp["第一目标"])
+    if b <= s or (t - b) < 1.3 * (b - s):
+        full["_thin"] = sp
+        return None
+    return sp
+
+
 def _md(s):
     m = _re.match(r"\d{4}-(\d{2})-(\d{2})", str(s))
     return "%d月%d日" % (int(m.group(1)), int(m.group(2))) if m else str(s)[:10]
@@ -1484,6 +1496,12 @@ def _say_plan(full, six, sp, dead, p, times=None, watch=None):
         o.append("- **赚了怎么办：** 涨到 %s 先卖一半，剩下的把止损提到你的买入价。" % r2(t))
         o += ["", "**为什么等这个价：** " + ("前面有 %d 次跌到这附近就停住了。" % times if times and times >= 2 else "这是下面离得最近、以前停住过的价位。") + "不过大势还在往下，这只是抢一小段反弹，别恋战，跌了也别加钱。", "", "**记住一句：** 跌得多，不等于跌完了。"]
         return "\n".join(o) + (up if watch and abs(watch - t) > 0.002 * t else "\n\n**什么时候才算转好：** 收盘价超过 %s。" % watch if watch else "")
+    if full.get("_thin") and not sp:
+        h = full["_thin"]
+        b, s, t = float(h["买点"]), float(h["止损"]), float(h["第一目标"])
+        return ("**现在别买，这笔不划算。**现价 %s。" % r2(px)) + ("\n\n**大方向：** " + tr if tr else "") + (
+            "\n\n**为什么不划算：** 下面能等的地方在 %s。就算等到了再买，涨到最近的压力 %s，每股只赚 %s；错了要到 %s 才走，每股得亏 %s。赚的抵不过冒的险，不做。" % (r2(b), r2(t), r2(t - b), r2(s), r2(b - s))) + (
+            "\n\n**什么时候再看：** 收盘价超过 %s，说明它变强了，再来问我，我按新的走势给你算。" % watch if watch else "\n\n**什么时候再看：** 等它涨过 %s，再来问我。" % r2(t)) + "\n\n**记住一句：** 好价钱不光看便不便宜，还要看赚的够不够抵亏的。"
     if isinstance(dead, dict):
         m = _re.search(r"站回 ([0-9]+(?:\.[0-9]+)?) 上方", str(dead.get("中文", "")))
         return "**现在没有合适的买点，先不买。**现价 %s。%s\n\n前面那一波涨势已经坏了，这时候买，等于猜底。\n\n**什么时候再看：** %s\n\n**记住一句：** 没有好位置的时候，不买也是一种操作。" % (
@@ -2127,6 +2145,7 @@ def _where(full, sym):
          "下方保护线": line, "上方最近阻力": r1}
     o["中文"] = "%s：日线%s，现价 %s，近 20 个交易日 %s，离一年内最高 %s；已经拿着的，收盘跌破 %s 就走（新买的止损另算）；上方最近阻力 %s。" % (
         sym or "这只", reg, r2(last), mv.get("近 20 个交易日"), mv.get("离一年内最高"), line if line is not None else "没找到", r1 if r1 is not None else "没有")
+    o["中文"] += str(full.get("_week") or "")       # V0.30.37：问日线周线听谁的、两只怎么比，都用得上
     o["English"] = "%s: daily trend %s, price %s, %s over 20 sessions, %s from the 1-year high; protective line below at %s, nearest resistance above at %s." % (
         sym or "This one", {"上涨": "up", "下跌": "down", "震荡": "sideways"}.get(reg, reg), r2(last), mv.get("近 20 个交易日"), mv.get("离一年内最高"),
         line if line is not None else "none found", r1 if r1 is not None else "none")
@@ -2254,7 +2273,7 @@ def _chart_plan(full, out, hold, p, cost, short_cost, data, assumed, coins=None,
                 c["kind"] = "holding"
             c["plans"].append({"kind": c["kind"], "lines": ls})
             return c
-        sp = _bounce_plan(full) if any(k.startswith("下跌行情里") for k in out) else None
+        sp = _bounce_ok(full) if any(k.startswith("下跌行情里") for k in out) else None
         lp = ((full.get("计划") or {}).get("long") or {})
         six = None if sp else _first(lp, "照这六行排")
         if sp:
@@ -2498,11 +2517,23 @@ def main(data, params=None):
                 six = _first(lp, "照这六行排")
                 dead = _first(lp, "🔴 这一段已经失效")
                 bo_ = _first(out, "第二种走法")
-                sp = _bounce_plan(full) if any(k.startswith("下跌行情里") for k in out) else None
+                sp = _bounce_ok(full) if any(k.startswith("下跌行情里") for k in out) else None
                 if sp:                            # 下跌行情里只留逆势单这一份，正常的等回踩计划不再并排给（两份数会打架）
                     six = None
+                th_ = full.get("_thin") if not sp else None
+                if th_:
+                    six = dead = None
                 full["_six"], full["_sp"] = six, sp
                 zs, es = [], []
+                if th_:
+                    zs.append("现在别买，不划算：它还在跌，就算等到下面的 %s 再买，涨到 %s 每股只赚 %s，错了每股要亏 %s。" % (th_["买点"], th_["第一目标"], r2(th_["第一目标"] - th_["买点"]), r2(th_["买点"] - th_["止损"])))
+                    es.append("Do not buy now: even waiting for %s, the first target %s pays only %s a share against %s at risk." % (th_["买点"], th_["第一目标"], r2(th_["第一目标"] - th_["买点"]), r2(th_["买点"] - th_["止损"])))
+                    if isinstance(out.get("计划"), dict):
+                        out["计划"] = {k: v for k, v in out["计划"].items() if k != "long"}
+                        if not out["计划"]:
+                            out.pop("计划")
+                    for k in [k for k in out if k.startswith("下跌行情里")]:
+                        out.pop(k)
                 if isinstance(six, dict):
                     cut = lambda t: _re.split(r"[（，,]", str(t))[0].strip()
                     zs.append(_plan_full(full, six, p) or "等回踩：等 %s 一带，1 小时线出止跌信号再进，止损 %s，第一目标 %s；%s。" % (six.get("等待区"), cut(six.get("止损")), cut(six.get("第一目标")), six.get("什么算错")))
@@ -2548,7 +2579,7 @@ def main(data, params=None):
                 if isinstance(up_, dict):
                     zs.append(up_["中文"]); es.append(up_["English"])
                 if zs:
-                    if not isinstance(six, dict) and not sp and not isinstance(dead, dict) and need != "stop":
+                    if not isinstance(six, dict) and not sp and not isinstance(dead, dict) and not th_ and need != "stop":
                         zs.insert(0, "现在没有合适的买点，先等。")
                     tl_ = _trend_line(full)
                     if tl_ and need != "stop":
