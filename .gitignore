@@ -131,3 +131,4 @@ probe/**/驱动日志_*.txt
 dist/
 __pycache__/
 *.pyc
+probe/长期拿_1225/*.pkl
