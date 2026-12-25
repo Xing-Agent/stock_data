@@ -221,6 +221,31 @@ def _say_trend(full):
         return ""
 
 
+def _week_line(data):
+    """周线大方向一句（V0.30.33，《1589》对出来的抄漏：买入计划只看日线和 1 小时）。温斯坦的老办法：30 周平均价，看收盘在上面还是下面、线往哪走。只用走完的周。"""
+    try:
+        bars = (((_as_data(data) or {}).get("market") or {}).get("bars")) or []
+        if len(bars) < 175:
+            return ""
+        import datetime as _dw
+        wk = _weekly([dict(b, date=str(b.get("date"))[:10]) for b in bars])
+        y, m, d = [int(x) for x in str(bars[-1]["date"])[:10].split("-")]
+        if _dw.date(y, m, d).weekday() < 4:       # 这一周还没走完，不算
+            wk = wk[:-1]
+        c = [float(b["close"]) for b in wk]
+        if len(c) < 34:
+            return ""
+        ma, old, px = sum(c[-30:]) / 30.0, sum(c[-34:-4]) / 30.0, c[-1]
+        up, dn = ma > old * 1.005, ma < old * .995
+        if px > ma * 1.01 and not dn:
+            return "周线也站在 30 周平均价 %s 上面，大方向是顺的。" % r2(ma)
+        if px < ma * .99 and not up:
+            return "周线还在 30 周平均价 %s 下面%s，大方向没转过来：这次涨先当反弹做，少买一点，别拿太久。" % (r2(ma), "，这条线也在往下走" if dn else "")
+        return "周线还没定下方向，30 周平均价在 %s，收盘站稳它才算大方向转好。" % r2(ma) if px < ma * 1.01 else "周线刚站上 30 周平均价 %s，这条线还在往下走，先别当大方向已经转好。" % r2(ma)
+    except Exception:
+        return ""
+
+
 def _bench_line(data):
     """大盘一句：标普在 200 日线上面还是下面（给了 bench=SPY 才有）。"""
     try:
@@ -268,7 +293,7 @@ def _say_plan(full, six, sp, dead, p, times=None, watch=None):
         cap = 100000.0
     acc = "你 %s美元的账户" % ("%g 万" % (cap / 10000.0) if cap >= 10000 else "%g " % cap) if p.get("capital") else "10 万美元的账户"
     num = lambda t: [float(x) for x in _re.findall(r"[0-9]+(?:\.[0-9]+)?", _re.split(r"[（，,]", str(t))[0])]
-    tr = _say_trend(full) + str(full.get("_bench") or "")
+    tr = _say_trend(full) + str(full.get("_week") or "") + str(full.get("_bench") or "")
     up = "\n\n**要是直接涨上去：** 收盘价超过 %s，说明它变强了。当天也别追，等它跌回来一点，我再给你算新的价。" % watch if watch else ""
     if isinstance(six, dict):
         lp = ((full.get("计划") or {}).get("long") or {})
@@ -1162,6 +1187,7 @@ def main(data, params=None):
             coins, assumed = 1.0, True             # 币只说了成本：按 1 枚举例
         full["_by_plan"] = str(p.get("by_plan", "")).lower() in ("1", "true", "yes")
         full["_近线"] = (lambda ln, lp_: _near_line(data, full, ln, lp_)) if not coin else None
+        full["_week"] = _week_line(data)
         full["_bench"] = _bench_line(data) if not coin and str(p.get("symbol", "")).upper() not in ("SPY", "VOO", "IVV") else ""
         try:
             if shares is not None and float(shares) > 0 and (str(p.get("side", "")).lower() == "short" or need == "short"):

@@ -14,7 +14,7 @@
 | 克拉曼、安全边际、深度价值 | `references/klarman.md` |
 | 霍华德·马克斯、周期、钟摆、市场情绪在哪 | `references/howard-marks.md` |
 | 索罗斯、反身性、自我强化的泡沫 | `references/soros.md` |
-| 达利欧、债务周期、经济机器、全天候 | `references/dalio.md` |
+| 降息加息、通胀、美元、衰退、该留多少现金（没点名大师也走这份，不提是谁的）；达利欧、债务周期、经济机器、全天候 | `references/dalio.md` |
 | 格林布拉特、分拆、特殊情况、神奇公式 | `references/greenblatt.md` |
 
 - 说「费雪」又看不出是哪位：按菲利普·费雪答，末尾一句「你要是指肯尼斯·费雪（看风格轮动的那位），说一声」。
