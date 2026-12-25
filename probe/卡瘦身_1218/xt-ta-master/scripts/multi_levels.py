@@ -2685,6 +2685,8 @@ def main(data, params=None):
         hz_ = str(p.pop("horizon", "")).lower()
         long_ = hz_ in ("long", "长期")
         dy_ = _div_yield(data) if not hz_ and need in ("", "buy") and p.get("shares") in (None, "") and p.get("cost") in (None, "") and not stage_ and not p.get("_raw") else 0
+        if not hz_ and need in ("", "buy") and _sym9(p) in _BROAD9 | _BOND9 and p.get("shares") in (None, "") and p.get("cost") in (None, "") and not stage_ and not p.get("_raw"):
+            long_ = True                          # V0.30.53：只问「VTI 能买吗」没人会传长期，落进了短线那套（《1620附》十，新测试-1 的改法）
         if dy_ >= 3:                              # V0.30.40：吃分红的票追问「第一只能买吗」，还给了短线那套（《1570附六》③）
             long_ = True
         who9_, only9_ = str(p.pop("who", "")).lower(), False
