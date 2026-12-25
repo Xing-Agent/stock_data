@@ -223,11 +223,11 @@ def main(data=None, params=None):
         out = {"能用的数（百万美元 / 百万股）": clean, "每项截到哪、从哪来": used, "问题": probs or "没有", "截至": str(as_of)}
         if pes:
             out["历史市盈率（每年年末）"] = pes
-            if good:
+            if good and good[-1] <= 100:      # V0.30.34：利润刚起步那几年能算出两三百倍，和估值三档放一起读者会懵，不报
                 out["历史市盈率区间"] = [good[0], good[-1]]
         zh = "数据体检（截至 %s）：" % as_of
         zh += ("没查出问题。" if not probs else "查出 %d 处：" % len(probs) + "；".join("%s——%s，%s" % (x["项"], x["问题"], x["怎么处理"]) for x in probs) + "。")
-        if good:
+        if good and good[-1] <= 100:
             zh += "近几年年末市盈率大约在 %.1f~%.1f 倍。" % (good[0], good[-1])
         out["中文"] = zh
         return out
