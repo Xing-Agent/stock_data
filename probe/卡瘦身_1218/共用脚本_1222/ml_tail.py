@@ -84,7 +84,7 @@ def _say_two(L):
         ag = _re.search(r"\*\*什么时候再看：\*\* (.*?)(?:\n|$)", plan)
         if ag and not blk:
             blk = ["- **什么时候再看：** " + ag.group(1)]
-        R.append(dict(ln=plan.split("@@")[-1].strip() if "@@" in plan else "", ok0=i >= 0, s=s, a=a_, head=plan.split("现价")[0].replace("**", "").strip(), px=px, tr=(tr.group(1) if tr else ""), blk=blk, up=(c[-1] / c[-61] - 1) * 100 if len(c) > 61 else 0, off=(1 - px / hi) * 100, ok=i >= 0 and "小仓位" not in plan[:60]))
+        R.append(dict(ln=plan.split("@@")[-1].strip() if "@@" in plan else "", ok0=i >= 0, s=s, a=a_, head=_re.sub(r"我们试过[^。]*。", "", plan.split("现价")[0].replace("**", "")).strip(), px=px, tr=(tr.group(1) if tr else ""), blk=blk, up=(c[-1] / c[-61] - 1) * 100 if len(c) > 61 else 0, off=(1 - px / hi) * 100, ok=i >= 0 and "小仓位" not in plan[:60]))
     kind = lambda a: ("晃得厉害", "止损要放宽，股数就得少") if a >= 3 else ("走得慢", "止损可以放近，股数能多一点；涨得也慢，别指望赚快钱") if a < 1.6 else ("不快不慢", "照平常的办法来")
     b = sorted(R, key=lambda x: (x["ok"], x["up"]), reverse=True)[0]
     diff = max(x["a"] for x in R) / max(0.01, min(x["a"] for x in R)) >= 1.5
@@ -96,6 +96,9 @@ def _say_two(L):
     for x in R:
         o += ["", "**%s 现在怎么做**" % x["s"], "%s现价 %s。" % (x["head"], r2(x["px"]))] + (["大方向：" + x["tr"]] if x["tr"] else []) + x["blk"] + (["- **已经拿着的：** 收盘低于 %s，手里剩多少全卖。" % x["ln"]] if x["ln"] else [])
     o += ["", "**为什么先看 %s：** %s近三个月%s %.0f%%，离一年高点低 %.0f%%。" % (b["s"], "它现在有能等的买点。" if b["ok"] else "", "涨" if b["up"] >= 0 else "跌", abs(b["up"]), b["off"])] if any(x["ok"] for x in R) else []
+    if len(R) == 2 and any(x["ok"] for x in R):
+        z_ = [x for x in R if x["s"] != b["s"]][0]
+        o += ["", "**什么时候改看 %s：** %s 收盘跌破自己的等待价，或者 %s 先跌到能买的价、跌不动了，就换过去。" % (z_["s"], b["s"], z_["s"])]
     return "\n".join(o + ["", "**记住一句：** 先看它平常晃多大，再决定买多少。"])
 
 

@@ -1703,7 +1703,7 @@ def _say_plan(full, six, sp, dead, p, times=None, watch=None):
         a_ = float(full.get("ATR14") or 0)
         mid = [r2(x[0]) for x in sorted(_first(full, "上方阻力") or [], key=lambda v: v[0]) if hi + (hi - stop) < x[0] < tgt - 0.5 * a_]
         half = {0.382: "四成到六成", 0.5: "一半多一点", 0.618: "六成"}.get(lp.get("从哪一档起等"), "一半左右")
-        head = ("**现在先别买，等它跌回来一点。**现价 %s。" if px > hi else "**价格已经到了可以买的位置，但先别急，等它跌不动了再买。**现价 %s。") % r2(px) + "我们拿 2005 到 2021 年的美股试过：等跌回来再买，比随便挑一天买强；冲过去就追，平均小亏。"
+        head = ("**现在先别买，等它跌回来一点。我们试过 2005 到 2021 年的美股：等跌回来再买，比随便挑一天买强；冲过去就追，平均小亏。**现价 %s。" if px > hi else "**价格已经到了可以买的位置，但先别急，等它跌不动了再买。我们试过 2005 到 2021 年的美股，一碰到价就买，反而更差。**现价 %s。") % r2(px)
         o = [head] + (["", "**大方向：** " + tr] if tr else []) + ["", "**怎么买**",
              ("- **在哪买：** 等它跌到 %s～%s 这一段。到了也先看 1 小时图，跌不动了、开始往上走，再买。" % (r2(lo), r2(hi))) if px > hi else ("- **在哪买：** 就在 %s～%s 这一段。先看 1 小时图，跌不动了、开始往上走，再买。" % (r2(lo), r2(hi)))]
         if p.get("_coin"):
@@ -1745,6 +1745,9 @@ def _say_plan(full, six, sp, dead, p, times=None, watch=None):
     if full.get("_thin") and not sp:
         h = full["_thin"]
         b, s, t = float(h["买点"]), float(h["止损"]), float(h["第一目标"])
+        if h.get("_小"):
+            return "**现在没有合适的买点，先等等。**现价 %s。%s" % (r2(px), ("\n\n**大方向：** " + tr) if tr else "") + "\n\n**为什么：** 最近这一小段只涨到 %s，止损只能放在 %s，离得太近。它平常一天要走 %s，晃一下就把你扫出去了。" % (r2(t), r2(s), r2(float(full.get("ATR14") or 0))) + (
+                "\n\n**什么时候再看：** 收盘价超过 %s，走出像样的一段，再来问我，我按新的走势给你算。" % r2(watch or t)) + _if_up(full, p, float(watch or t)) + "\n\n**记住一句：** 没有好位置的时候，不买也是一种操作。"
         return ("**现在别买，这笔不划算。**现价 %s。" % r2(px)) + ("\n\n**大方向：** " + tr if tr else "") + (
             "\n\n**为什么不划算：** 下面能等的地方在 %s。就算等到了再买，涨到最近的压力 %s，每股%s赚 %s；错了要到 %s 才走，每股得亏 %s。%s" % (r2(b), r2(t), "只" if t - b < b - s else "能", r2(t - b), r2(s), r2(b - s), "赚的还没亏的多，不做。" if t - b < b - s else "赚的只有亏的 %.1f 倍，它又还在跌，这点赚头太薄，不做。" % ((t - b) / (b - s)))) + (
             "\n\n**什么时候再看：** 收盘价超过 %s，说明它变强了，再来问我，我按新的走势给你算。" % watch if watch else "\n\n**什么时候再看：** 等它涨过 %s，再来问我。" % r2(t)) + "\n\n**记住一句：** 好价钱不光看便不便宜，还要看赚的够不够抵亏的。"
@@ -1930,6 +1933,8 @@ def _say_hold(o):
             f = None
             if not cap:
                 L += ["", "**我们试过：** 近的那条听着安心，其实不划算。拿过去的数据算，照它先卖一半，从最高点能少吐回一个多点，可每笔平均少赚约 0.4 个点（本来平均一笔也就赚半个点到一个半点），六成左右的时候卖完它又涨回新高。所以想拿久一点的，只看远的。"]
+        if not cap and not o.get("_long") and cost and px > cost * 1.1:
+            L += ["", "**到了价，非要先卖一半吗：** 图个安心，不是为了多赚。我们试过，赚了一成半到三成就先卖一半，两段都没让每笔多赚，有四成卖完还在大涨。舍不得卖也行，照上面把止损提上去就好。"]
         if o.get("_tr") and not cap:
             L += ["", "**大方向：** " + o["_tr"].replace("：这次涨先当反弹做，少买一点，别拿太久", "，手里的别再加")]
         if f and not cap:
@@ -2848,13 +2853,18 @@ def main(data, params=None):
                 sp = _bounce_ok(full) if any(k.startswith("下跌行情里") for k in out) else None
                 if sp:                            # 下跌行情里只留逆势单这一份，正常的等回踩计划不再并排给（两份数会打架）
                     six = None
+                if isinstance(six, dict):         # V0.30.51：这一段涨势太小，止损离买价不到半天的波动（PTC 只有 0.4%，《1634》13），平常晃一下就扫掉，不给
+                    n5 = lambda t: [float(x) for x in _re.findall(r"[0-9]+(?:\.[0-9]+)?", _re.split(r"[（，,]", str(t))[0])]
+                    z5, s5, t5 = n5(six.get("等待区"))[:2], n5(six.get("止损"))[:1], n5(six.get("第一目标"))[:1]
+                    if len(z5) == 2 and s5 and t5 and 0 < max(z5) - s5[0] < 0.5 * float(full.get("ATR14") or 0):
+                        full["_thin"] = {"买点": r2(max(z5)), "止损": r2(s5[0]), "第一目标": r2(t5[0]), "_小": 1}
                 th_ = full.get("_thin") if not sp else None
                 if th_:
                     six = dead = None
                 full["_six"], full["_sp"] = six, sp
                 zs, es = [], []
                 if th_:
-                    zs.append("现在别买，不划算：它还在跌，就算等到下面的 %s 再买，涨到 %s 每股%s赚 %s，错了每股要亏 %s，赚头太薄。" % (th_["买点"], th_["第一目标"], "只" if th_["第一目标"] - th_["买点"] < th_["买点"] - th_["止损"] else "能", r2(th_["第一目标"] - th_["买点"]), r2(th_["买点"] - th_["止损"])))
+                    zs.append("现在没有好买点：最近这一小段涨得太少，止损只能放得很近，平常晃一下就被扫掉。" if th_.get("_小") else "现在别买，不划算：它还在跌，就算等到下面的 %s 再买，涨到 %s 每股%s赚 %s，错了每股要亏 %s，赚头太薄。" % (th_["买点"], th_["第一目标"], "只" if th_["第一目标"] - th_["买点"] < th_["买点"] - th_["止损"] else "能", r2(th_["第一目标"] - th_["买点"]), r2(th_["买点"] - th_["止损"])))
                     es.append("Do not buy now: even waiting for %s, the first target %s pays only %s a share against %s at risk." % (th_["买点"], th_["第一目标"], r2(th_["第一目标"] - th_["买点"]), r2(th_["买点"] - th_["止损"])))
                     if isinstance(out.get("计划"), dict):
                         out["计划"] = {k: v for k, v in out["计划"].items() if k != "long"}
@@ -3229,7 +3239,7 @@ def _say_two(L):
         ag = _re.search(r"\*\*什么时候再看：\*\* (.*?)(?:\n|$)", plan)
         if ag and not blk:
             blk = ["- **什么时候再看：** " + ag.group(1)]
-        R.append(dict(ln=plan.split("@@")[-1].strip() if "@@" in plan else "", ok0=i >= 0, s=s, a=a_, head=plan.split("现价")[0].replace("**", "").strip(), px=px, tr=(tr.group(1) if tr else ""), blk=blk, up=(c[-1] / c[-61] - 1) * 100 if len(c) > 61 else 0, off=(1 - px / hi) * 100, ok=i >= 0 and "小仓位" not in plan[:60]))
+        R.append(dict(ln=plan.split("@@")[-1].strip() if "@@" in plan else "", ok0=i >= 0, s=s, a=a_, head=_re.sub(r"我们试过[^。]*。", "", plan.split("现价")[0].replace("**", "")).strip(), px=px, tr=(tr.group(1) if tr else ""), blk=blk, up=(c[-1] / c[-61] - 1) * 100 if len(c) > 61 else 0, off=(1 - px / hi) * 100, ok=i >= 0 and "小仓位" not in plan[:60]))
     kind = lambda a: ("晃得厉害", "止损要放宽，股数就得少") if a >= 3 else ("走得慢", "止损可以放近，股数能多一点；涨得也慢，别指望赚快钱") if a < 1.6 else ("不快不慢", "照平常的办法来")
     b = sorted(R, key=lambda x: (x["ok"], x["up"]), reverse=True)[0]
     diff = max(x["a"] for x in R) / max(0.01, min(x["a"] for x in R)) >= 1.5
@@ -3241,6 +3251,9 @@ def _say_two(L):
     for x in R:
         o += ["", "**%s 现在怎么做**" % x["s"], "%s现价 %s。" % (x["head"], r2(x["px"]))] + (["大方向：" + x["tr"]] if x["tr"] else []) + x["blk"] + (["- **已经拿着的：** 收盘低于 %s，手里剩多少全卖。" % x["ln"]] if x["ln"] else [])
     o += ["", "**为什么先看 %s：** %s近三个月%s %.0f%%，离一年高点低 %.0f%%。" % (b["s"], "它现在有能等的买点。" if b["ok"] else "", "涨" if b["up"] >= 0 else "跌", abs(b["up"]), b["off"])] if any(x["ok"] for x in R) else []
+    if len(R) == 2 and any(x["ok"] for x in R):
+        z_ = [x for x in R if x["s"] != b["s"]][0]
+        o += ["", "**什么时候改看 %s：** %s 收盘跌破自己的等待价，或者 %s 先跌到能买的价、跌不动了，就换过去。" % (z_["s"], b["s"], z_["s"])]
     return "\n".join(o + ["", "**记住一句：** 先看它平常晃多大，再决定买多少。"])
 
 

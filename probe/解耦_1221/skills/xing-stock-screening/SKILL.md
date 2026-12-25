@@ -18,12 +18,14 @@ display_description: 用一句话或几个条件找股票
 ```
 {"code":"import multi_levels\n\ndef main(data, params):\n    return multi_levels.main(data, params)\n",
  "datasets":[{"key":"market_<代码1>","symbol":"<代码1>","interval":"1d","include_actions":true,"start_date":"<一年前>","end_date":"<最近一个已收盘的交易日>"},
+             {"key":"intraday_<代码1>","symbol":"<代码1>","interval":"5min","include_actions":true,"start_date":"<三个月前>","end_date":"<最近一个已收盘的交易日>"},
              {"key":"market_<代码2>","symbol":"<代码2>","interval":"1d","include_actions":true,"start_date":"<一年前>","end_date":"<最近一个已收盘的交易日>"},
+             {"key":"intraday_<代码2>","symbol":"<代码2>","interval":"5min","include_actions":true,"start_date":"<三个月前>","end_date":"<最近一个已收盘的交易日>"},
              {"key":"bench","symbol":"SPY","interval":"1d","start_date":"<一年前>","end_date":"<最近一个已收盘的交易日>"}],
  "source_skill_files":["skills/xing-stock-screening/scripts/multi_levels.py"],
  "params_json":"{\"symbols\":[\"<代码1>\",\"<代码2>\"],\"pick\":true,\"lang\":\"zh\"}"}
 ```
-有一只取不到就去掉它再调；两次都不成，才用这句：「**怎么买：** 名单不等于现在能买。等它跌回来、跌不动了，先放第一笔。」要稳、吃分红、拿十年的，不调这段。
+**每只两份（日线、5 分钟线）都要带**：少了 5 分钟线，算出来的价和他接着问「第一只能买吗」对不上。报哪只的 5 分钟线取不到，就只去掉那一份再调；两次都不成，才用这句：「**怎么买：** 名单不等于现在能买。等它跌回来、跌不动了，先放第一笔。」要稳、吃分红、拿十年的，不调这段。
 
 🔴 **这几样每次都要有：**
 > **每只最要小心什么：** 一只半句，说它自己的事（欠债多、靠一两个大客户、行业看天吃饭、最近涨太急），讲得清的才说，不编数。
