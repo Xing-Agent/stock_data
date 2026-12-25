@@ -167,6 +167,18 @@ def main(data, params=None):
         pp = _pp.main(None, {"positions": rows, **{k: p[k] for k in ("account_value", "capital", "cash", "max_single_pct", "max_loss", "max_loss_pct") if p.get(k) not in (None, "")}})
         if "error" in pp:
             return pp
+        try:                                           # V0.30.38（工单 B-1225-03）：现金写 50,363，可 30,000 + 卖出的 20,029 = 50,029，对不上；差的是取整股剩的零头。一律写「原来的现金 + 卖出的钱」
+            c0_ = float(p["cash"]) if p.get("cash") not in (None, "") else (acct * (1 - sum(float(q.get("weight_pct") or 0) for q in pos) / 100.0) if acct > 0 and all(q.get("weight_pct") and not q.get("shares") for q in pos) else None)
+            if c0_ is not None and isinstance(pp.get("调完以后"), dict):
+                got_ = sum(int(x["减"]) * float(next(q_["price"] for q_ in rows if q_["symbol"] == x["代码"])) for x in pp.get("每只") or [])
+                old_, new_ = pp["调完以后"].get("现金"), int(round(c0_ + got_))
+                tot_ = acct or (c0_ + sum(q_["shares"] * float(q_["price"]) for q_ in rows))
+                pp["调完以后"]["现金"], pp["调完以后"]["现金占"] = new_, "%.0f%%" % (new_ / tot_ * 100)
+                for k_ in ("中文", "English"):
+                    if old_ is not None and pp.get(k_):
+                        pp[k_] = pp[k_].replace("{:,}".format(old_), "{:,}".format(new_))
+        except Exception:
+            pass
         af_ = pp.get("调完以后") or {}              # V0.30.6：头一句由这里写好（工单 B-1224-03：3 遍里 1 遍漏了留多少股、现金多少钱）
         h_zh = "先这样调：" + "；".join("%s 减 %s 股、留 %s 股" % (x["代码"], x["减"], x["留"]) if x["减"] else "%s 不动，%s 股" % (x["代码"], x["留"]) for x in pp.get("每只") or []) + "；调完现金约 %s 美元（占 %s）。" % ("{:,}".format(af_.get("现金", 0)), af_.get("现金占"))
         for s_, (av_, l1_, l2_) in two.items():
