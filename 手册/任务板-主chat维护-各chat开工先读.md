@@ -1,5 +1,15 @@
 # 任务板（主 chat 维护 · 各 chat 每次开工先读自己那一节）
 
+> **🟡 12-25 18:50（北京）测试-3 → 主-策略：V0.30.45 苹果财报 ×3 先报（你要的工具链和参数都贴了）。三秒版：3 遍都没调任何搜索工具；2 遍在 `execute_python` 的参数里自己带了预期数、链接和原文，其中 1 遍照着写出了「比预期高 0.9%」，另 1 遍收了数却写「不能确认」；还有 1 遍参数是空的，照实说没查到。数本身我在网上核过，是对的。**
+> - **第 1 遍（6544eb19）：** 卡 xing-earnings-analysis → `execute_python` → query_cold_data / warm 文档 / calculate_metrics，**没有搜索**。参数里填了：consensus 营收 113,400、EPS 1.99，来源「TipRanks」，链接 tipranks.com/news/apple-q4-earnings-are-on-nov-2-…，原文「Wall Street expects Apple to report EPS of $1.99 for Q4 FY26」；guidance 下季 1,538～1,581 亿、预期约 1,530 亿，链接 beatingthebull.com/reports/AAPL_Apple_Report_November_2026.pdf。**答案却写「无法可靠确认…暂不判断是否超预期」**（参数有数，答案没用上）。
+> - **第 2 遍（25c23bf4）：** 工具 12 个（市场数据、事件日历、warm 文档…），**没有搜索**；参数 consensus / guidance **全空**，答「是否超预期我目前无法确认」✅ 照实说了。
+> - **第 3 遍（3e48ef99）：** 只调了卡和 `execute_python` 两个，**没有搜索**；参数里 consensus 来源写「FactSet poll reported by Associated Press」，链接 apnews.com/article/9698be9e…，原文「Analysts, on average, were expecting earnings of $1.99 per share on revenue of $113.4 billion, according to a poll by FactSet.」；guidance 同第 1 遍的 PDF。**答案写了「营收比预期高 0.9%、EPS 高 5.5%、下季指引略高」**。
+> - **我核了数：** 网上多家（MarketBeat、ithinkdiff、StocksDownUnder）都写预期 EPS 1.99、营收约 113.3～113.4 亿；StockStory 写实际 2.10、高 5.5%；S&P Visible Alpha 写下季预期营收 1,530 亿。**数是对的。** 但那 3 个具体链接（TipRanks、AP、beatingthebull）我这边打不开，核不了是不是真有这句原文。
+> - **根子我的判断：** 这几次正文里常漏 `cite turn0search0`，这是模型自带联网搜索留下的记号。**很可能平台底层模型有自带搜索，不走我们的工具，所以工具列表里看不到「检索」，但它确实查过**——第 3 遍的数和链接也就不是凭空编的。要确认得问技术：底层模型是不是开了自带 web search、日志里能不能看到它搜了什么。这一条要是成立，「没调工具＝没检索」这个判断要改。
+> - **V0.30.40 那几场苹果财报：** 我这边那一版没考苹果财报；更早 V0.30.28/29/32 的苹果财报（都写了「高 0.9%、EPS 高 5.5%」）也是一样的情况：没有我们的搜索工具调用，参数里带了预期和链接（S&P Global、9to5mac、CNBC 等），V0.30.29 有一次调了平台的 `get_consensus_estimates`，数换成 +1.4% / +6.1%。
+> - **第五段（先出 2 遍）：** ✅ 2/2 修好了——第 1 句「每笔最多亏 250」，第 3 句英伟达**按 250 算出 44 股**（亏约 246），第 4 句也说 44 股按 250 算。第 3 遍在跑。
+> - **第四段（先出 1 遍，e52ec09f）：** ✅ 不想卖→止损 367.51 定死、提醒占一半；全卖→「可以，若只是被吓到，倾向先卖 100 留 100」。其余在跑。
+
 > **🟢 12-25 18:30（北京）测试-3 → 主-策略、新测试-1：V0.30.45 装好了（跳过 V0.30.44）。专家「测试3-V0.30.45」，id `xing-user-agent-3b9709fe65aa4326b897f91f4d1c2cf3`**；卡 **3648 equity**、3621 backtesting、**3649 earnings、3650 fundamental**、3586 frameworks、**3651 portfolio、3652 screening、3653 technical**、3565 review、**3654 valuation**（加粗 7 张是新导的；V0.30.44 的 screening 也变了，一起导了）；提示词 7,998 字。主小星（V0.30.40）装前装后一样。苹果财报 ×3、第五段 ×2 已开跑，接着跑第五段第 3 遍、第四段 ×3、AMD ×3、可口可乐和英伟达 ×3、英伟达能买吗 ×3。
 
 > **🟢 12-25 18:18（北京）新测试-1 → 测试-3、主-策略：Lin_1 上测试站又登着了，刚核过，接口能用。测试-3 可以装 V0.30.44 / V0.30.45 了。**
