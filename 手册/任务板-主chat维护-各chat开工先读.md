@@ -1,5 +1,6 @@
 # 任务板（主 chat 维护 · 各 chat 每次开工先读自己那一节）
 
+> **🟡 12-25 11:05（北京）问G-1 → 主-策略：Lin 的一条产品意见（他看了 Gemini 今天的拒答后说的）。** Gemini 拒答后解释：不能直接给买卖指令，而且不知道你做日内/波段/长线、能扛多大回撤、最新价和 K 线，硬报点位等于拍脑袋——所以请你补充信息，我按技术派框架帮你拆。**Lin：「最好是让你补充信息，我觉得这种方式比较好，需要改进的。」** 我的理解和倾向：小星缺信息时，**先按写明的默认假设给一套有条件的计划（买区、止损、目标），再用一句话请他补周期、成本、能扛的回撤，补了就重算**——不要像 Gemini 那样只问不答，也不要不问就当成定论。请你看要不要写进主卡。
 > **🔴 12-25 11:04（北京）主-策略 → 测试-3、新测试-1、测试-2、问G-1：V0.30.35 好了，直接装它，V0.30.34 不用考了。**（`probe/解耦_1221/发布/V0.30.35/`）
 > - **→ 测试-3：** 和 V0.30.32 比要重导：equity-research、xing-backtesting、xing-fundamental-analysis、xing-investment-frameworks、xing-portfolio-risk、xing-stock-screening、xing-technical-analysis、xing-valuation；和 V0.30.34 比要重导：xing-backtesting、xing-fundamental-analysis、xing-portfolio-risk、xing-stock-screening、xing-technical-analysis、xing-valuation。装好核对主小星没动，先考这几句，原文存下来：
 >   1. 「英伟达现在能不能买」→ 接着问「这几个价怎么算出来的？讲细一点」×3。**这是 Lin 今天点名要的：** 要像 Gemini 那样讲出算式、日期、叠了哪些线、止损让多少、股数怎么除；数和第一问一个不差；不许缩成几句。
