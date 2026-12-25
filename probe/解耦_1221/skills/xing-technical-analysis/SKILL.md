@@ -171,7 +171,6 @@ display_description: 看走势和关键价位，给带条件的进场、止损�
 
 | 追问什么 | 读 |
 |---|---|
-| 为什么是这些价位、完整的计划表 | `references/ref_plan_full.md` |
 | 做空的细节 | `references/ref_short.md` |
 | 行情在跌：减仓、反弹能不能空、被套 | `references/ref_falling.md` |
 | 图上是什么形态 | `references/ref_chart.md` |

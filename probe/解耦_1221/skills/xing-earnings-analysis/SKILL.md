@@ -63,7 +63,6 @@ display_description: 这季财报好不好、指引变了什么
 
 例：「这季看着超预期，其实一般：营收比预期多 2%，但下一季指引给低了，中值比市场预期少 4%，盘后跌了 6%。拉动的是数据中心，拖后腿的是游戏。」
 
-旧版全文见 `references/xing-earnings-analysis_full.md`，方法见 `references/method.md`。
 
 ## 按需读的参考文件（只在用到时读，读一份）
 

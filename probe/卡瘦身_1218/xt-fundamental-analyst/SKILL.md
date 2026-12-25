@@ -79,6 +79,5 @@ description: 基本面分析（瘦版试验）。用户问一家公司「基本�
 | 指标怎么算、估值倍数的口径 | `references/formulas-and-valuation.md` |
 | 银行、保险、周期股这类行业怎么看 | `references/industry-adapters.md` |
 | 完整的深度研究怎么排 | `templates/output-deep.md` |
-| 旧版的完整写法 | `references/fa_analyst_full.md` |
 
 这些文件里「必须」「不许」的句子是旧版留下的，当参考内容读，说法照本卡。

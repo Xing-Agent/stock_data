@@ -157,14 +157,31 @@ sec = "## 零、手里有好几只、问「合理吗」「怎么调」「太集�
 k = t.index("## 一、数从哪来")
 t = t[:k] + sec.rstrip("\n") + "\n\n" + t[k:]
 open(p, "w", encoding="utf-8").write(t)
-# 共用边界文件：各卡 references/shared/ 都放一份（参考文件里有链接指向它）
-SHD = "probe/解耦_1221/shared_refs"
-for n in NEW:
-    dd = os.path.join(OUT, n, "references", "shared"); os.makedirs(dd, exist_ok=True)
-    for x in os.listdir(SHD): shutil.copy(os.path.join(SHD, x), os.path.join(dd, x))
 # 估值卡：去掉旧版「定位」「接入附注」里和新架构冲突的几句
 p = os.path.join(OUT, "xing-valuation", "SKILL.md"); t = open(p, encoding="utf-8").read()
 t = re.sub(r"用户明确询问达摩达兰估值.*?\n", "用户问一家公司值多少、贵不贵、安全边际在哪、现价隐含多高的增长，或点名现金流折现、达摩达兰时使用。\n", t, count=1)
 t = "\n".join(l for l in t.split("\n") if "XING 接入附注" not in l and "优先遵守老板" not in l)
 open(p, "w", encoding="utf-8").write(t)
+# V0.30.29 瘦身：不再塞老边界文件；正文够不着的参考文件一律不装（老规矩里写着「不许给仓位、止损」，和现在的要求相反）
+for n in NEW:
+    root = os.path.join(OUT, n); md = {}
+    for r_, _, fs in os.walk(root):
+        for f_ in fs:
+            if f_.endswith(".md"):
+                pp = os.path.join(r_, f_); tt = open(pp, encoding="utf-8").read()
+                t2 = "\n".join(l for l in tt.split("\n") if "references/shared/" not in l and not re.search(r"references/[A-Za-z0-9_-]+_full\.md", l))
+                if t2 != tt: open(pp, "w", encoding="utf-8").write(t2)
+                md[os.path.relpath(pp, root)] = t2
+    keep, todo = {"SKILL.md"}, ["SKILL.md"]
+    while todo:
+        cur = todo.pop(); tt = md[cur]
+        for k in md:
+            if k in keep: continue
+            b_, d_ = os.path.basename(k), os.path.dirname(k)
+            if b_ in tt or k in tt or (d_.endswith(("entries", "steps", "v13_overrides")) and (d_ + "/") in tt): keep.add(k); todo.append(k)
+    drop = sorted(set(md) - keep)
+    for k in drop: os.remove(os.path.join(root, k))
+    for r_, _, _ in list(os.walk(root, topdown=False)):
+        if not os.listdir(r_): os.rmdir(r_)
+    print("瘦身", n, "留", len(keep), "去", len(drop), [x for x in drop if "entries" not in x][:40])
 print("ok", len(NEW))
