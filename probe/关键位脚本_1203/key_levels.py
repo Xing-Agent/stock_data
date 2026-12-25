@@ -614,11 +614,11 @@ def downtrend_long(sup, res, a, last, short_plan, p, a_day=None):
             r2(s1), cnt1, ("，再下面一档 %s" % r2(S[1])) if len(S) > 1 else "，再下面一年内没有第二档"))
         en.append("Catching a bounce here is a counter-trend trade, not a normal entry. Wait only at support below: %s (tested %d time%s in the past year)%s." % (
             r2(s1), cnt1, "" if cnt1 == 1 else "s", (", then %s below that" % r2(S[1])) if len(S) > 1 else "; there is no second level below it"))
-        zh.append("到了支撑位也不是直接买，要等止跌信号：1 小时线上出一根长下影（下影至少是实体的 2 倍、收在这根的上半截），或者一根阳线的实体包住前一根阴线的实体。信号没出来，到了也不买。")
+        zh.append("到了支撑位也不是直接买，要等它跌不动：1 小时线上出一根长下影（下影至少是实体的 2 倍、收在这根的上半截），或者一根阳线的实体包住前一根阴线的实体。信号没出来，到了也不买。")
         en.append("Reaching support is not enough; wait for a sign the fall has stopped on the 1-hour chart: a long lower wick (at least twice the body, closing in the upper half of the bar), or an up bar whose body engulfs the previous down bar. No signal, no trade.")
         if risk > 0 and s1 > 0:
             n10 = int(min(250 / risk, 1e5 / s1))
-            zh.append("仓位减半：正常一笔最多亏账户的 0.5%%，这笔只按 0.25%% 算。止损放在止跌信号那根的最低点下面半个 ATR。信号还没出来，先按支撑位估：%s 附近进、止损先放 %s（支撑下面让一个日线 ATR，因为止跌信号常常先刺破支撑再收回；亏 %.1f%% 就走；这个让法没单独拿过去的数据试过）。举个例子：10 万本金、这笔最多亏 250，%s。" % (
+            zh.append("仓位减半：正常一笔最多亏账户的 0.5%%，这笔只按 0.25%% 算。止损放在跌不动那根的最低点下面半个 ATR。信号还没出来，先按支撑位估：%s 附近进、止损先放 %s（支撑下面让一个日线 ATR，因为止跌信号常常先刺破支撑再收回；亏 %.1f%% 就走；这个让法没单独拿过去的数据试过）。举个例子：10 万本金、这笔最多亏 250，%s。" % (
                 r2(s1), r2(stop), risk / s1 * 100, ("约 %d 股" % n10) if n10 >= 1 else "不到 1 股"))
             en.append("Half size: a normal trade risks at most 0.5%% of the account; this one risks 0.25%%. The stop goes half an ATR below the low of the signal bar. Before the signal exists, estimate from the support: enter near %s, provisional stop %s (one daily ATR below support, because a reversal bar often dips through support first; out at a %.1f%% loss; this buffer has not been tested on past data on its own). Example: a $100,000 account risking $250 is %s." % (
                 r2(s1), r2(stop), risk / s1 * 100, ("about %d shares" % n10) if n10 >= 1 else "less than 1 share"))
@@ -638,7 +638,7 @@ def downtrend_long(sup, res, a, last, short_plan, p, a_day=None):
             en.append("Take profit at the first resistance above: %s%s. From %s to %s is about %s times the risk%s. Bounces in a downtrend are unreliable, so only these near levels count; no bigger target." % (
                 r2(R[0]), (", then %s above that" % r2(R[1])) if len(R) > 1 else "", r2(s1), r2(R[0]), k, ", below 1.3, so this spot is not worth taking" if thin else ""))
         zh.append("跌到哪儿谁也不知道，所以不提前接，也不在半路补仓。什么算错：进了以后收盘跌破止损就走，不补；%s" % (
-            ("%s 收盘跌破了，就改等 %s，同样要等止跌信号；%s 也破了，这次就不抢了。" % (r2(s1), r2(S[1]), r2(S[1]))) if len(S) > 1 else ("%s 收盘跌破了，这次就不抢了。" % r2(s1))))
+            ("%s 收盘跌破了，就改等 %s，同样要等它跌不动；%s 也破了，这次就不抢了。" % (r2(s1), r2(S[1]), r2(S[1]))) if len(S) > 1 else ("%s 收盘跌破了，这次就不抢了。" % r2(s1))))
         en.append("Nobody knows where the fall ends, so do not buy early and do not average down on the way. What counts as wrong: after entry, a close below the stop means exit, no adding; %s" % (
             ("if %s breaks on a close, wait at %s instead, again for a signal; if %s breaks too, stand aside." % (r2(s1), r2(S[1]), r2(S[1]))) if len(S) > 1 else ("if %s breaks on a close, stand aside." % r2(s1))))
     if leg_hi and f382 and leg_hi > last:

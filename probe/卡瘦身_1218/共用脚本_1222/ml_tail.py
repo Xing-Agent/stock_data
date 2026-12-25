@@ -41,6 +41,40 @@ _TPL = {
 }
 
 
+def _say_two(L):
+    """两三只放一起问（买哪个、打法一样吗）：每只多会晃、大方向、现在怎么做，整份写好（V0.30.40，《1630》第 20 题只答了两百字，停在道理上）。"""
+    R = []
+    for s, plan, D in L:
+        if len(D) < 60:
+            return None
+        px = D[-1]["close"]
+        c = [b["close"] for b in D]
+        hi = max(b["high"] for b in D[-240:])
+        a_ = atr(D[-60:]) / px * 100
+        tr = _re.search(r"\*\*大方向：\*\* (.*?)\n", plan + "\n")
+        i = plan.find("**怎么买**"); i = i if i >= 0 else plan.find("**真想买，这么做**")
+        blk = []
+        if i >= 0:
+            j = plan.find("\n\n", i + 10)
+            blk = [x for x in plan[i:j if j > 0 else None].split("\n")[1:] if x.startswith("- ")]
+        ag = _re.search(r"\*\*什么时候再看：\*\* (.*?)(?:\n|$)", plan)
+        if ag and not blk:
+            blk = ["- **什么时候再看：** " + ag.group(1)]
+        R.append(dict(ok0=i >= 0, s=s, a=a_, head=plan.split("现价")[0].replace("**", "").strip(), px=px, tr=(tr.group(1) if tr else ""), blk=blk, up=(c[-1] / c[-61] - 1) * 100 if len(c) > 61 else 0, off=(1 - px / hi) * 100, ok=i >= 0 and "小仓位" not in plan[:60]))
+    kind = lambda a: ("晃得厉害", "止损要放宽，股数就得少") if a >= 3 else ("走得慢", "止损可以放近，股数能多一点；涨得也慢，别指望赚快钱") if a < 1.6 else ("不快不慢", "照平常的办法来")
+    b = sorted(R, key=lambda x: (x["ok"], x["up"]), reverse=True)[0]
+    diff = max(x["a"] for x in R) / max(0.01, min(x["a"] for x in R)) >= 1.5
+    o = ["**打法%s。真要先挑一只，先看 %s。**" % ("不一样：一只晃得多，一只晃得少" if diff else "差不多，但买的价和股数各算各的", b["s"]) if any(x["ok"] for x in R) else "**打法%s。不过现在哪只都没到好买点，先别急。**" % ("不一样" if diff else "差不多，价位各算各的"), "",
+         "**先看它们多会晃**"]
+    for x in R:
+        k = kind(x["a"])
+        o.append("- **%s：** 平常一天走 %.1f%%，%s。%s。" % (x["s"], x["a"], k[0], k[1]))
+    for x in R:
+        o += ["", "**%s 现在怎么做**" % x["s"], "%s现价 %s。" % (x["head"], r2(x["px"]))] + (["大方向：" + x["tr"]] if x["tr"] else []) + x["blk"]
+    o += ["", "**为什么先看 %s：** %s近三个月%s %.0f%%，离一年高点低 %.0f%%。" % (b["s"], "它现在有能等的买点。" if b["ok"] else "", "涨" if b["up"] >= 0 else "跌", abs(b["up"]), b["off"])] if any(x["ok"] for x in R) else []
+    return "\n".join(o + ["", "**记住一句：** 先看它平常晃多大，再决定买多少。"])
+
+
 def _template(data, p):
     d = _as_data(data) or {}
     kind = str(p.get("template") or "").lower()
@@ -123,12 +157,20 @@ def main(data, params=None):
         if miss:
             return {"error": "没收到这几只的行情：" + "、".join(miss), "怎么办": "datasets 里每只票两份，key 写成 market_代码、intraday_代码（比如 market_NVDA、intraday_NVDA），照卡里的模板重调一次。"}
         if not pos:                                    # ---------- 比强弱
-            out, zh, en = {}, [], []
+            out, zh, en, two_ = {}, [], [], []
             for s in syms:
                 r = _one_main(_sub(data, s), {"symbol": s, "need": "buy", "lang": "both"})
                 if "error" in r:
                     return {"error": "%s 没算成" % s, "原因": r.get("error"), "怎么办": r.get("怎么办")}
                 w = _blk(r, "位置一行")
+                try:
+                    zr_ = _one_main(_sub(data, s), {"symbol": s, "need": "buy", "lang": "zh"})
+                    zs_ = zr_.get(next(iter(zr_)))
+                    zs_ = zs_.get("中文") if isinstance(zs_, dict) else zs_
+                    bs_ = ((_sub(data, s) or {}).get("market") or {})
+                    two_.append((s, str(zs_ or ""), adjust_for_splits([dict(b) for b in bs_.get("bars") or []], bs_.get("actions"))[0]))
+                except Exception:
+                    pass
                 pl_ = _blk(r, "计划一句话")            # V0.30.6：问「买哪个」要给新买的止损，不给持仓那条退出线（工单 C-1224-12：同一只票两个对话两个止损）
                 if isinstance(pl_, dict):
                     w = dict(w, 现在要买=pl_.get("中文", ""))
@@ -136,6 +178,13 @@ def main(data, params=None):
                 out[s] = {k: v for k, v in w.items() if k not in ("中文", "English")}
                 zh.append(w["中文"]); en.append(w["English"])
             o = {"每只的位置": out, "中文": " ".join(zh), "English": " ".join(en)}
+            if lang not in ("en", "both") and 2 <= len(two_) == len(syms) <= 3:
+                try:
+                    st_ = _say_two(two_)
+                    if st_:
+                        o = {"回答就照这个写（分段、分行、每个数字都照抄）": st_, **o}
+                except Exception:
+                    pass
             return _only_lang(o, "en" if lang == "en" else "zh")
         acct = float(p.get("account_value") or p.get("capital") or 0)
         rows, each, two = [], {}, {}

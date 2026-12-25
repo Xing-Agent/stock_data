@@ -614,11 +614,11 @@ def downtrend_long(sup, res, a, last, short_plan, p, a_day=None):
             r2(s1), cnt1, ("，再下面一档 %s" % r2(S[1])) if len(S) > 1 else "，再下面一年内没有第二档"))
         en.append("Catching a bounce here is a counter-trend trade, not a normal entry. Wait only at support below: %s (tested %d time%s in the past year)%s." % (
             r2(s1), cnt1, "" if cnt1 == 1 else "s", (", then %s below that" % r2(S[1])) if len(S) > 1 else "; there is no second level below it"))
-        zh.append("到了支撑位也不是直接买，要等止跌信号：1 小时线上出一根长下影（下影至少是实体的 2 倍、收在这根的上半截），或者一根阳线的实体包住前一根阴线的实体。信号没出来，到了也不买。")
+        zh.append("到了支撑位也不是直接买，要等它跌不动：1 小时线上出一根长下影（下影至少是实体的 2 倍、收在这根的上半截），或者一根阳线的实体包住前一根阴线的实体。信号没出来，到了也不买。")
         en.append("Reaching support is not enough; wait for a sign the fall has stopped on the 1-hour chart: a long lower wick (at least twice the body, closing in the upper half of the bar), or an up bar whose body engulfs the previous down bar. No signal, no trade.")
         if risk > 0 and s1 > 0:
             n10 = int(min(250 / risk, 1e5 / s1))
-            zh.append("仓位减半：正常一笔最多亏账户的 0.5%%，这笔只按 0.25%% 算。止损放在止跌信号那根的最低点下面半个 ATR。信号还没出来，先按支撑位估：%s 附近进、止损先放 %s（支撑下面让一个日线 ATR，因为止跌信号常常先刺破支撑再收回；亏 %.1f%% 就走；这个让法没单独拿过去的数据试过）。举个例子：10 万本金、这笔最多亏 250，%s。" % (
+            zh.append("仓位减半：正常一笔最多亏账户的 0.5%%，这笔只按 0.25%% 算。止损放在跌不动那根的最低点下面半个 ATR。信号还没出来，先按支撑位估：%s 附近进、止损先放 %s（支撑下面让一个日线 ATR，因为止跌信号常常先刺破支撑再收回；亏 %.1f%% 就走；这个让法没单独拿过去的数据试过）。举个例子：10 万本金、这笔最多亏 250，%s。" % (
                 r2(s1), r2(stop), risk / s1 * 100, ("约 %d 股" % n10) if n10 >= 1 else "不到 1 股"))
             en.append("Half size: a normal trade risks at most 0.5%% of the account; this one risks 0.25%%. The stop goes half an ATR below the low of the signal bar. Before the signal exists, estimate from the support: enter near %s, provisional stop %s (one daily ATR below support, because a reversal bar often dips through support first; out at a %.1f%% loss; this buffer has not been tested on past data on its own). Example: a $100,000 account risking $250 is %s." % (
                 r2(s1), r2(stop), risk / s1 * 100, ("about %d shares" % n10) if n10 >= 1 else "less than 1 share"))
@@ -638,7 +638,7 @@ def downtrend_long(sup, res, a, last, short_plan, p, a_day=None):
             en.append("Take profit at the first resistance above: %s%s. From %s to %s is about %s times the risk%s. Bounces in a downtrend are unreliable, so only these near levels count; no bigger target." % (
                 r2(R[0]), (", then %s above that" % r2(R[1])) if len(R) > 1 else "", r2(s1), r2(R[0]), k, ", below 1.3, so this spot is not worth taking" if thin else ""))
         zh.append("跌到哪儿谁也不知道，所以不提前接，也不在半路补仓。什么算错：进了以后收盘跌破止损就走，不补；%s" % (
-            ("%s 收盘跌破了，就改等 %s，同样要等止跌信号；%s 也破了，这次就不抢了。" % (r2(s1), r2(S[1]), r2(S[1]))) if len(S) > 1 else ("%s 收盘跌破了，这次就不抢了。" % r2(s1))))
+            ("%s 收盘跌破了，就改等 %s，同样要等它跌不动；%s 也破了，这次就不抢了。" % (r2(s1), r2(S[1]), r2(S[1]))) if len(S) > 1 else ("%s 收盘跌破了，这次就不抢了。" % r2(s1))))
         en.append("Nobody knows where the fall ends, so do not buy early and do not average down on the way. What counts as wrong: after entry, a close below the stop means exit, no adding; %s" % (
             ("if %s breaks on a close, wait at %s instead, again for a signal; if %s breaks too, stand aside." % (r2(s1), r2(S[1]), r2(S[1]))) if len(S) > 1 else ("if %s breaks on a close, stand aside." % r2(s1))))
     if leg_hi and f382 and leg_hi > last:
@@ -1191,7 +1191,7 @@ def _plan_full(full, six, p):
         cap = 100000.0
     q = int(min(cap * 0.005 / (hi - stop), cap * 0.25 / hi)) if hi > stop else 0
     mid = [r2(x[0]) for x in sorted(_first(full, "上方阻力") or [], key=lambda v: v[0]) if hi + (hi - stop) < x[0] < tgt - 0.5 * float(full.get("ATR14") or 0)]
-    zh = "等回踩：等 %s 到 %s 一带，1 小时线出止跌信号再进。为什么等这里：从%s低点 %s 涨到%s高点 %s，这一带是涨幅%s的位置，回得够、又没走坏。" % (
+    zh = "等回踩：等 %s 到 %s 一带，1 小时线跌不动了、开始往上走再进。为什么等这里：从%s低点 %s 涨到%s高点 %s，这一带是涨幅%s的位置，回得够、又没走坏。" % (
         r2(hi), r2(lo), _md(a0.get("日期")), r2(a0["价位"]), _md(b0.get("日期")), r2(b0["价位"]), how)
     zh += "止损 %s，在这一带下面再留点余地，免得被小晃动扫掉。" % r2(stop)
     if q > 0:
@@ -1427,6 +1427,69 @@ def _firm_line(data, sym, px):
         return "，".join(L) + "。" + (w + "。" if w else "")
     except Exception:
         return ""
+
+
+def _say_stage(full, data, p, buy):
+    """「走到哪一步了」「日线和周线听谁的」：整份写好（V0.30.40，《1630》：小星只答了一两百字，停在道理上，没给转强线、看错线、现在怎么做）。"""
+    D, px = _dbars(data), _px(full)
+    if len(D) < 200 or px <= 0:
+        return None
+    c = [b["close"] for b in D]
+    m50, m200, m20o = sum(c[-50:]) / 50, sum(c[-200:]) / 200, sum(c[-70:-20]) / 50
+    y, mo, d = [int(x) for x in str(D[-1]["date"])[:10].split("-")]
+    import datetime as _ds
+    wk = _weekly(D)
+    if _ds.date(y, mo, d).weekday() < 4:
+        wk = wk[:-1]
+    w = [b["close"] for b in wk]
+    if len(w) < 34:
+        return None
+    ma, old = sum(w[-30:]) / 30, sum(w[-34:-4]) / 30
+    rise, fall, above = ma > old * 1.005, ma < old * .995, w[-1] > ma
+    st = ("在上涨的路上" if rise else "刚站上来，还没坐实") if above else ("还在跌" if fall else "跌到大方向那条线下面了，要当心" if rise else "横着走，还没转强")
+    dy = "在涨" if m50 > m20o * 1.005 and px > m50 else "在跌" if m50 < m20o * .995 and px < m50 else "没有明显方向"
+    R = sorted(float(x[0]) for x in (_first(full, "上方阻力") or []) if float(x[0]) > px * 1.01)
+    B = D[-60:]
+    _, ls = swings(B, 5)
+    lows = sorted((B[i]["low"], str(B[i]["date"])[:10]) for i in ls if B[i]["low"] < px * .99)
+    lo = lows[-1] if lows else (min(b["low"] for b in B), str(min(B, key=lambda b: b["low"])["date"])[:10])
+    V = D[-20:]
+    uv = [b["volume"] for a, b in zip(D[-21:-1], V) if b["close"] >= a["close"]]
+    dv = [b["volume"] for a, b in zip(D[-21:-1], V) if b["close"] < a["close"]]
+    vol = ""
+    if uv and dv and sum(dv) > 0:
+        q = (sum(uv) / len(uv)) / (sum(dv) / len(dv))
+        vol = "- **成交量：** 最近 20 天，涨的日子比跌的日子成交%s，%s。" % ("多 %.0f%%" % ((q - 1) * 100) if q >= 1.1 else "少 %.0f%%" % ((1 - q) * 100) if q <= .9 else "差不多", "买的人更肯出力" if q >= 1.1 else "涨的时候没什么人跟" if q <= .9 else "还看不出谁更强")
+    rel = ""
+    try:
+        bb = [float(b["close"]) for b in (((_as_data(data) or {}).get("bench") or {}).get("bars") or [])]
+        if len(bb) > 61 and len(c) > 61:
+            a_, b_ = (c[-1] / c[-61] - 1) * 100, (bb[-1] / bb[-61] - 1) * 100
+            rel = "- **和大盘比：** 近三个月它%s %.0f%%，标普%s %.0f%%，它%s。" % ("涨" if a_ >= 0 else "跌", abs(a_), "涨" if b_ >= 0 else "跌", abs(b_), "更强" if a_ > b_ + 2 else "更弱" if a_ < b_ - 2 else "差不多")
+    except Exception:
+        pass
+    o = ["**它现在%s。**现价 %s。" % (st, r2(px)), "", "**怎么看出来的**",
+         "- **周线（定大方向）：** 最近一周收在 %s，在 30 周平均价 %s %s，这条线%s。" % (r2(w[-1]), r2(ma), "上面" if above else "下面", "在往上走" if rise else "在往下走" if fall else "走平了"),
+         "- **日线（看最近）：** %s。50 日平均价 %s，200 日平均价 %s。" % (dy, r2(m50), r2(m200))] + [x for x in (vol, rel) if x]
+    if above and dy == "在跌":
+        s_ = "**日线在跌、周线还好，听谁的：** 听周线。日线这段跌先当歇脚，等它跌不动了再买。要是周线也收到 %s 下面，就不能这么看了。" % r2(ma)
+    elif not above and dy == "在涨":
+        s_ = "**日线在涨、周线还弱，听谁的：** 听周线。日线这段涨先当反弹：只用平时一半的钱，到了压力就收，别拿太久。"
+    elif not above:
+        s_ = "**日线和周线听谁的：** 现在两个都不强，不用挑。要是哪天日线先涨起来，也先当反弹做，等周线收回 %s 上面再放开手。" % r2(ma)
+    else:
+        s_ = "**日线和周线听谁的：** 现在两个不打架。周线定能买多少，日线只管哪天买。"
+    o += ["", s_]
+    o += ["", "**哪两个价最要紧**", "- **算转强：** 日线收盘涨过 %s%s。" % (r2(R[0]) if R else r2(max(b["high"] for b in B)), "，周线再收回 %s 上面，才算坐实" % r2(ma) if not above else ""),
+          "- **算我看错：** 收盘跌破 %s（%s的低点），说明还没跌完。" % (r2(lo[0]), _md(lo[1]))]
+    k = str(buy or "")
+    i = k.find("**怎么买**"); i = i if i >= 0 else k.find("**真想买，这么做**")
+    if i >= 0:
+        j = k.find("\n\n", i + 12)
+        o += ["", "**那现在怎么做**", k.split("\n")[0].split("现价")[0].strip()] + k[i:j if j > 0 else None].split("\n")[1:]
+    else:
+        o += ["", "**那现在怎么做：** 先不买。收盘涨过 %s 再来看，我按新的走势给你算在哪买、买几股。" % (r2(R[0]) if R else r2(max(b["high"] for b in B)))]
+    return "\n".join(o + ["", "**记住一句：** 大方向决定敢不敢买，小方向决定哪天买。"])
 
 
 def _say_long(full, p):
@@ -2383,6 +2446,9 @@ def main(data, params=None):
         p = _as_params(params)
         p = dict(p) if isinstance(p, dict) else {}
         need = str(p.pop("need", "")).lower()
+        stage_ = need == "stage"
+        if stage_:
+            need = "buy"
         long_ = str(p.pop("horizon", "")).lower() in ("long", "长期")
         win_p = str(p.pop("in_profit", "")).lower() in ("1", "true", "yes")
         add_ = need == "add"                      # V0.30.11：想补仓、拉低成本（《1557》第 2 段：给了加仓股数，等于没拦住）
@@ -2618,7 +2684,7 @@ def main(data, params=None):
                         out.pop(k)
                 if isinstance(six, dict):
                     cut = lambda t: _re.split(r"[（，,]", str(t))[0].strip()
-                    zs.append(_plan_full(full, six, p) or "等回踩：等 %s 一带，1 小时线出止跌信号再进，止损 %s，第一目标 %s；%s。" % (six.get("等待区"), cut(six.get("止损")), cut(six.get("第一目标")), six.get("什么算错")))
+                    zs.append(_plan_full(full, six, p) or "等回踩：等 %s 一带，1 小时线跌不动了、开始往上走再进，止损 %s，第一目标 %s；%s。" % (six.get("等待区"), cut(six.get("止损")), cut(six.get("第一目标")), six.get("什么算错")))
                     nums = _re.findall(r"[0-9]+(?:\.[0-9]+)?", str(six.get("等待区")))
                     es.append("Pullback: wait for %s, enter on a 1-hour reversal signal, stop %s, first target %s." % (" to ".join(nums[:2]), cut(six.get("止损")), cut(six.get("第一目标"))))
                 if sp:
@@ -2629,7 +2695,7 @@ def main(data, params=None):
                     except Exception:
                         _c = 100000.0
                     _q = int(min(_c * 0.0025 / (sp["买点"] - sp["止损"]), _c * 0.125 / sp["买点"])) if sp["买点"] > sp["止损"] else 0
-                    zs.append("等支撑（逆势单，仓位减半）：等 %s 附近，1 小时线出止跌信号再进，止损 %s（这种单子看日线收盘，盘中刺破不算），第一目标 %s。" % (sp["买点"], sp["止损"], sp["第一目标"]) + ("为什么等这里：前面有 %d 次跌到这附近就止住了。" % _n if _n and _n >= 2 else "为什么等这里：这是下面最近的一道支撑。")
+                    zs.append("等支撑（逆势单，仓位减半）：等 %s 附近，1 小时线跌不动了、开始往上走再进，止损 %s（这种单子看日线收盘，盘中刺破不算），第一目标 %s。" % (sp["买点"], sp["止损"], sp["第一目标"]) + ("为什么等这里：前面有 %d 次跌到这附近就止住了。" % _n if _n and _n >= 2 else "为什么等这里：这是下面最近的一道支撑。")
                               + ("按 %s美元本金，买 %d 股，错了亏约 %d 美元。" % ("%g 万" % (_c / 10000.0), _q, round(_q * (sp["买点"] - sp["止损"]))) if _q > 0 else ""))
                     es.append("At support (counter-trend, half size): wait for %s, enter on a 1-hour reversal signal, stop %s, first target %s." % (sp["买点"], sp["止损"], sp["第一目标"]))
                     if isinstance(out.get("计划"), dict) and "long" in out["计划"]:      # 相反的那段「没有等待区、止损、目标」不再一起返回
@@ -2772,6 +2838,15 @@ def main(data, params=None):
             pass
         if lang != "both":                        # v0.16：没说语言就只留中文（返回的东西短一半）；要英文传 lang=en；多只脚本内部用 both
             out = _only_lang(out, "en" if lang == "en" else "zh")
+        try:                                      # V0.30.40：问「走到哪一步」，最前面换成那一份
+            if stage_ and lang not in ("en", "both") and not raw_:
+                k8 = next(iter(out), "")
+                v8 = out.get(k8)
+                s8 = _say_stage(full, data, p, v8.get("中文") if isinstance(v8, dict) else v8)
+                if s8:
+                    out = {"回答就照这个写（分段、分行、每个数字都照抄）": s8, **{("买入计划（追问才用）" if k == k8 else k): v for k, v in out.items()}}
+        except Exception:
+            pass
         try:                                      # V0.30.39：追问「我是长期拿的」不重跑程序，所以长期那份每次都备好
             if lang not in ("en", "both") and not raw_ and not coin and not full.get("_long") and need in ("", "buy", "stop", "levels") and short_cost in (None, ""):
                 q9 = dict(_as_params(params), horizon="long", _raw=1)
