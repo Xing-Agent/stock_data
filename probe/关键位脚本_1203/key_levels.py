@@ -115,6 +115,18 @@ def regime(bars):
     return "震荡"
 
 
+def _bj(s):
+    """V0.30.30：平台给的是世界标准时间，直接截出来会被当成美东（《1569附3》：写成「美东 21:59」）。一律换成北京时间并写明。"""
+    try:
+        import datetime as _d
+        x = _d.datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+        if not x.tzinfo:
+            return str(s)[:10]
+        return x.astimezone(_d.timezone(_d.timedelta(hours=8))).strftime("北京时间 %Y-%m-%d %H:%M")
+    except Exception:
+        return str(s)[:10]
+
+
 def swings(bars, n):
     """左右各 n 根确认过的摆动高点、低点。并列时取最早的一根。"""
     hs, ls = [], []
@@ -945,7 +957,7 @@ def _main(data, params=None):
               downtrend_long(sorted(sup, reverse=True), sorted(res), a, last, sp, p, atr(sd))}
     _nm = str(p.get("symbol") or p.get("_symbol") or "").upper()
     out = {
-        "现价这一句（回答里必须出现现价和日期，放在最前面几行里）": (("%s最新价 %s（%s%s）；上一个收盘 %s 收 %s" % ((_nm + " ") if _nm else "", r2(_q["价"]), _q["时间"][:16].replace("T", " "), ("，" + _q["时段"]) if _q["时段"] else "", daily[-1]["date"][:10], r2(daily[-1]["close"])))
+        "现价这一句（回答里必须出现现价和日期，放在最前面几行里）": (("%s最新价 %s（%s%s）；上一个收盘 %s 收 %s" % ((_nm + " ") if _nm else "", r2(_q["价"]), _bj(_q["时间"]), ("，" + _q["时段"]) if _q["时段"] else "", daily[-1]["date"][:10], r2(daily[-1]["close"])))
                                          if _q else "%s%s 收 %s" % ((_nm + " ") if _nm else "", daily[-1]["date"][:10], r2(daily[-1]["close"]))),
         **({"最新报价": _q} if _q else {}),
         "数据到": daily[-1]["date"], "结构用的周期": frame, "结构用了多少根": len(bars), "结构周期最后一根": bars[-1]["date"],

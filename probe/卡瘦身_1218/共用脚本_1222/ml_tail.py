@@ -35,6 +35,7 @@ def _blk(o, prefix):
 # V0.29.9：示范配置由程序给现成的一段话（《1527》：写在提示词里的样子，小星 3 遍都不照说；程序返回的单子它照说）
 _TPL = {
     "starter": [("VTI", 60, "美国全市场，一只买下几千家公司"), ("VXUS", 20, "美国以外的市场，不全押一个国家"), ("SGOV", 20, "超短期美国国债，跌的时候垫底")],
+    "retire": [("VTI", 40, "美国全市场，一只买下几千家公司"), ("VXUS", 10, "美国以外的市场，不全押一个国家"), ("SGOV", 50, "超短期美国国债，有利息，几乎不晃")],   # Lin 12-25 定：上了年纪的养老钱，股票最多一半
     "tech5": [("MSFT", 18, "软件和云"), ("GOOGL", 18, "搜索广告和云"), ("AMZN", 18, "电商和云"), ("NVDA", 18, "人工智能芯片"), ("AAPL", 18, "手机和服务")],
     "dca": [("SPY", 100, "五百家大公司，比 QQQ 分散，跌的时候轻一些")],
 }
@@ -45,7 +46,7 @@ def _template(data, p):
     kind = str(p.get("template") or "").lower()
     items = [(str(q.get("symbol", "")).upper(), float(q.get("weight_pct") or 0), str(q.get("why") or "")) for q in (p.get("items") or [])] or _TPL.get(kind)
     if not items:
-        return {"error": "没说用哪一版", "怎么办": "template 填 starter（新手、想稳）、tech5（5 只科技股）、dca（定投）；别的主题传 items：[{symbol, weight_pct, why}]。"}
+        return {"error": "没说用哪一版", "怎么办": "template 填 starter（新手、想稳）、retire（上了年纪的养老钱）、tech5（5 只科技股）、dca（定投）；别的主题传 items：[{symbol, weight_pct, why}]。"}
     tot = sum(w for _, w, _ in items)
     if tot > 100.01 or any(w <= 0 for _, w, _ in items):
         return {"error": "比例不对，合计 %g%%" % tot, "怎么办": "每只大于 0，合计不超过 100。"}
@@ -70,8 +71,8 @@ def _template(data, p):
         rows.append(r)
         zh.append("%s %g%%，%s 美元%s（%s）" % (s, w, mon(amt), ("，约 %s 股" % r["约几股"]) if px else "", why))
     cash = cap - used
-    head = {"starter": "按这笔钱 5 年以上不用，先这样配", "tech5": "按长期不用的钱，这一版五只各 18%，留一成现金", "dca": "选 SPY，每月固定一天买，跌了照买"}.get(kind, "按长期不用的钱，先这样配")
-    tail = {"starter": "分 4 次买，每月一次，每次 %s 美元，跌了照买。每半年看一次，哪只偏了一成以上再调回来。三年内就要用的钱别放进来。" % mon(cap / 4),
+    head = {"retire": "养老钱，股票最多放一半，另一半放短期国债", "starter": "按这笔钱 5 年以上不用，先这样配", "tech5": "按长期不用的钱，这一版五只各 18%，留一成现金", "dca": "选 SPY，每月固定一天买，跌了照买"}.get(kind, "按长期不用的钱，先这样配")
+    tail = {"retire": "股票那一半分 6 次买，每月一次，每次 %s 美元；短债那一半现在就能买。先留出两年的生活费，别放进股票。\n\n**最惨会亏多少：** 2007～2009 年那次，美股跌掉一半多。真再碰上，股票这一半大约亏 %s 美元，整笔钱剩 %s 美元左右，前后熬了五年多才回来。这个数你受不了，就把股票再减到两三成。\n\n**记住一句：** 养老钱先求不出事，再求多赚。" % (mon(cap * .5 / 6), mon(cap * .5 * .55), mon(cap * (1 - .275))), "starter": "分 4 次买，每月一次，每次 %s 美元，跌了照买。每半年看一次，哪只偏了一成以上再调回来。三年内就要用的钱别放进来。" % mon(cap / 4),
             "tech5": "最大的风险：都是科技股，会一起跌。每半年看一次，哪只涨到超过 25% 就减回来；跌破 200 日线的先不加。",
             "dca": "想多要点科技成长，就 SPY 七成、QQQ 三成。什么时候才换：这笔钱三年内要用了，或者你不再每月有余钱。"}.get(kind, "单只涨到超过 25% 就减回来，每半年看一次。")
     say = "\n".join(["**%s。**%s" % (head, "你没说多少钱，先按 %s 美元算。" % mon(cap) if default else "")] + [""] +
