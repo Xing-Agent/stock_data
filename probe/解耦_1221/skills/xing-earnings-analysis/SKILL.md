@@ -27,7 +27,7 @@ display_description: 这季财报好不好、指引变了什么
 {"code":"import fin_run\n\ndef main(data, params):\n    return fin_run.main(data, params)\n",
  "datasets":[{"key":"fin_<代码>","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"NetIncome","basis":"ttm"},{"metric":"OperatingCashFlow","basis":"ttm"},{"metric":"CapitalExpenditures","basis":"ttm"}]},
              {"key":"finq_<代码>","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"quarterly","period_count":5},{"metric":"NetIncome","basis":"quarterly","period_count":5},{"metric":"GrossProfit","basis":"quarterly","period_count":5},{"metric":"OperatingIncome","basis":"quarterly","period_count":5},{"metric":"ShareBasedCompensation","basis":"quarterly","period_count":5}]},
-             {"key":"market_<代码>","symbol":"<代码>","interval":"1d","start_date":"<半年前>","end_date":"<最近一个已收盘的交易日>"}],
+             {"key":"market_<代码>","symbol":"<代码>","interval":"1d","include_actions":true,"start_date":"<半年前>","end_date":"<最近一个已收盘的交易日>"}],
  "params_json":"{\"actual_eps\":{\"<代码>\":<美元>},\"consensus\":{\"<代码>\":{\"revenue\":<百万美元>,\"eps\":<美元>,\"source\":\"…\",\"url\":\"<检索结果里的网页链接>\",\"date\":\"…\"}},\"guidance\":{\"<代码>\":{\"next_q_revenue\":[<低>,<高>],\"consensus_next_q_revenue\":<百万美元>,\"source\":\"…\",\"url\":\"<检索结果里的网页链接>\"}},\"release\":{\"<代码>\":{\"date\":\"<发布日>\",\"timing\":\"盘后\"}},\"lang\":\"zh\"}",
  "source_skill_files":["skills/xing-earnings-analysis/scripts/fin_run.py"]}
 ```

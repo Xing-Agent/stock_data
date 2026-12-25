@@ -28,7 +28,7 @@ description: 正式研究报告。用户明确要一份成文的美股研报时�
 3. 调一次程序（数据体检、最新一季同比环比、估值一起出）：
 ```
 {"code":"import valuation_run\n\ndef main(data, params):\n    return valuation_run.main(data, params)\n",
- "datasets":[{"key":"market","symbol":"<代码>","interval":"1d","start_date":"<三年前>","end_date":"<最近一个已收盘的交易日>"},
+ "datasets":[{"key":"market","symbol":"<代码>","interval":"1d","include_actions":true,"start_date":"<三年前>","end_date":"<最近一个已收盘的交易日>"},
              {"key":"bench","symbol":"SPY","interval":"1d","start_date":"<两年前>","end_date":"<最近一个已收盘的交易日>"},
              {"key":"financials","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"NetIncome","basis":"annual","period_count":4},{"metric":"DilutedEPS","basis":"annual","period_count":4},{"metric":"OperatingCashFlow","basis":"ttm"},{"metric":"CapitalExpenditures","basis":"ttm"},{"metric":"ShareBasedCompensation","basis":"ttm"}]},
              {"key":"fin_q","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"quarterly","period_count":6},{"metric":"NetIncome","basis":"quarterly","period_count":6}]},

@@ -345,8 +345,7 @@ def _with_plan(out, p):
             z_ = "低" if px < mid * .9 else "高" if px > mid * 1.1 else "中"
             two = "**换一种算法对一下：** 按%s，大约 %s～%s，现价%s。" % (bd.get("尺子") or "市盈率", m(b1), m(b2), {"低": "在这个区间下面", "高": "在这个区间上面", "中": "在这个区间里"}[a_])
             if {a_, z_} == {"低", "高"}:
-                two += "两种算法说的相反，差别就在一件事：它的高增长还能撑几年。"
-                v = "两种算法说的相反，关键看高增长还能撑几年"
+                two = ""                          # V0.30.37：两个相反的价摆一起，用户不知道信哪个（工单 C-1225-04）；只留主的这一份
         gr = ""
         im, yoy = out.get("_押"), qk.get("营收同比") if isinstance(qk, dict) else None
         if g is not None and lo and hi:
@@ -372,7 +371,7 @@ def main(data=None, params=None):
         bad = [k for k in p if k not in ALLOWED]
         if bad:
             return {"error": "不认识的参数：" + "、".join(bad), "能用的": sorted(ALLOWED)}
-        data = data or {}
+        raw_, data = data or {}, fin_run.normalize(data or {})     # V0.30.37：先对齐拆股；买卖计划那份仍用原始行情，它自己会换
         # 平台财务数据集（12-22 起 execute_python 可直接要）：有就用它，模型手抄的同名数只当对照
         # 平台同一份财务数据里同一指标只能要一次（营收按年 + 按季会被整单退），所以按季的放另一份 fin_q，这里合并
         merged = {"fields": {}}
@@ -548,7 +547,7 @@ def main(data=None, params=None):
             do_ = ("没买的：这个价别一次买满，想参与先用小仓位，等它跌回来一些，或下一季业绩跟上了，再加。已经拿着的：不因为贵就全卖，但别再加，先想好跌到哪就卖。" if mid < px else
                    "没买的：先弄清利润是不是在高点，再分几次买。已经拿着的：盯下一季利润有没有往下掉。")
             out["这个价怎么做（接在结论后面，照这句说）"] = do_
-            out["回答就照这个写（分段、分行、每个数字都照抄）"] = _say_val(dict(out, _价位=out.setdefault("_价位", _prices(data))), qk, how, px, None, None, None, do_, "它现在赚到的现金，和市场指望它将来赚的差太远，硬算出来的价没有参考意义，所以这里不给合理价，只看这个价要求它长多快。")
+            out["回答就照这个写（分段、分行、每个数字都照抄）"] = _say_val(dict(out, _价位=out.setdefault("_价位", _prices(raw_))), qk, how, px, None, None, None, do_, "它现在赚到的现金，和市场指望它将来赚的差太远，硬算出来的价没有参考意义，所以这里不给合理价，只看这个价要求它长多快。")
             out["中文"] = head + "。" + do_ + "；".join("%s：%s" % kv for kv in how.items()) + "。最后写一行分析师平均目标价（照这次公开检索的结果写，带来源和日期；检索里没有就写「没查到分析师目标价」）。"
             return _with_plan(out, p) or _front(out, p.get("detail") in (True, "true", 1))
         if band and fcf <= 0:
@@ -583,7 +582,7 @@ def main(data=None, params=None):
         if px and out.get("结论照这句说") and out.get("这个价怎么做（接在结论后面，照这句说）"):
             neg_ = bool(band and fcf <= 0)
             l_, m_, h_ = (band["偏低"], band["中间"], band["偏高"]) if neg_ else (lo, mid, hi)
-            out["回答就照这个写（分段、分行、每个数字都照抄）"] = _say_val(dict(out, _价位=out.setdefault("_价位", _prices(data))), qk, how, px, l_, m_, h_, out["这个价怎么做（接在结论后面，照这句说）"],
+            out["回答就照这个写（分段、分行、每个数字都照抄）"] = _say_val(dict(out, _价位=out.setdefault("_价位", _prices(raw_))), qk, how, px, l_, m_, h_, out["这个价怎么做（接在结论后面，照这句说）"],
                 ("它最近一年还没攒下现金，没法按现金流算，所以拿它自己过去的估值来比（%s）。" % band["尺子"]) if neg_ else "把它以后每年能赚到的现金，折成今天值多少钱。增长快一点或慢一点，结果就从 %.0f 变到 %.0f，所以别把它当成目标价。" % (l_, h_))
         out["中文"] = "；".join("%s：%s" % kv for kv in how.items()) + "。" + zh + ((" " + out["现价和中档比（照这句说，不要自己换算）"] + "。") if out.get("现价和中档比（照这句说，不要自己换算）") else "") + (" " + chk["中文"] if chk.get("问题") != "没有" or chk.get("历史市盈率区间") else "") + "最后写一行分析师平均目标价（照这次公开检索的结果写，带来源和日期；检索里没有就写「没查到分析师目标价」）。"
         return _with_plan(out, p) or _front(out, p.get("detail") in (True, "true", 1))

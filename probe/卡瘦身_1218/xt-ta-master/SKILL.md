@@ -58,7 +58,7 @@ description: 技术面大师（瘦版试验）。用户问某只股票或 BTC、
 **问「值多少钱」「贵不贵」「合理价多少」：先答值多少，再让他一点就拿到买卖计划。** 分两步，**不要放在同一步，放一起检索会丢**：① 先调 平台的联网检索（新闻类）搜「公司名 analyst average price target」；② 回来再调这一次程序（六份数整段照抄，只换代码和日期；`code` 只写这三行，不贴脚本、不贴数据）：
 ```
 {"code":"import valuation_run\n\ndef main(data, params):\n    return valuation_run.main(data, params)\n",
- "datasets":[{"key":"market","symbol":"<代码>","interval":"1d","start_date":"<三年前>","end_date":"<最近一个已收盘的交易日>"},
+ "datasets":[{"key":"market","symbol":"<代码>","interval":"1d","include_actions":true,"start_date":"<三年前>","end_date":"<最近一个已收盘的交易日>"},
              {"key":"intraday","symbol":"<代码>","interval":"5min","include_actions":true,"start_date":"<三个月前>","end_date":"<最近一个已收盘的交易日>"},
              {"key":"bench","symbol":"SPY","interval":"1d","start_date":"<两年前>","end_date":"<最近一个已收盘的交易日>"},
              {"key":"financials","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"NetIncome","basis":"annual","period_count":4},{"metric":"DilutedEPS","basis":"annual","period_count":4},{"metric":"OperatingCashFlow","basis":"ttm"},{"metric":"CapitalExpenditures","basis":"ttm"},{"metric":"ShareBasedCompensation","basis":"ttm"}]},

@@ -46,7 +46,7 @@ display_description: 这家公司值多少、贵不贵、现价押了多高的�
 2. 调一次 `execute_python`（**只发一遍**，不拆开、不重复发；不另用 `query_cold_data`、`get_valuation_metrics` 去凑）：
 ```
 {"code":"import valuation_run\n\ndef main(data, params):\n    return valuation_run.main(data, params)\n",
- "datasets":[{"key":"market","symbol":"<代码>","interval":"1d","start_date":"<三年前>","end_date":"<最近一个已收盘的交易日>"},
+ "datasets":[{"key":"market","symbol":"<代码>","interval":"1d","include_actions":true,"start_date":"<三年前>","end_date":"<最近一个已收盘的交易日>"},
              {"key":"intraday","symbol":"<代码>","interval":"5min","include_actions":true,"start_date":"<三个月前>","end_date":"<最近一个已收盘的交易日>"},
              {"key":"bench","symbol":"SPY","interval":"1d","start_date":"<两年前>","end_date":"<最近一个已收盘的交易日>"},
              {"key":"financials","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"NetIncome","basis":"annual","period_count":4},{"metric":"DilutedEPS","basis":"annual","period_count":4},{"metric":"OperatingCashFlow","basis":"ttm"},{"metric":"CapitalExpenditures","basis":"ttm"},{"metric":"ShareBasedCompensation","basis":"ttm"}]},

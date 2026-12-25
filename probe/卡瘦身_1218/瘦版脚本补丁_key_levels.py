@@ -630,7 +630,8 @@ def _say_hold(o):
             elif px >= tgt:
                 head = "**到目标了，先卖 %d 股。**现价 %s，目标是 %s。剩下 %d 股，止损提到你的买入价 %s。" % (up["先平"], px, tgt, up["剩下"], cost)
             else:
-                head = "**先拿着，止损还是原来那条：%s。**" % stop
+                g_ = (px - cost) * n                  # V0.30.37：照计划买的也说现在赚亏多少（工单 C-1225-13）
+                head = "**先拿着，止损还是原来那条：%s。**你 %s 买的，现价 %s，现在%s %s 美元。" % (stop, cost, px, "赚" if g_ >= 0 else "亏", _m0(abs(g_)))
             L = [head, "", "- **往下：** %s %s，%d 股全卖，大约亏 %s 美元。" % ("收盘价低于" if close else "跌到", stop, n, _m0(abs(stop - cost) * n)),
                  "- **往上：** 涨到 %s，先卖 %d 股，大约赚 %s 美元；剩下 %d 股，止损提到你的买入价 %s。" % (tgt, up["先平"], _m0((tgt - cost) * up["先平"]), up["剩下"], cost)]
             return "\n".join(L)

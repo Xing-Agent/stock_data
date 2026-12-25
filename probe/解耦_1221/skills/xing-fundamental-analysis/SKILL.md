@@ -40,7 +40,7 @@ display_description: 公司靠什么赚钱、财务质量、和同行比
 {"code":"import fin_run\n\ndef main(data, params):\n    return fin_run.main(data, params)\n",
  "datasets":[{"key":"fin_NVDA","type":"financial","symbol":"NVDA","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"ShareBasedCompensation","basis":"annual","period_count":1},{"metric":"NetIncome","basis":"ttm"},{"metric":"OperatingCashFlow","basis":"ttm"},{"metric":"CapitalExpenditures","basis":"ttm"}]},
              {"key":"finq_NVDA","type":"financial","symbol":"NVDA","financial_inputs":[{"metric":"Revenue","basis":"quarterly","period_count":5},{"metric":"NetIncome","basis":"quarterly","period_count":5},{"metric":"GrossProfit","basis":"quarterly","period_count":5},{"metric":"OperatingIncome","basis":"quarterly","period_count":5},{"metric":"ShareBasedCompensation","basis":"quarterly","period_count":5}]},
-             {"key":"market_NVDA","symbol":"NVDA","interval":"1d","start_date":"<一个月前>","end_date":"<最近一个已收盘的交易日>"},
+             {"key":"market_NVDA","symbol":"NVDA","interval":"1d","include_actions":true,"start_date":"<半年前>","end_date":"<最近一个已收盘的交易日>"},
              …AMD 同样三份…],
  "params_json":"{\"mode\":\"compare\",\"symbols\":[\"NVDA\",\"AMD\"],\"lang\":\"zh\"}",
  "source_skill_files":["skills/xing-fundamental-analysis/scripts/fin_run.py"]}

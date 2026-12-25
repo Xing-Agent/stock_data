@@ -40,6 +40,80 @@ def _f(x):
         return None
 
 
+def _splits(mk):
+    """这份日线里有几次拆股：平台给了 actions 就用它；没给，就认「一夜之间掉成整数分之一」。返回 [(日期, 比例)]。"""
+    if not isinstance(mk, dict):
+        return []
+    if mk.get("actions") is not None:
+        return sorted((str(e.get("effective_date"))[:10], _f(e.get("split_coefficient"))) for e in mk["actions"]
+                      if isinstance(e, dict) and e.get("action_type") == "split" and e.get("effective_date") and _f(e.get("split_coefficient")) and _f(e["split_coefficient"]) != 1)
+    out, bs = [], sorted((b for b in _bars(mk) if isinstance(b, dict) and _f(b.get("close"))), key=lambda b: str(b.get("date")))
+    for a, b in zip(bs, bs[1:]):
+        r = _f(a["close"]) / (_f(b.get("open")) or _f(b["close"]))
+        if r >= 2.8 and abs(r - round(r)) / r < 0.05:      # 2 拆 1 和真的腰斩分不清，不猜
+            out.append((str(b.get("date"))[:10], float(round(r))))
+    return out
+
+
+def normalize(data):
+    """拆股对齐（V0.30.37，工单 C-1225-05：闪迪 1 拆 8 以后，股价换了、每股收益没换，市盈率算成 0.7 倍）。
+    日线：拆股前的价换成现在的口径。财报：拆股前交的，每股收益 ÷ 比例、股数 × 比例。返回新的一份，原来那份不动。"""
+    if not isinstance(data, dict) or data.get("_拆股对齐过"):
+        return data
+    out = dict(data)
+    out["_拆股对齐过"] = True
+    for k in list(data):
+        if k != "market" and not k.startswith("market_"):
+            continue
+        mk, sp = data[k], _splits(data[k])
+        if not sp:
+            continue
+        bars = []
+        for b in _bars(mk):
+            r = 1.0
+            for d, x in sp:
+                if str(b.get("date"))[:10] < d:
+                    r *= x
+            nb = dict(b)
+            for c in ("open", "high", "low", "close"):
+                if r != 1 and _f(nb.get(c)) is not None:
+                    nb[c] = _f(nb[c]) / r
+            if r != 1 and _f(nb.get("volume")) is not None:
+                nb["volume"] = _f(nb["volume"]) * r
+            bars.append(nb)
+        out[k] = dict(mk, bars=bars, actions=[])
+        sfx = k[len("market"):]
+        for fk in (["fin" + sfx, "finq" + sfx] if sfx else ["financials", "fin_q", "balance", "fin", "finq"]):
+            f = data.get(fk)
+            if not isinstance(f, dict) or not isinstance(f.get("fields"), dict):
+                continue
+            fd = {}
+            for m, rows in f["fields"].items():
+                per, cnt = m in ("DilutedEPS", "EarningsPerShareDiluted", "BasicEPS"), "Shares" in m
+                if not (per or cnt) or not isinstance(rows, list):
+                    fd[m] = rows
+                    continue
+                nr = []
+                for x in rows:
+                    v, r = _f(x.get("value")) if isinstance(x, dict) else None, 1.0
+                    if v is None:
+                        nr.append(x)
+                        continue
+                    known = str(x.get("filed_at") or "")[:10]
+                    if not known:                       # 没写哪天交的：季末以后 45 天当交表日
+                        try:
+                            known = (_dt.date.fromisoformat(str(x.get("period_end"))[:10]) + _dt.timedelta(days=45)).isoformat()
+                        except Exception:
+                            known = "9999"
+                    for d, s in sp:
+                        if known < d:
+                            r *= s
+                    nr.append(dict(x, value=v / r if per else v * r))
+                fd[m] = nr
+            out[fk] = dict(f, fields=fd)
+    return out
+
+
 def _bars(x):
     if isinstance(x, dict):
         for k in ("bars", "data", "rows", "candles", "items", "prices", "results"):
@@ -349,6 +423,7 @@ def _shares(fin, fq):
 
 def _quick(sym, data, p):
     """「值多少钱」快答：现价、最近四季每股收益和市盈率、一年高低点、营收增速，加上检索到的分析师平均目标价。"""
+    data = normalize(data)
     o = _one(sym, data)
     bars = o.pop("_bars")
     fq = data.get("finq_" + sym) or data.get("fin_q")
@@ -371,6 +446,10 @@ def _quick(sym, data, p):
             res["市盈率"] = "亏损，没有市盈率"
         elif px:
             res["市盈率"] = round(px / eps4, 1)
+            if px / eps4 < 2:                     # 不到 2 倍，多半是口径没对上，宁可不报
+                res["市盈率"] = None
+                res["市盈率没报"] = "算出来不到 2 倍，多半是拆股或口径没对上，先不报；不自己另算一个"
+        if res.get("市盈率"):
             res["市盈率只认这一个"] = "已经核过拆股和口径；不自己另算，不写第二个倍数，也不写「对不上」「另一计算结果」"
     band = None
     if p.get("_no_band"):
@@ -467,6 +546,7 @@ def _levels(sym, data, bars, p):
 
 def _company(sym, data, p):
     """「这家公司怎么样」：生意、贵不贵、走势和支撑压力，一次给全。"""
+    raw, data = data, normalize(data)
     q = _quick(sym, data, dict(p, _no_band=True))      # 只报市盈率，不报合理价：合理价只由估值那张给，免得两处不一样
     o = _one(sym, data)
     bars = o.pop("_bars")
@@ -479,7 +559,7 @@ def _company(sym, data, p):
     more = ["%s %s%%" % kv for kv in more if kv[1] is not None]
     if more:
         zh += "生意：" + "，".join(more) + "。"
-    lv = _levels(sym, data, bars, p)
+    lv = _levels(sym, raw, _bars(raw.get("market_" + sym) or raw.get("market")), p)      # 它自己会换拆股，给原始的
     if lv:
         res["走势和支撑压力"] = lv
         zh += "走势：" + str(lv.get("中文", ""))
@@ -531,9 +611,11 @@ def main(data=None, params=None):
         en = str(p.get("lang") or "").lower() == "en"
         res = {"模式": "财报速读" if mode == "earnings" else "并排比", "每家": []}
         zh = []
+        raw, data = data, normalize(data)
         for s in syms:
-            o = _one(s, data)
-            bars = o.pop("_bars")
+            o = _one(s, raw if mode == "earnings" else data)      # 财报那天报的每股收益要和当时的预期比，用当时的口径
+            o.pop("_bars")
+            bars = _bars(data.get("market_" + s) or data.get("market"))
             if mode == "earnings":
                 c = (p.get("consensus") or {}).get(s) or {}
                 g_ = (p.get("guidance") or {}).get(s) or {}
@@ -602,6 +684,7 @@ def main(data=None, params=None):
                          "- **毛利率：** %s" % ("%s%%%s" % (o["毛利率"], "，去年同季 %s%%" % o["毛利率去年同季"] if o.get("毛利率去年同季") is not None else "") if o.get("毛利率") is not None else "没取到（补查后写；公司不单列就说不单列）"),
                          "- **下一季怎么说：** （公司给的指引：营收增长多少、毛利率多少，比市场预期高还是低、比这季好还是差。这一条常常比当季数更要紧）",
                          "- **股价反应：** %s" % ("财报后 %s 收盘 %s" % (rr["看的交易日"], rr["涨跌"]) if rr and rr.get("涨跌") else "（没取到就写没取到）"),
+                         ] + (["- **数从哪来：** 市场预期来自%s%s。" % (vs["预期来源"], ("；下季指引来自" + str(g["source"])) if g.get("source") else "")] if isinstance(vs, dict) and vs.get("预期来源") else []) + [
                          "", "**拉动的是：** （哪块业务，一句话）", "**要小心的是：** （最大的疑点：下季毛利率往下、哪块业务放慢、利润里有没有一次性的钱，一句话）"]
                     o["回答就照这个写（分段、分行照抄；括号里的你来填，数字一个不改）"] = "\n".join(L)
                 except Exception:
