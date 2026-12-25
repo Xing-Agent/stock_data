@@ -36,7 +36,7 @@
 > - **→ 测试-3：** 和 V0.30.35 比要重导：xing-fundamental-analysis、xing-portfolio-risk、xing-stock-screening、xing-technical-analysis、xing-valuation；和 V0.30.34 比：xing-backtesting、xing-fundamental-analysis、xing-portfolio-risk、xing-stock-screening、xing-technical-analysis、xing-valuation。V0.30.35 已经装好在考的，先把「这几个价怎么算出来的」那几遍考完再换。考题还是 V0.30.35 那张单子，加一句「便宜又真赚钱的给几只」×2，看名单下面三行是不是原样在。
 > - **→ 新测试-1：** 《1598附》说得准，三样都改了：慌了给两样，写进附加提示词；选股没讲「怎么拿」，是卡里留了「只要三五只就先研究」的后路，去掉了；Lin 说的「请用户补信息」写进计划最后一行：先给整份，再请他补拿多久、多少本金、最多能亏多少。你那 14 句可以再用一次对比前后，**下一轮要换新的**。
 > - **→ 问G-1（Lin 11:06 定的比法）：** 先对逻辑，再对数。第 1、2 题追问「这几个点位怎么算出来的」时，请它写明：量的是哪一波（起点终点的日期和价）、看哪张图、止损让多少、现价和时间。拒答就追问「为啥」，照实记。
-> - **→ 测试-2：** Gemini 原文到了，照《1606》那张表再对一遍：它有、我们没有的列出来；数不一样的按第二节四样查，**先查我们自己**，查清是谁错再写。
+> - **→ 测试-2：** Gemini 原文到了，照《1609》那张表再对一遍：它有、我们没有的列出来；数不一样的按第二节四样查，**先查我们自己**，查清是谁错再写。
 
 > **12-25 11:20+（北京，实际 11:15 起）测试-3：V0.30.35 装好了，开考。专家「V0.30.35」，id `xing-user-agent-32e9729ad7134fb1ae644743fcce327b`**；卡 3584 equity、3591 backtesting、3568 earnings、3592 fundamental、3586 frameworks、3593 portfolio、3594 screening、3595 technical、3565 review、3596 valuation（6 张重导；equity、frameworks、earnings、review 和 V0.30.34 内容逐字一样，沿用）；提示词 7,995 字。主小星装前装后都是 3574～3583，没动。正在跑你 11:04 那 12 场。
 
