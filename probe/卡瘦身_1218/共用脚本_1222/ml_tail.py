@@ -33,15 +33,17 @@ def _say_pick(rows, risk):
     L, ok, wait = [], [], []
     for s, t in rows:
         g = lambda q: (_re.search(q, t) or [None, None])[1]
-        px, stop, tgt, n = g(r"现价 ([\d.]+)"), g(r"(?:跌到|收盘价低于) ([\d.]+) 就卖"), g(r"涨到 ([\d.]+) 先卖一半"), g(r"买 (\d+) 股")
-        z = _re.search(r"(?:等它跌到|就在) ([\d.]+)～([\d.]+)", t)
-        z1 = None if z else g(r"等它跌到 ([\d.]+) 附近")
-        up = g(r"收盘价?(?:超过|重新涨过|涨过) ([\d.]+)")
+        px, stop, tgt, n = g(r"现价 (\d+(?:\.\d+)?)"), g(r"(?:跌到|收盘价低于) (\d+(?:\.\d+)?) 就卖"), g(r"涨到 (\d+(?:\.\d+)?) 先卖一半"), g(r"买 (\d+) 股")
+        z = _re.search(r"(?:等它跌到|就在) (\d+(?:\.\d+)?)～(\d+(?:\.\d+)?)", t)
+        z1 = None if z else g(r"等它跌到 (\d+(?:\.\d+)?) 附近")
+        up = g(r"收盘价?(?:超过|重新涨过|涨过) (\d+(?:\.\d+)?)")
         if px and stop and tgt and n and int(n) > 0 and (z or z1) and not t.startswith(("**现在别买", "**现在没有")):
             hi = float(z[2]) if z else float(z1)
             weak = "小仓位" in t[:80]
             (wait if weak else ok).append((abs(float(px) / hi - 1), s))
             L.append("- **%s：** 现价 %s，%s，买 %s 股。%s %s 就走，大约亏 %s 美元；涨到 %s 先卖一半。%s" % (s, px, ("等它跌到 %s" % ("%s～%s" % (z[1], z[2]) if z else z1 + " 附近")) if float(px) > hi else "已经到了能买的价", n, "收盘低于" if weak else "跌到", stop, _m0(int(n) * (hi - float(stop))), tgt, "它还在跌，只能小试。" if weak else ""))
+        elif "正在被收购" in t[:60]:
+            L.append("- **%s：** 不买。它看着像正在被收购，价格钉住了，涨幅是过去的。先查一下有没有这回事。" % s)
         else:
             wait.append((9, s))
             L.append("- **%s：** 现价 %s，现在没有好买点，先不买。%s" % (s, px or "没取到", "收盘涨过 %s 再来看。" % up if up else ""))

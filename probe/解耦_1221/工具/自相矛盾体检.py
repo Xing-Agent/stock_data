@@ -22,6 +22,11 @@ for sd in range(1, N + 1):
     for w in ({"who": "retire"}, {"weight_pct": 60}):   # 12-25 晚：退休、重仓的那份写好了，后面又把短线计划放回去
         r9 = RAW(json.loads(json.dumps(D, default=str)), dict(w, symbol="N", lang="zh", need="buy")); s9 = json.dumps(r9, ensure_ascii=False)
         chk("退休、重仓：结果里没有短线买入计划", "chart_plan" not in r9 and "先卖一半，剩下的把止损提到你的买入价" not in s9 and "1 小时" not in s9, sd, w)
+    if sd <= 5:                                       # 12-26：VTI 被叫去「等下一季财报」、收购票照给买点、报价比收盘多两位小数变成 40.01.01
+        for f9, w9 in (("VTI", "need"), ("QQQ", "need"), ("XLK", "need")):
+            s9 = json.dumps(RAW(json.loads(json.dumps(D, default=str)), dict(symbol=f9, need="buy", horizon="long", lang="zh")), ensure_ascii=False)
+            chk("基金：不提财报和营收", "下一份财报" not in s9 and "营收连着" not in s9, sd, f9)
+    chk("没有两个小数点的数", not re.search(r"\d+\.\d+\.\d", json.dumps(K._one_px("现价 %s，现价 %s" % (px, int(px)), px, 1, int(px)), ensure_ascii=False)), sd, px)
     b = run(need="buy"); L = run(need="buy", horizon="long"); st = run(need="stage")
     m = re.search(r"等它跌到 %s～%s" % (num, num), b); lo, hi = (float(m[1]), float(m[2])) if m else (g(r"等它跌到 %s 附近" % num, b),) * 2
     stop, tgt = g(r"止损：\*\* (?:跌到|收盘价低于) %s 就卖" % num, b), g(r"涨到 %s 先卖一半" % num, b)

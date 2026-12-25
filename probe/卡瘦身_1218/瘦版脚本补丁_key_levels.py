@@ -111,7 +111,7 @@ def _one_px(x, px, mx, old=None):
     if isinstance(x, str):
         if old is not None and r2(old) != r2(px):
             o_ = _re.escape(str(r2(old)))
-            x = _re.sub(r"(现价 ?|current price of |price is |Price is |the price \(|Price )" + o_ + r"(?![0-9])", lambda m: m.group(1) + str(r2(px)), x)
+            x = _re.sub(r"(现价 ?|current price of |price is |Price is |the price \(|Price )" + o_ + r"(?!\.?[0-9])", lambda m: m.group(1) + str(r2(px)), x)
         if mx:
             x = _re.sub(r"按现价 [0-9.]+，现金最多买得起约 \d+ 股", "按现价 %s，现金最多买得起约 %d 股" % (r2(px), mx), x)
             x = _re.sub(r"按现价 [0-9.]+ 最多够买 \d+ 股", "按现价 %s 最多够买 %d 股" % (r2(px), mx), x)
@@ -559,6 +559,11 @@ def _say_who(who, full, p, plan):
     except Exception:
         cap = 100000.0
     who_ = "你 %s美元" % ("%g 万" % (cap / 1e4) if cap >= 1e4 else "%g " % cap) if p.get("capital") else "按 10 万美元"
+    if who == "retire" and _sym9(p) in _BROAD9:
+        n = int(cap * .5 / 3 / px)
+        return "\n".join(["**养老钱可以买它，最多放一半，分三个月买完。**现价 %s。" % r2(px), "", "**怎么买**", "- **放多少：** %s的养老钱，这只加上别的股票，一共最多 %s 美元。" % (who_, _m0(cap * .5)),
+            "- **分三次：** 每月一次，每次约 %s 美元，%d 股。%s" % (_m0(cap * .5 / 3), n, "大盘还没站稳，先放第一笔，后面等标普连着十天收在 200 日线上面再放。" if _RK[0] < .005 else ""), "- **另一半：** 放短期国债 ETF（SGOV），要用钱时从这里拿。", "",
+            "**最惨会怎样：** 按 2008 年那种跌法，会少约 %s 美元。这个数你受不了，就再少放。" % _m0(cap * .5 * .55), "", "**平时怎么管：** 不用看，一年调一次，把比例调回一半对一半。", "", "**记住一句：** 养老的钱，先保证够用，再想多赚。", "", "**告诉我：** 这笔钱哪年开始用。五年内要用的，那部分别买股票。"])
     if who == "retire":
         n = int(cap * .10 / 3 / px)
         cut = _re.search(r"价格跌破 ([\d.]+)", _say_long(full, p) or "")
@@ -635,8 +640,66 @@ def _say_keep(o):
     return "\n".join(keep), "\n".join(allout)
 
 
+_BROAD9 = set("SPY VOO IVV SPLG VTI ITOT SCHB VT VXUS VEA QQQ QQQM RSP DIA SCHD VYM VIG".split())
+_BOND9 = set("SGOV BIL SHV SHY IEF TLT BND AGG".split())
+_LEV9 = set("TQQQ SQQQ SOXL SOXS UPRO SPXU SPXL SPXS TNA TZA UDOW SDOW LABU LABD TECL TECS FNGU FNGD NVDL TSLL KORU YINN YANG QLD SSO PSQ SH".split())
+
+
+def _sym9(p):
+    return str(p.get("symbol") or p.get("_symbol") or "").upper().strip()
+
+
+def _say_fund(full, p):
+    """长期拿基金（V0.30.52，《1620附》九：VTI 被当成单只股票，叫人「等 VTI 下一季财报」「最多放四分之一」。基金没有财报）。不是基金就返回 None。"""
+    s, px = _sym9(p), _px(full)
+    if s in _LEV9:
+        return "**别长期拿它，这是带杠杆或反着做的基金。**现价 %s。\n\n**为什么：** 它每天重新算一次倍数，拿得越久磨得越多。指数今天跌 10%%、明天涨 10%%，指数只亏 1%%，两倍的那只已经亏 4%%。\n\n**那怎么办：** 想长期拿，换成不带杠杆的，比如 SPY、VTI。真想用它，只做几天，跌到止损当天就走。\n\n**记住一句：** 杠杆是用来做几天的，不是用来拿几年的。" % r2(px)
+    if s in _BOND9:
+        return "**可以拿，但它是放钱、垫底的，不是拿来赚大钱的。**现价 %s。\n\n**怎么用**\n- **一年内要用的钱：** 放短期国债（SGOV、BIL），几乎不晃，有利息。\n- **垫底的钱：** 和股票搭着放，股票大跌的时候有东西可以卖。\n- **长期国债（TLT）不一样：** 利率一涨，它也会跌两三成，别当存款。\n\n**记住一句：** 债是让你睡得着的，股票才是拿来长的。" % r2(px)
+    broad = s in _BROAD9
+    if not broad and infer_kind(p) != "etf":
+        return None
+    try:
+        cap = float(p.get("capital") or 100000)
+    except Exception:
+        cap = 100000.0
+    D = full.get("_D") or []
+    c = [b["close"] for b in D]
+    m = sum(c[-200:]) / 200 if len(c) >= 200 else None
+    weak = (_RK[0] < .005 and len(_RK) == 1) or (m is not None and px < m)
+    part = cap * (.9 if broad else .25)
+    n = int(part / 3 / px) if px > 0 else 0
+    who = "你 %s美元" % ("%g 万" % (cap / 1e4) if cap >= 1e4 else "%g " % cap) if p.get("capital") else "按 10 万美元长期不用的钱"
+    o = ["**%s**现价 %s。" % ("可以长期拿，分三个月买完，不用挑日子。" if broad else "可以拿，但它只押一个行业，最多放四分之一，分三次买。", r2(px)), "", "**怎么买**",
+         "- **放多少：** %s，这只最多放 %s 美元%s。" % (who, _m0(part), "，剩下的放短期国债 ETF（SGOV）备着" if broad else "，其余放全市场基金"),
+         "- **分三次：** 每月一次，每次约 %s 美元%s。" % (_m0(part / 3), "，%d 股" % n if n else ""),
+         "- **现在：** %s" % ("大盘还没站稳，先放第一笔。后面两笔，等标普连着十天收在 200 日线上面再放。" if weak else "大盘还稳，第一笔现在就能放，后面两笔按月放。"), "",
+         "**什么时候动它**", "- **平时：** 不用看，涨跌都不动。它%s，没有财报要等。" % ("是一篮子几百上千家公司" if broad else "是一篮子同行业的公司"),
+         "- **一年看一次：** 涨多了、比原来的比例高出一成，就减回来。", "- **要用钱：** 提前一年，把那部分换成短期国债。", "",
+         "**最惨会怎样：** %s真碰上，%s 美元会剩下约 %s 美元。受不了，就少放点。" % ("2008 年那次，美股跌掉五成半。" if broad else "一个行业跌起来，比大盘更狠，五六成都有过。", _m0(part), _m0(part * .45))]
+    if s in ("QQQ", "QQQM"):
+        o += ["", "**它和 SPY 不一样：** 一半左右是科技股，涨得快，跌得也深。想稳一点，和 SPY 各放一半。"]
+    return "\n".join(o + ["", "**记住一句：** 宽基靠的是拿得久，不是买得巧。" if broad else "**记住一句：** 行业有好有坏，别把家底押在一个行业上。"])
+
+
+def _pinned(full, p):
+    """价格被收购价钉住了（V0.30.52）：PTC 被施耐德按每股 205 美元现金收购，每天几乎不动，《1634》《1636》还叫人「等跌到 194.44 买、涨到 197.15 卖一半」。
+    认法：最近 20 天高低差不到 3%、一天平均走不到 0.8%，而且一年内有过一天跳涨 12% 以上。只认个股。"""
+    try:
+        D, px = full.get("_D") or [], _px(full)
+        if len(D) < 60 or infer_kind(p) != "stock" or _sym9(p) in _BROAD9 | _BOND9:
+            return False
+        L = D[-20:]
+        return (max(b["high"] for b in L) - min(b["low"] for b in L)) < .03 * px and float(full.get("ATR14") or 9e9) < .008 * px and any(b["close"] > a["close"] * 1.12 for a, b in zip(D[-251:-20], D[-250:-19]))
+    except Exception:
+        return False
+
+
 def _say_long(full, p):
     """想长期拿的（吃分红、拿几年）怎么买（V0.30.38，工单 C-1225-30：想吃分红的人拿到短线单子，涨 6% 就叫卖一半）。"""
+    fd_ = _say_fund(full, p)
+    if fd_:
+        return fd_
     D, px = full.get("_D") or [], _px(full)
     if len(D) < 60 or px <= 0:
         return None
@@ -751,6 +814,8 @@ def _say_plan(full, six, sp, dead, p, times=None, watch=None):
     if full.get("_thin") and not sp:
         h = full["_thin"]
         b, s, t = float(h["买点"]), float(h["止损"]), float(h["第一目标"])
+        if h.get("_钉"):
+            return ("**先别买，它看着像正在被收购，价格已经钉住了。**现价 %s。\n\n**怎么看出来的：** 它之前有一天跳涨了一大截，最近二十天却几乎不动，一天平均只走 %s。有人出了固定的价要买下整家公司，常常就是这样。\n\n**为什么不买：** 收购价就是天花板，往上最多赚那一点点差价；万一收购黄了，会一下子跌回原来的价。赚小的，亏大的。\n\n**先查一件事：** 搜「公司名 收购」，看有没有这回事、每股出价多少。没有这回事，再来问我。\n\n**手里已经有的：** 价格离收购价很近，就可以卖掉，把钱拿去做别的。\n\n**记住一句：** 被收购的票，涨幅是过去的，不是将来的。" % (r2(px), r2(float(full.get("ATR14") or 0))))
         if h.get("_小"):
             return "**现在没有合适的买点，先等等。**现价 %s。%s" % (r2(px), ("\n\n**大方向：** " + tr) if tr else "") + "\n\n**为什么：** 最近这一小段只涨到 %s，止损只能放在 %s，离得太近。它平常一天要走 %s，晃一下就把你扫出去了。" % (r2(t), r2(s), r2(float(full.get("ATR14") or 0))) + (
                 "\n\n**什么时候再看：** 收盘价超过 %s，走出像样的一段，再来问我，我按新的走势给你算。" % r2(watch or t)) + _if_up(full, p, float(watch or t)) + "\n\n**记住一句：** 没有好位置的时候，不买也是一种操作。"
@@ -893,7 +958,7 @@ def _say_hold(o):
             return "\n".join(["**先拿着。长期拿，就只看一条线：收盘低于 %s。**%s现价 %s%s。" % (ln_, "成本 %s，" % cost if cost else "", px, "，现在%s %s 美元（%s）" % ("赚" if fl["金额"] >= 0 else "亏", _m0(abs(fl["金额"])), fl["百分比"]) if fl and cost else ""), "",
                               "- **往下：** 收盘低于 %s，先卖一半（%d 股），另一半留着。再把买它的理由看一遍，理由没了才全走。" % (ln_, n // 2 if n > 1 else n),
                               "- **往上：** 涨一点不用卖。它涨到超过账户四分之一，再减回来。",
-                              "- **先看生意：** 营收连着两季往下、分红砍了，就把理由重新看一遍，别一看到就卖。我们试过，那样多半卖在低处。"] + (["", "**为什么是这条线：** " + _why_line(o)] if _why_line(o) else []) + ["", "**记住一句：** 长期拿的股票，看的是生意，不是每天的价。"])
+                              ("- **它是基金：** 没有财报要看，一年调一次比例就行。" if o.get("_基金") else "- **先看生意：** 营收连着两季往下、分红砍了，就把理由重新看一遍，别一看到就卖。我们试过，那样多半卖在低处。")] + (["", "**为什么是这条线：** " + _why_line(o)] if _why_line(o) else []) + ["", "**记住一句：** 长期拿的股票，看的是生意，不是每天的价。"])
         if cap:
             L.append("**先卖 %d 股，留 %d 股。**这只现在占你账户的 %s，太重了，一只最好别超过 %s。" % (cap["建议先减"], cap["减完剩"], cap["现在"], cap["单只上限"]))
             n = cap["减完剩"]
@@ -1311,7 +1376,7 @@ def _holding(full, shares, cost, capital=0):
     if trail >= up - a:
         trail = r2(up - 2 * a)
     _old_trail = line     # v0.19c：到了上方那一档时已经是赚的，剩下的止损挪到成本（不看现在赚没赚，《942》F7）
-    o = {"_long": bool(full.get("_long")), "现价": r2(last), "股数": n, "往上": {"到": up, "这是": up_why, "先平": half, "剩下": rest, "剩下的止损挪到": trail, "之后往上提": r2(3 * a)}, "_tr": str(full.get("_week") or "")}
+    o = {"_基金": full.get("_sym9") in _BROAD9 | _ETFS, "_long": bool(full.get("_long")), "现价": r2(last), "股数": n, "往上": {"到": up, "这是": up_why, "先平": half, "剩下": rest, "剩下的止损挪到": trail, "之后往上提": r2(3 * a)}, "_tr": str(full.get("_week") or "")}
     if void is not None:
         o["往下"] = {"第一道（保护线）": {"收盘跌破": line, "先走": half, "剩下": rest},
                    "第二道（和打法里的作废线是同一条）": {"收盘跌破": void, "剩下的全走": rest}}
@@ -1367,7 +1432,7 @@ def _holding(full, shares, cost, capital=0):
     }
     try:                                          # v0.4：说了账户有多少钱，而且这一只超过单只 25%：顺手说减到多少
         cap = float(capital or 0)
-        if cap > 0 and n * last > 0.25 * cap:
+        if cap > 0 and n * last > 0.25 * cap and full.get("_sym9") not in _BROAD9 | _BOND9:
             keep = int(0.25 * cap // last)
             cut = n - keep
             if cut > 0:
@@ -1678,6 +1743,7 @@ def main(data, params=None):
         full["_近线"] = (lambda ln, lp_: _near_line(data, full, ln, lp_)) if not coin else None
         full["_D"] = [] if coin else _dbars(data)
         full["_long"], full["_win"] = long_ and not coin, win_p
+        full["_sym9"] = _sym9(p)
         full["_week"] = _week_line(data)
         full["_bench"] = _bench_line(data) if not coin and str(p.get("symbol", "")).upper() not in ("SPY", "VOO", "IVV") else ""
         try:
@@ -1864,13 +1930,15 @@ def main(data, params=None):
                     z5, s5, t5 = n5(six.get("等待区"))[:2], n5(six.get("止损"))[:1], n5(six.get("第一目标"))[:1]
                     if len(z5) == 2 and s5 and t5 and 0 < max(z5) - s5[0] < 0.5 * float(full.get("ATR14") or 0):
                         full["_thin"] = {"买点": r2(max(z5)), "止损": r2(s5[0]), "第一目标": r2(t5[0]), "_小": 1}
+                if _pinned(full, p):
+                    sp, full["_thin"] = None, {"买点": r2(_px(full)), "止损": r2(_px(full)), "第一目标": r2(_px(full)), "_钉": 1}
                 th_ = full.get("_thin") if not sp else None
                 if th_:
                     six = dead = None
                 full["_six"], full["_sp"] = six, sp
                 zs, es = [], []
                 if th_:
-                    zs.append("现在没有好买点：最近这一小段涨得太少，止损只能放得很近，平常晃一下就被扫掉。" if th_.get("_小") else "现在别买，不划算：它还在跌，就算等到下面的 %s 再买，涨到 %s 每股%s赚 %s，错了每股要亏 %s，赚头太薄。" % (th_["买点"], th_["第一目标"], "只" if th_["第一目标"] - th_["买点"] < th_["买点"] - th_["止损"] else "能", r2(th_["第一目标"] - th_["买点"]), r2(th_["买点"] - th_["止损"])))
+                    zs.append("先别买：价格几乎不动，多半是正在被收购，涨不上去了。" if th_.get("_钉") else "现在没有好买点：最近这一小段涨得太少，止损只能放得很近，平常晃一下就被扫掉。" if th_.get("_小") else "现在别买，不划算：它还在跌，就算等到下面的 %s 再买，涨到 %s 每股%s赚 %s，错了每股要亏 %s，赚头太薄。" % (th_["买点"], th_["第一目标"], "只" if th_["第一目标"] - th_["买点"] < th_["买点"] - th_["止损"] else "能", r2(th_["第一目标"] - th_["买点"]), r2(th_["买点"] - th_["止损"])))
                     es.append("Do not buy now: even waiting for %s, the first target %s pays only %s a share against %s at risk." % (th_["买点"], th_["第一目标"], r2(th_["第一目标"] - th_["买点"]), r2(th_["买点"] - th_["止损"])))
                     if isinstance(out.get("计划"), dict):
                         out["计划"] = {k: v for k, v in out["计划"].items() if k != "long"}
@@ -2049,7 +2117,7 @@ def main(data, params=None):
             pass
         try:                                      # V0.30.44：说了自己是谁，按这个人给
             try:
-                if wp_ and float(wp_) > 25 and need == "buy" and not hold and who9_ != "retire":
+                if wp_ and float(wp_) > 25 and _sym9(p) not in _BROAD9 | _BOND9 and need == "buy" and not hold and who9_ != "retire":
                     who9_ = "heavy%g" % float(wp_)
                     rh_ = _MAIN9(data, {"symbol": p.get("symbol"), "need": "stop", "shares": 100, "lang": "zh", "_raw": 1})
                     mh_ = _re.search(r"收盘(?:价)?低于 ([\d.]+)", str(rh_))
@@ -2130,6 +2198,8 @@ def main(data, params=None):
                     out = {"回答就照这个写（分段、分行、每个数字都照抄；他问得再短、再窄，也整份发，一行都不删）": v_, "追问才看（第一次回答不用，别从这里挑句子另写）": out}
         except Exception:
             pass
+        if chart and isinstance(full.get("_thin"), dict) and (full["_thin"].get("_小") or full["_thin"].get("_钉")) and need == "buy":
+            chart = dict(chart, plans=[])          # 说了别买，图上也不画买点
         if chart:
             out["chart_plan"] = chart
         return out
