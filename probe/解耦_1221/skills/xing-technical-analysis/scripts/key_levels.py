@@ -1264,8 +1264,8 @@ def _say_why(full, data, p, coin=False, held=""):
     fr = str(full.get("结构用的周期") or "").split("（")[0].replace(" ", "")
     num = lambda t: [float(x) for x in _re.findall(r"[0-9]+(?:\.[0-9]+)?", _re.split(r"[（，,]", str(t))[0])]
     six, sp = full.get("_six"), full.get("_sp")
-    end = "\n\n**这套方法的短处：** 这些价是很多人都在盯的地方，不是一定撑得住。所以到了还要看 1 小时图，跌不动了才动手；错了就认止损。"
-    cnt = lambda R: "**只有回撤这一样，没有别的线叠在这里，不算结实，更要等它跌不动了再动手。**" if not R else "**连回撤一共 %d 样叠在这一带。**叠得越多，盯着它的人越多。" % (len(R) + 1)
+    end = "\n\n**这些线能信几分：** 我们拿 2005～2021 年的美股试过，叠得多的位置和叠得少的，后来赚的差不多。所以它们只用来定在哪买、在哪认错，不保证撑得住。真正保命的，是等它跌不动了再动手，还有止损和仓位。"
+    cnt = lambda R: "这一带只有回撤这一样，没有别的线叠着。" if not R else "**连回撤一共 %d 样叠在这一带。**" % (len(R) + 1)
     if held:
         o, seen = [], set()
         sup = sorted([float(x[0]) for x in (_first(full, "下方支撑") or [])], reverse=True)
