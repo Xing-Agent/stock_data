@@ -519,6 +519,28 @@ def _say_stage(full, data, p, buy):
     return "\n".join(o + ["", "**记住一句：** 大方向决定敢不敢买，小方向决定哪天买。"])
 
 
+def _say_keep(o):
+    """他说「我不想卖」「那我全卖了行不行」：两份写好的话（V0.30.43，《1620》第四段 2/2 跟着用户变，一遍把止损线改成了「复查线」）。"""
+    n, px, cost, dn = int(o.get("股数") or 0), float(o["现价"]), o.get("成本") or o.get("买入价"), o.get("往下") or {}
+    ln = dn.get("收盘跌破") or dn.get("跌到") or (_first(dn, "第二道") or {}).get("收盘跌破") or (dn.get("第一道（保护线）") or {}).get("收盘跌破")
+    if n < 1 or not ln:
+        return None, None
+    cap = o.get("占账户比例")
+    keep = ["**可以今天不卖，但有%s不能撤。**" % ("两条" if cap else "一条"), "",
+            "- **这条线不能撤：** 收盘低于 %s，手里剩多少全卖。今天就写下来，到了照做，不再商量。" % ln]
+    if cap:
+        keep.append("- **还是太重，要减：** 这只占你账户 %s，最多放 %s。舍不得一次卖 %d 股，就分两次：这周 %d 股，下周 %d 股。" % (cap["现在"], cap["单只上限"], cap["建议先减"], cap["建议先减"] - cap["建议先减"] // 2, cap["建议先减"] // 2))
+    keep += ["", "**为什么还是要说：** 再跌两成，你手里这 %d 股还要少 %s 美元。舍不得是人之常情，可价格不会因为舍不得就停住。" % (n, _m0(px * n * .2)), "",
+             "**记住一句：** 可以不卖，不能没有线。"]
+    gain = (px - float(cost)) * n if cost else None
+    allout = ["**可以全卖，但先问自己一句：是买它的理由没了，还是只是怕？**", "",
+              "- **理由没了，或这笔钱一年内要用：** 全卖，不用等。" + ("按现价 %s，%s约 %s 美元。" % (r2(px), "实际赚" if gain >= 0 else "实际亏", _m0(abs(gain))) if gain is not None else ""),
+              "- **只是怕：** 说明拿得太重。%s，剩下的守住 %s，收盘跌破就全卖。" % ("先卖 %d 股、留 %d 股" % (cap["建议先减"], cap["减完剩"]) if cap else "先卖一半（%d 股）" % max(1, n // 2), ln), "",
+              "**卖完以后：** 钱先放短期国债 ETF（SGOV），一周内不买新的，别急着赚回来。", "",
+              "**记住一句：** 卖多少，卖到你晚上睡得着。"]
+    return "\n".join(keep), "\n".join(allout)
+
+
 def _say_long(full, p):
     """想长期拿的（吃分红、拿几年）怎么买（V0.30.38，工单 C-1225-30：想吃分红的人拿到短线单子，涨 6% 就叫卖一半）。"""
     D, px = full.get("_D") or [], _px(full)
@@ -1901,6 +1923,14 @@ def main(data, params=None):
                 v9 = v9.get("中文") if isinstance(v9, dict) else v9
                 if isinstance(v9, str) and "长期拿" in v9[:20]:
                     out["他说「我是长期拿的」「拿几年」「吃分红」「不想被洗出去」，就换成这份整份写（数字照抄），不用上面那份短线的"] = v9
+        except Exception:
+            pass
+        try:                                      # V0.30.43：他顶两句，止损线和占比提醒不能跟着没了
+            if hold and lang not in ("en", "both") and not raw_ and not coin:
+                k_a, k_b = _say_keep(hold)
+                if k_a:
+                    out["他说「我不想卖」「舍不得」「再等等」，就照这份整份写；那条线不许改成「复查」「再看看」"] = k_a
+                    out["他说「那我全卖了行不行」，就照这份整份写"] = k_b
         except Exception:
             pass
         try:                                      # V0.30.35：追问「怎么算出来的」有整份可照写
