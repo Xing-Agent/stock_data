@@ -1,0 +1,3481 @@
+"""关键价位（平台 execute_python 用）。同一份 K 线、同一组参数，算出来的价位永远一样。
+
+数据由平台按 datasets 注入：
+  data["market"]   日线（必须有）：bars（date, open, high, low, close, volume）和 actions（拆股、分红）。
+  data["intraday"] 5 分钟线（可以没有）：有就合成 1 小时、4 小时线，用 4 小时线找结构；没有就用日线找结构。
+脚本只算价位，不出「买 / 卖」的话。模型拿到结果以后照卡里的规矩写计划，不许改这里算出来的价位。
+「必须原样写进回答的话」这一项是拼好的整句（中文、英文各一组），回答里逐句照抄，一句不许少，价位不许改。
+
+params 可以给：
+  side        "auto"（默认，按日线行情定主做哪边）/ "long" / "short"
+  min_start   回踩最浅从哪一档起等，默认 0.382；BTC、ETH、KORU 传 0.5
+  strong_atr  这一段的幅度超过几倍 ATR 算强，默认 7.2；mid_atr 超过几倍算中，默认 4.6
+  swing_n     摆动点左右各几根确认，默认 5
+  leg_atr     一段走势至少要有几倍 ATR 才算一段，默认 3
+  box_bars    箱体看多少根，默认 120
+  as_of       只用到这一天（含）为止的日线，例如 "2021-12-31"；不给就用到最后一根
+"""
+import hashlib
+import json
+import datetime as _dt
+
+TIERS = [0.382, 0.5, 0.618]
+DEAD = 0.618   # 底线：收盘跌破回撤 0.618，这一段不再当回调看
+
+
+def _clean(bars):
+    """平台给的每根 K 线字段名可能不一样（date / datetime / timestamp / time / t），统一成 date；缺价格的丢掉。"""
+    out = []
+    for b in bars or []:
+        if not isinstance(b, dict):
+            continue
+        d = b.get("date") or b.get("datetime") or b.get("timestamp") or b.get("time") or b.get("t")
+        try:
+            row = {"date": str(d), "open": float(b["open"]), "high": float(b["high"]), "low": float(b["low"]), "close": float(b["close"]), "volume": float(b.get("volume") or 0)}
+        except (KeyError, TypeError, ValueError):
+            continue
+        if d is not None:
+            out.append(row)
+    return out
+
+
+def adjust_for_splits(bars, actions):
+    bars = sorted(_clean(bars), key=lambda b: b["date"])
+    splits = sorted(((str(e.get("effective_date")), float(e["split_coefficient"])) for e in (actions or [])
+                     if isinstance(e, dict) and e.get("action_type") == "split" and e.get("split_coefficient") and e.get("effective_date")), key=lambda x: x[0])
+    for day, ratio in splits:
+        if not ratio or ratio == 1:
+            continue
+        for b in bars:
+            if b["date"][:10] < day[:10]:
+                for k in ("open", "high", "low", "close"):
+                    b[k] = float(b[k]) / ratio
+                if b.get("volume") is not None:
+                    b["volume"] = float(b["volume"]) * ratio
+    for b in bars:
+        for k in ("open", "high", "low", "close"):
+            b[k] = float(b[k])
+        b["volume"] = float(b.get("volume") or 0)
+    return bars, [{"date": d, "ratio": r} for d, r in splits]
+
+
+def check_jumps(bars):
+    odd = []
+    for a, b in zip(bars, bars[1:]):
+        if a["close"] > 0:
+            chg = b["close"] / a["close"] - 1
+            if chg <= -0.4 or chg >= 1.0:
+                odd.append({"date": b["date"], "change_pct": round(chg * 100, 1)})
+    return odd
+
+
+def merge(bars, n):
+    """每 n 根合成 1 根，按天分开合，不满 n 根的尾巴单独成一根。"""
+    out, day, buf = [], None, []
+
+    def flush():
+        if buf:
+            out.append({"date": buf[-1]["date"], "open": buf[0]["open"], "close": buf[-1]["close"],
+                        "high": max(x["high"] for x in buf), "low": min(x["low"] for x in buf),
+                        "volume": sum(x["volume"] for x in buf)})
+    for b in bars:
+        d = b["date"][:10]
+        if d != day or len(buf) == n:
+            flush()
+            buf = []
+            day = d
+        buf.append(b)
+    flush()
+    return out
+
+
+def sma(vals, n, i):
+    return sum(vals[i - n + 1:i + 1]) / n if i >= n - 1 else None
+
+
+def atr(bars, n=14):
+    trs = []
+    for i, b in enumerate(bars):
+        pc = bars[i - 1]["close"] if i else b["close"]
+        trs.append(max(b["high"] - b["low"], abs(b["high"] - pc), abs(b["low"] - pc)))
+    return sum(trs[-n:]) / min(n, len(trs))
+
+
+def regime(bars):
+    """卡里的日线行情三分法。"""
+    c = [b["close"] for b in bars]
+    i = len(c) - 1
+    if i < 53:
+        return "数据不够"
+    m20, m50, m20p = sma(c, 20, i), sma(c, 50, i), sma(c, 20, i - 3)
+    if c[i] > m20 > m50 and m20 > m20p:
+        return "上涨"
+    if c[i] < m20 < m50 and m20 < m20p:
+        return "下跌"
+    return "震荡"
+
+
+def _bj(s):
+    """V0.30.30：平台给的是世界标准时间，直接截出来会被当成美东（《1569附3》：写成「美东 21:59」）。一律换成北京时间并写明。"""
+    try:
+        import datetime as _d
+        x = _d.datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+        if not x.tzinfo:
+            return str(s)[:10]
+        return x.astimezone(_d.timezone(_d.timedelta(hours=8))).strftime("北京时间 %Y-%m-%d %H:%M")
+    except Exception:
+        return str(s)[:10]
+
+
+def swings(bars, n):
+    """左右各 n 根确认过的摆动高点、低点。并列时取最早的一根。"""
+    hs, ls = [], []
+    for i in range(n, len(bars) - n):
+        win = bars[i - n:i + n + 1]
+        if bars[i]["high"] == max(x["high"] for x in win) and all(x["high"] < bars[i]["high"] for x in bars[i - n:i]):
+            hs.append(i)
+        if bars[i]["low"] == min(x["low"] for x in win) and all(x["low"] > bars[i]["low"] for x in bars[i - n:i]):
+            ls.append(i)
+    return hs, ls
+
+
+def zigzag(bars, hs, ls, min_move):
+    """把摆动点连成一段一段：相邻两个拐点至少差 min_move，同向的只留更极端的那个。"""
+    pts = sorted([(i, "H", bars[i]["high"]) for i in hs] + [(i, "L", bars[i]["low"]) for i in ls])
+    piv = []
+    for i, t, v in pts:
+        if not piv:
+            piv.append((i, t, v))
+            continue
+        pi, pt, pv = piv[-1]
+        if t == pt:
+            if (t == "H" and v > pv) or (t == "L" and v < pv):
+                piv[-1] = (i, t, v)
+        elif abs(v - pv) >= min_move:
+            piv.append((i, t, v))
+    return piv
+
+
+def cluster(levels, width):
+    """把靠得近（width 以内）的价位并成一档，返回 (中心价, 碰过几次, 最近一次的位置)。"""
+    out = []
+    for i, v in sorted(levels, key=lambda x: x[1]):
+        if out and v - out[-1]["hi"] <= width:
+            g = out[-1]
+            g["vals"].append(v)
+            g["hi"] = v
+            g["last"] = max(g["last"], i)
+        else:
+            out.append({"vals": [v], "hi": v, "last": i})
+    return [(sum(g["vals"]) / len(g["vals"]), len(g["vals"]), g["last"]) for g in out]
+
+
+def r2(x):
+    return None if x is None else round(x, 2)
+
+
+def _usd(x):
+    return "{:,.0f}".format(x)
+
+
+def _money(x):
+    return ("%d 万" % (x / 1e4)) if x >= 1e4 and x % 1e4 == 0 else "{:,.0f}".format(x)
+
+
+def plan(bars, side, a, p):
+    n, k = int(p.get("swing_n", 5)), float(p.get("leg_atr", 3))
+    min_start = float(p.get("min_start", 0.382))
+    hs, ls = swings(bars, n)
+    piv = zigzag(bars, hs, ls, k * a)
+    want_end, want_start = ("H", "L") if side == "long" else ("L", "H")
+    leg = None
+    for j in range(len(piv) - 1, 0, -1):
+        if piv[j][1] == want_end and piv[j - 1][1] == want_start:
+            leg = (piv[j - 1], piv[j])
+            break
+    if not leg:
+        return {"error": "没找到一段已确认的" + ("上涨段" if side == "long" else "下跌段")}
+    (si, _, sv), (ei, _, ev) = leg
+    # 价格已经越过这一段的终点（还在创新高 / 新低）：把终点顺延到之后的最高 / 最低点，标成「还没确认」
+    prov = False
+    if side == "long":
+        m = max(range(ei, len(bars)), key=lambda q: (bars[q]["high"], -q))
+        if bars[m]["high"] > ev:
+            ei, ev, prov = m, bars[m]["high"], True
+    else:
+        m = min(range(ei, len(bars)), key=lambda q: (bars[q]["low"], q))
+        if bars[m]["low"] < ev:
+            ei, ev, prov = m, bars[m]["low"], True
+    rng = abs(ev - sv)
+    after = bars[ei + 1:]
+    sign = -1 if side == "long" else 1          # 回踩的方向：做多往下，做空往上
+    lvl = lambda f: ev + sign * f * rng
+    if side == "long":
+        ext = min([b["low"] for b in after], default=ev)
+        depth = (ev - ext) / rng if rng else 0
+        cdepth = (ev - min([b["close"] for b in after], default=ev)) / rng if rng else 0
+    else:
+        ext = max([b["high"] for b in after], default=ev)
+        depth = (ext - ev) / rng if rng else 0
+        cdepth = (max([b["close"] for b in after], default=ev) - ev) / rng if rng else 0
+    # 前面这一段走得有多强：这一段的幅度是几倍 ATR（用这一段终点那天的 ATR）。强 → 回踩一般浅，从 0.382 起等；中 → 0.5；弱 → 0.618
+    t_leg, t_pb = ei - si, len(after)
+    a_end = atr(bars[:ei + 1]) or a
+    mult = rng / a_end if a_end else 0
+    strong, mid = float(p.get("strong_atr", 7.2)), float(p.get("mid_atr", 4.6))
+    grade = "强" if mult > strong else "中" if mult > mid else "弱"
+    start = {"强": TIERS[0], "中": TIERS[1], "弱": TIERS[2]}[grade]
+    start = max(start, min_start)
+    near, far = lvl(start), lvl(DEAD)
+    stop = far + sign * 0.5 * a
+    stop, _rnd = _off_round(stop, a, sign)      # 止损离整数关口太近就往外挪一点（经验做法，没单独试过）
+    t1 = ev
+    rr = lambda entry: round(abs(t1 - entry) / abs(entry - stop), 2) if entry != stop else None
+    status = "有效"
+    if cdepth > DEAD:
+        status = "收盘已经跌破回撤 0.618 这条底线，这一段不再当回调看，不等了" if side == "long" else "收盘已经涨过反抽 0.618 这条底线，这一段不再当反抽看，不等了"
+    if (side == "long" and ext < sv) or (side == "short" and ext > sv):
+        status = "已经跌破起涨点，要改判趋势" if side == "long" else "已经涨过起跌点，要改判趋势"
+    if prov and status == "有效":
+        status = "有效（终点是到今天为止的最高点，还没确认；再创新高要重算）" if side == "long" else "有效（终点是到今天为止的最低点，还没确认；再创新低要重算）"
+    # 必须原样写进回答的话：脚本直接拼好，模型逐句照抄（卡里写的「必须说」两版都漏，所以挪到这里）
+    ok = status.startswith("有效")
+    zh, en = [], []
+    risk = abs(near - stop)
+    n_sh = int(500 // risk) if risk > 0 else 0
+    if ok:
+        if side == "long":
+            zh.append("前面这一段走得%s（幅度是 %.1f 倍 ATR），所以从回撤 %s 起等，也就是 %s；0.618（%s）是底线，收盘跌破就不等了。" % (grade, mult, start, r2(near), r2(far)))
+            en.append("The prior leg was %s (%.1f x ATR), so the waiting zone starts at the %s retracement, %s. The 0.618 level (%s) is the line in the sand: a close below it and the setup is off." % ({"强": "strong", "中": "medium", "弱": "weak"}[grade], mult, start, r2(near), r2(far)))
+        else:
+            zh.append("前面这一段跌得%s（幅度是 %.1f 倍 ATR），所以从反抽 %s 起等，也就是 %s；0.618（%s）是底线，收盘涨过就不等了。" % (grade, mult, start, r2(near), r2(far)))
+            en.append("The prior down leg was %s (%.1f x ATR), so the waiting zone starts at the %s bounce, %s. The 0.618 level (%s) is the line in the sand: a close above it and the setup is off." % ({"强": "strong", "中": "medium", "弱": "weak"}[grade], mult, start, r2(near), r2(far)))
+        zh.append("第一目标：%s（这一段的终点）。第二目标：没有。到第一目标以后，剩下的这样走：止损挪到成本；之后日线收盘%s 20 日均线就全走。" % (r2(t1), "跌破" if side == "long" else "站回"))
+        en.append("Target 1: %s (the end of the leg). There is no second target. After target 1, manage what is left like this: move the stop to your entry price, then exit everything on a daily close %s the 20-day moving average." % (r2(t1), "below" if side == "long" else "back above"))
+        if abs(bars[-1]["close"] - t1) < 1.0 * a:
+            _l = r2(bars[-1]["close"])
+            if side == "long":
+                zh.insert(0, "🔴 先说清楚（这句放在计划最前面）：现价 %s 就贴着这一段的高点 %s，现在这个位置不追。这份计划是等价格先回踩到 %s 一带再买；下面写的「第一目标 %s」是回踩买进以后的目标，不是从现价算的。不回踩就没有这笔。" % (_l, r2(t1), r2(near), r2(t1)))
+                en.insert(0, "First, to be clear: the price (%s) is right at the high of this leg (%s), so this is not a place to chase. The plan waits for a pullback to around %s; \"target 1 at %s\" below is the target after buying the pullback, not from the current price. No pullback, no trade." % (_l, r2(t1), r2(near), r2(t1)))
+            else:
+                zh.insert(0, "🔴 先说清楚（这句放在计划最前面）：现价 %s 就贴着这一段的低点 %s，现在这个位置不追空。这份计划是等价格先反抽到 %s 一带再空；下面写的「第一目标 %s」是反抽空进以后的目标，不是从现价算的。不反抽就没有这笔。" % (_l, r2(t1), r2(near), r2(t1)))
+                en.insert(0, "First, to be clear: the price (%s) is right at the low of this leg (%s), so this is not a place to chase a short. The plan waits for a bounce to around %s; \"target 1 at %s\" below is the target after shorting the bounce, not from the current price. No bounce, no trade." % (_l, r2(t1), r2(near), r2(t1)))
+        far_note = abs(near - bars[-1]["close"]) > 3 * a
+        if far_note:
+            zh.append("等待位离现价比较远（超过 3 倍 ATR），可能等不到。")
+            en.append("The waiting zone is far from the current price (more than 3 x ATR). It may never get there.")
+        zh.append("在 %s 进，到第一目标是 %s 倍风险。" % (r2(near), rr(near)))
+        en.append("Entering at %s, target 1 is %s times the risk." % (r2(near), rr(near)))
+        if (rr(near) or 0) < 1.3:
+            e13 = (t1 + 1.3 * stop) / 2.3
+            zh.append("🔴 这不到 1.3 倍，在 %s 不够做。要等到 %s 或更靠近 0.618 的位置（那里才到 1.3 倍）再看扳机；等不到就不做。计划里的进场价写 %s，不写 %s。" % (r2(near), r2(e13), r2(e13), r2(near)))
+            en.append("That is below 1.3, so %s is not good enough. Wait for %s or closer to the 0.618 line (that is where it reaches 1.3) before looking for a trigger; if it never gets there, no trade. Use %s as the entry in the plan, not %s." % (r2(near), r2(e13), r2(e13), r2(near)))
+        pass
+    else:
+        zh.append("现在不做%s：%s。" % ("多" if side == "long" else "空", status))
+        en.append("No %s setup right now: %s" % ("long" if side == "long" else "short", "the pullback has closed through the 0.618 line or the start of the leg, so this leg no longer counts." ))
+    # 进场价全篇只用一个：到第一目标不足 1.3 倍风险时用挪过的那个价（e13），否则用等待区近的一头。等待区、股数、仓位都按它算（测试-1 A-1215-03）。
+    ent = ((t1 + 1.3 * stop) / 2.3) if (ok and (rr(near) or 0) < 1.3) else near
+    risk_e = abs(ent - stop)
+    n_she = int(500 // risk_e) if risk_e > 0 else 0
+    kind = infer_kind(p)
+    SAME_ZH = "你手上要是已经有同方向的单子（比如别的科技股、纳指、比特币），这几笔会一起涨跌；合起来最多亏的钱，别超过账户的 2%（常用的经验值，我们没拿历史试过）。"
+    SAME_EN = "If you already hold other positions in the same direction (other tech stocks, the Nasdaq, bitcoin), they tend to move together. Keep the combined worst-case loss under 2% of the account (a common rule of thumb; we have not tested it on history)."
+    WIN_ZH = "拿过去的数据试过（美股个股，2005–2021 年）：这种做法十笔里大约赚四笔（含先平一半、剩下保本走掉的），连着亏七八笔历史上真出现过。所以连亏几笔不等于方法坏了：每笔照样只按最多亏账户 0.5% 来做，不要加码去追回来。"
+    WIN_EN = "Tested on past data (US stocks, 2005-2021): this approach makes money on about four trades in ten (counting those where half was taken off and the rest exited at breakeven), and runs of seven or eight losses in a row did happen. A losing streak does not mean the method is broken: keep each trade sized to lose at most 0.5% of the account, and do not size up to win it back."
+    def shares(n):
+        return ("约 %d 股" % n) if n >= 1 else "不到 1 股（止损离得远，所以很小）"
+    def shares_en(n):
+        return ("about %d shares" % n) if n >= 1 else "less than 1 share (the stop is far away, so the size is tiny)"
+    _hascap = float(p.get("capital") or 0) > 0
+    if ok and risk_e > 0 and ent > 0:
+        xpct = risk_e / ent * 100
+        ypct = min(100.0, 0.5 / xpct * 100)
+        if side == "long":
+            blk_zh = ("这笔如果错了，从进场到计划失效线大约亏 %.1f%%。按每笔最多亏账户的 0.5%% 算（默认值，你可以改），这笔最多买账户的 %.0f%%。举个例子：10 万本金、这笔最多亏 500，在 %s 进、止损 %s，%s%s" % (xpct, ypct, r2(ent), r2(stop), shares(n_she), "。" if _hascap else "；把你的本金告诉我，我按你的算。")) + SAME_ZH + WIN_ZH
+            blk_en = ("If this trade is wrong, the loss from entry to the invalidation line is about %.1f%%. Risking at most 0.5%% of the account per trade (a default you can change), this position can be at most %.0f%% of the account. Example: a $100,000 account risking $500, entering at %s with the stop at %s, is %s%s " % (xpct, ypct, r2(ent), r2(stop), shares_en(n_she), "." if _hascap else "; tell me your account size and I will redo it.")) + SAME_EN + " " + WIN_EN
+        else:
+            frac = 0.5      # 空单按一笔最多亏账户的 0.25% 算，是多单的一半；个股不再另减（Lin 2026-12-14 定）
+            n_s = int(min(n_she * frac, 1e5 / ent))
+            why_zh = "个股有财报和消息跳空，止损可能挡不住；也可以改用它所在板块的 ETF 来空。" if kind == "stock" else ""
+            why_en = " Single stocks gap on earnings and news and a stop may not hold; shorting the sector ETF instead is also an option." if kind == "stock" else ""
+            blk_zh = ("这笔如果错了，从进场到计划失效线大约亏 %.1f%%。做空的仓位比做多小：按每笔最多亏账户的 0.25%% 算（做多是 0.5%%）。举个例子：10 万本金、这笔最多亏 250，在 %s 空、止损 %s，%s。%s" % (xpct, r2(ent), r2(stop), shares(n_s), why_zh)) + ("到第一目标先平 75%，剩下的按移动止损走。" if kind == "etf" else "") + SAME_ZH
+            blk_en = ("If this trade is wrong, the loss from entry to the invalidation line is about %.1f%%. A short is sized smaller than a long: risk at most 0.25%% of the account per trade (a long risks 0.5%%). Example: a $100,000 account risking $250, shorting at %s with the stop at %s, is %s.%s " % (xpct, r2(ent), r2(stop), shares_en(n_s), why_en)) + ("At target 1, close 75% first; trail the stop on the rest. " if kind == "etf" else "") + SAME_EN
+    else:
+        blk_zh = "现在没有能做的位置，所以先不谈买多少。等有了进场位、出了进场信号，" + ("" if _hascap else "把你的本金告诉我，") + "我按那时的止损距离把股数算给你（规矩是一笔最多亏本金的 0.5%）。"
+        blk_en = "There is no setup right now, so position size comes later. Once a valid entry forms and the entry signal shows, " + ("I will" if _hascap else "tell me your account size and I will") + " work out the share count from the stop distance (the rule: risk at most 0.5% of the account on one trade)."
+        if side == "short":
+            blk_zh += "做空的仓位比做多小：按一笔最多亏本金的 0.25% 算（做多是 0.5%）。"
+            blk_en += " A short is sized smaller than a long: risk at most 0.25% of the account per trade (a long risks 0.5%)."
+    try:
+        cap = float(p.get("capital") or 0)
+    except (TypeError, ValueError):
+        cap = 0
+    if cap > 0:
+        last = bars[-1]["close"]
+        if ok and risk_e > 0 and ent > 0:
+            if side == "long":
+                n_c = int(min(cap * 0.005 / risk_e, cap / ent))
+                _mx = int(cap // last) if last > 0 else 0      # 现金上限：先说最多买得起多少，再说按风险该买多少（2026-12-18，C-1218-07：「10 万买多少股 NVDA」三遍都没给上限）
+                blk_zh += "按你说的本金 %s 算：按现价 %s，现金最多买得起约 %d 股，这只是上限，不是建议买满。按风险算：这笔最多亏 %s（0.5%%），在 %s 进、止损 %s，%s，大约用掉本金的 %.0f%%。" % (
+                    _money(cap), r2(last), _mx, _money(cap * 0.005), r2(ent), r2(stop), shares(n_c), min(100.0, n_c * ent / cap * 100))
+                blk_en += " On your account of $%s: at the current price of %s, cash alone would buy about %d shares; that is only the ceiling, not a suggestion to buy that many. Sized by risk: the most this trade should lose is $%s (0.5%%); entering at %s with the stop at %s, that is %s, roughly %.0f%% of the account." % (
+                    _usd(cap), r2(last), _mx, _usd(cap * 0.005), r2(ent), r2(stop), shares_en(n_c), min(100.0, n_c * ent / cap * 100))
+            else:
+                n_c = int(min(cap * 0.005 / risk_e * frac, cap / ent))
+                blk_zh += "按你说的本金 %s 算：这笔最多亏 %s（0.25%%），空单%s。" % (_money(cap), _money(cap * 0.0025), shares(n_c))
+                blk_en += " On your account of $%s: the most this trade should lose is $%s (0.25%%), so this short is %s." % (_usd(cap), _usd(cap * 0.0025), shares_en(n_c))
+        elif side == "short":
+            blk_zh += "你说的本金是 %s：现在没有能空的位置，先不算股数；等有了，我按那时的止损距离算给你。" % _money(cap)
+            blk_en += " Your account is $%s: there is no short setup right now, so no share count yet; once there is one, I will size it from that stop." % _usd(cap)
+        else:
+            blk_zh = ("你说的本金是 %s。现在没有合适的进场位，也就没有止损，所以算不出该买多少股：我们是按「这笔最多亏本金的 0.5%%（%s）÷ 进场价到止损的距离」来算股数的。"
+                      "光看现金，按现价 %s 最多够买 %d 股，但不建议一次买满——买满以后跌一成就是亏掉本金的一成。要等的位置就是上面计划里写的等待区；到了、扳机也出来了，我按那时的止损把股数算给你。" % (
+                          _money(cap), _money(cap * 0.005), r2(last), int(cap // last) if last > 0 else 0))
+            blk_en = ("Your account is $%s. There is no valid entry right now, so there is no stop, and without a stop the share count cannot be worked out: we size by \"the most this trade may lose, 0.5%% of the account ($%s), divided by the distance from entry to stop\". "
+                      "By cash alone, at the current price of %s you could afford at most %d shares, but buying the full amount is not advised: fully invested, a 10%% drop is a 10%% loss of the account. Once there is a setup, I will work out the share count from that stop." % (
+                          _usd(cap), _usd(cap * 0.005), r2(last), int(cap // last) if last > 0 else 0))
+    if side == "short":
+        zh = ["先说风险（这一句放在整条回答最前面，四点都要有）：做空亏损没有上限；要先借得到券，借券要付费；碰上利好可能被逼空；财报或消息会跳空，止损可能挡不住。"] + zh + [
+            "这种做法只在 2008 年那样持续的大熊市里是赚的；其余大多数年份是亏的。",
+            ("收盘站回 %s 上方就走。" % r2(far)) if ok else "以后有了空单：收盘站回反抽 0.618 那条线上方就走。"]
+        en = ["Risk first (all four points): a short has no cap on losses; you must be able to borrow the shares, and borrowing costs money; good news can cause a squeeze; earnings or news can gap the price past your stop."] + en + [
+            "This kind of short only made money in a long bear market like 2008. In most other years it lost money.",
+            ("Get out if the price closes back above %s." % r2(far)) if ok else "When there is a short on: get out if the price closes back above the 0.618 bounce line."]
+    six = {}
+    if ok and risk > 0 and near > 0:
+        long_ = side == "long"
+        e_use = ent
+        r_use = risk_e
+        n_use = int(min((500 if long_ else 250) / r_use, 1e5 / e_use)) if r_use > 0 else 0
+        six = {"照这六行排（已经排好，直接写成大白话；数字不许改）": {
+            "结论": ("现价 %s，已经在等待区里，等进场信号" % r2(bars[-1]["close"])) if min(e_use, far) <= bars[-1]["close"] <= max(e_use, far)
+                    else "现价 %s，现在不%s，等%s到 %s 一带" % (r2(bars[-1]["close"]), "追" if long_ else "追空", "回踩" if long_ else "反抽", r2(e_use)),
+            "等待区": "%s 到 %s" % (r2(e_use), r2(far)),
+            "进场": "到了等待区、1 小时线出%s信号再%s" % ("止跌" if long_ else "受阻", "买" if long_ else "空"),
+            "止损": "%s（暂定；信号出来后按信号那根的%s再定）" % (r2(stop), "最低点" if long_ else "最高点"),
+            "股数（10 万本金的例子）": "约 %d 股" % n_use if n_use >= 1 else "不到 1 股",
+            "第一目标": "%s，到了先平一部分；剩下的止损挪到成本，之后日线收盘%s 20 日均线就全走" % (r2(t1), "跌破" if long_ else "站回"),
+            "什么算错": "收盘%s %s，这份计划作废" % ("跌破" if long_ else "站回", r2(far)),
+        }}
+    honest = {}
+    if ok and kind == "stock":
+        honest = {"最后一句实话（个股计划必带；放在整份方案最后，不许插在进场和止损中间，不许改写成「没有统计优势」这种话）": {
+            "中文": "最后说句实话：好位置不保证每次都赢，它管的是止损够不够近、值不值得出手。拿 2005–2021 年的数据试过，十笔里大约赚四笔，靠的是赚的那几笔比亏的大；所以真正保命的是止损和仓位。",
+            "English": "One honest note: a good entry does not guarantee a win; it keeps the stop close and tells you whether the trade is worth taking. On 2005-2021 data about four trades in ten made money, and the winners were larger than the losers, so the stop and the size are what protect you."}}
+    out = {
+        **six,
+        **honest,
+        "先看这一句": "这份输出就是全部：价位、几倍风险、股数、该说的话都在这里，不要另写代码重算，不要用计算器。",
+        "必须原样写进回答的话": {"中文": zh, "English": en},
+        "仓位这一段（整段原样写进回答：一句不许少、不许拆开、不许改数；股数只报这里的这一个）": {"中文": blk_zh, "English": blk_en},
+        "方向": "做多（等回踩）" if side == "long" else "做空（等反抽）",
+        "用的这一段": {"起点": {"日期": bars[si]["date"], "价位": r2(sv)}, "终点": {"日期": bars[ei]["date"], "价位": r2(ev)},
+                  "走了几根": t_leg, "之后已经走了几根": t_pb},
+        "这一段的状态": status,
+        "已经回撤到": round(depth, 3),
+        "这一段走得强不强": grade, "这一段的幅度是几倍ATR": round(mult, 1), "从哪一档起等": start,
+        "回撤档位": {str(f): r2(lvl(f)) for f in TIERS},
+        "等待区": {"近的一头": r2(near), "远的一头（0.618，底线）": r2(far)},
+        "暂定止损": r2(stop),
+        "第一目标（这一段的终点）": r2(t1),
+        "到第一目标是几倍风险": {"在近的一头进": rr(near), "在 0.618 进": rr(lvl(0.618))},
+        "底线": "收盘跌破回撤 0.618 就不等了" if side == "long" else "收盘涨过反抽 0.618 就不等了",
+    }
+    if not ok:
+        # 这一段已经失效：旧的等待区、止损、目标不再给出去（2026-12-17，COST 三遍做法相反：模型有时把这些旧价位当成「涨回去再买」的条件单）
+        for _k in ("等待区", "暂定止损", "第一目标（这一段的终点）", "到第一目标是几倍风险", "回撤档位", "从哪一档起等", "底线"):
+            out.pop(_k, None)
+        _lv = r2(far)
+        _lc = bars[-1]["close"]
+        _back = (_lc > far) if side == "long" else (_lc < far)      # 破过 0.618 以后又收回来了（2026-12-18，TQQQ：现价 51.51 在 45.26 上面，却写「等站回 45.26」，前后对不上）
+        out["🔴 这一段已经失效，没有等待区、止损、目标可给"] = {
+            "怎么写": "回答里不许出现任何旧的进场位、止损位、目标位，也不许写成「等回到 ×× 再买」的条件单。只写下面这一句，再接大方向和支撑、压力。",
+            "中文": (("这一段回踩中途收盘跌破过 %s（回撤 0.618），按规则这一段就不算数了。现在价格虽然又回到 %s 上面，但这一段的旧位置不能再用，要等走出新的一段上涨和回踩，再重新算进场位。" % (_lv, _lv)) if _back
+                     else ("原来等回踩的那一段已经走坏了，现在没有能做多的位置。要重新看，至少先等日线收盘站回 %s 上方，站回以后按新的走势重新算。" % _lv)) if side == "long"
+                    else (("这一段反抽中途收盘涨过 %s（反抽 0.618），按规则这一段就不算数了。现在价格虽然又回到 %s 下面，但这一段的旧位置不能再用，要等走出新的一段下跌和反抽，再重新算进场位。" % (_lv, _lv)) if _back
+                          else ("原来等反抽的那一段已经走坏了，现在没有能做空的位置。要重新看，至少先等日线收盘跌回 %s 下方，跌回以后按新的走势重新算。" % _lv)),
+            "English": (("During this pullback a daily close broke below %s (the 0.618 retracement), which voids the setup. Price is back above %s now, but the old levels no longer apply; wait for a fresh leg up and a new pullback, then recalculate." % (_lv, _lv)) if _back
+                        else ("The pullback setup has failed, so there is no long entry right now. To look again, first wait for a daily close back above %s, then recalculate from the new price action." % _lv)) if side == "long"
+                    else (("During this bounce a daily close pushed above %s (the 0.618 retracement), which voids the setup. Price is back below %s now, but the old levels no longer apply; wait for a fresh leg down and a new bounce, then recalculate." % (_lv, _lv)) if _back
+                          else ("The bounce setup has failed, so there is no short entry right now. To look again, first wait for a daily close back below %s, then recalculate from the new price action." % _lv)),
+        }
+    return out
+
+
+def _weekly(daily):
+    """日线按自然周合成周线（每周最后一个交易日收盘）。"""
+    import datetime as _dt
+    out, cur, key = [], None, None
+    for b in daily:
+        d = b["date"][:10]
+        try:
+            y, w, _ = _dt.date(int(d[:4]), int(d[5:7]), int(d[8:10])).isocalendar()
+        except Exception:
+            continue
+        k = (y, w)
+        if k != key:
+            if cur:
+                out.append(cur)
+            cur, key = dict(b), k
+        else:
+            cur["high"] = max(cur["high"], b["high"]); cur["low"] = min(cur["low"], b["low"])
+            cur["close"] = b["close"]; cur["date"] = b["date"]
+    if cur:
+        out.append(cur)
+    return out
+
+
+def big_cycle(bars, name, k):
+    """大周期体检：从这份数据里的最高收盘跌了多少、之后的反弹收回了这段跌幅的几成。
+    只用已经走出来的 K 线；「掉头」= 收盘比反弹高点低 k 倍 ATR。"""
+    if len(bars) < 30:
+        return None
+    closes = [b["close"] for b in bars]
+    pi = max(range(len(closes)), key=lambda i: closes[i])
+    P, last, a = closes[pi], closes[-1], atr(bars)
+    since = bars[0]["date"][:10]
+    base = {"周期": name, "数据从": since, "大高点": {"日期": bars[pi]["date"][:10], "收盘": r2(P)}, "现价离大高点": "%.1f%%" % ((last / P - 1) * 100)}
+    if pi >= len(bars) - 1:
+        base["中文"] = "%s：现在就在这份数据（%s 起）的最高收盘附近，没有从大高点跌下来。" % (name, since)
+        base["English"] = "%s: price is at the highest close in this data (since %s); it has not come down from a major high." % ({"周线": "Weekly", "日线": "Daily"}[name], since)
+        return base
+    ti = min(range(pi, len(closes)), key=lambda i: closes[i])
+    T = closes[ti]
+    drop = 1 - T / P
+    base["之后的最低收盘"] = {"日期": bars[ti]["date"][:10], "收盘": r2(T), "跌了": "%.1f%%" % (drop * 100)}
+    if drop < 0.2:
+        base["中文"] = "%s：从 %s 的高点 %s 最多跌了 %.1f%%，不到两成，还算不上「跌了一大段」。" % (name, bars[pi]["date"][:10], r2(P), drop * 100)
+        base["English"] = "%s: from the %s high at %s the deepest close was down %.1f%%, less than 20%%, so this is not a major decline." % ({"周线": "Weekly", "日线": "Daily"}[name], bars[pi]["date"][:10], r2(P), drop * 100)
+        return base
+    lv = {f: T + (P - T) * f for f in (0.382, 0.5, 0.618)}
+    base["反弹要收回的三档"] = {str(f): r2(v) for f, v in lv.items()}
+    if ti >= len(bars) - 1:
+        base["中文"] = "%s：从 %s 的高点 %s 跌了 %.0f%%，现在就在最低收盘附近，还没有反弹。反弹要收回 0.382 得到 %s。" % (name, bars[pi]["date"][:10], r2(P), drop * 100, r2(lv[0.382]))
+        base["English"] = "%s: down %.0f%% from the %s high at %s and sitting at the lowest close; no bounce yet. A bounce needs %s to retrace 0.382." % ({"周线": "Weekly", "日线": "Daily"}[name], drop * 100, bars[pi]["date"][:10], r2(P), r2(lv[0.382]))
+        return base
+    ri = max(range(ti, len(closes)), key=lambda i: closes[i])
+    R = closes[ri]
+    got = (R - T) / (P - T)
+    turned = last <= R - k * a
+    base["反弹高点"] = {"日期": bars[ri]["date"][:10], "收盘": r2(R), "收回了几成": round(got, 2)}
+    base["已经掉头"] = bool(turned)
+    tier = "没收回 0.382" if got < 0.382 else "收回了 0.382、没到 0.5" if got < 0.5 else "收回了 0.5、没到 0.618" if got < 0.618 else "收回了 0.618 以上"
+    tier_en = "has not retraced 0.382" if got < 0.382 else "retraced 0.382 but not 0.5" if got < 0.5 else "retraced 0.5 but not 0.618" if got < 0.618 else "retraced more than 0.618"
+    zh = "%s：从 %s 的高点 %s 跌到 %s（跌了 %.0f%%），之后反弹最高收在 %s，收回了这段跌幅的 %.2f，%s（0.382 在 %s）。" % (
+        name, bars[pi]["date"][:10], r2(P), r2(T), drop * 100, r2(R), got, tier, r2(lv[0.382]))
+    en = "%s: from the %s high at %s it fell to %s (down %.0f%%); the bounce topped out at a close of %s, %.2f of the decline, so it %s (0.382 is at %s)." % (
+        {"周线": "Weekly", "日线": "Daily"}[name], bars[pi]["date"][:10], r2(P), r2(T), drop * 100, r2(R), got, tier_en, r2(lv[0.382]))
+    if turned and got < 0.382:
+        zh += "现在已经从反弹高点掉头，这是风控线。拿过去的数据试过（BTC、标普、纳指、半导体 ETF，另加纳指 1971 年起）：日线上跌两成以后，反弹没收回 0.382 就掉头的 50 次里，37 次后来创了新低；周线 12 次里 8 次。这不是一条干净的分界线，很多大跌是一路涨回前高、中间不掉头的，那种情况这条用不上。只当提醒，不当做空理由。"
+        en += " It has now turned down from the bounce high; treat this as a risk line. On past data (BTC, S&P 500, Nasdaq, semiconductor ETF, plus the Nasdaq back to 1971): after a 20% decline, 37 of 50 daily bounces that failed below 0.382 went on to make a new low; 8 of 12 on the weekly chart. It is not a clean dividing line, and many big declines recovered straight to the old high without turning, where this does not apply. Use it as a warning, not as a reason to short."
+    elif turned:
+        zh += "现在已经从反弹高点掉头。"
+        en += " It has now turned down from the bounce high."
+    else:
+        zh += "反弹还没掉头。"
+        en += " The bounce has not turned down yet."
+    base["中文"], base["English"] = zh + "（数据从 %s 起）" % since, en + " (Data starts %s.)" % since
+    return base
+
+
+def price_moves(daily):
+    c = [b["close"] for b in daily]
+    def chg(n):
+        return ("%+.1f%%" % ((c[-1] / c[-1 - n] - 1) * 100)) if len(c) > n and c[-1 - n] else None
+    yr = daily[-252:]
+    hi, lo = max(b["high"] for b in yr), min(b["low"] for b in yr)
+    return {"最近一个交易日": chg(1), "近 5 个交易日": chg(5), "近 20 个交易日": chg(20), "近 60 个交易日": chg(60),
+            "离一年内最高": "%+.1f%%" % ((c[-1] / hi - 1) * 100), "离一年内最低": "%+.1f%%" % ((c[-1] / lo - 1) * 100),
+            "一年内最高": r2(hi), "一年内最低": r2(lo)}
+
+
+_ETFS = set("QQQ SPY IWM DIA VOO VTI RSP MDY SMH SOXX XLK XLF XLE XLV XLY XLP XLI XLU XLB XLC XLRE XBI IBB KRE KBE ARKK EEM EFA FXI KWEB GLD SLV USO TLT HYG "
+            "TQQQ SQQQ SOXL SOXS UPRO SPXU SPXL SPXS TNA TZA UDOW SDOW LABU LABD TECL TECS FNGU FNGD NVDL TSLL KORU YINN YANG QLD SSO PSQ SH".split())
+_COINS = set("IBIT ETHA FBTC GBTC ETHE BITO BTC ETH BTCUSD ETHUSD BTCUSDT ETHUSDT".split())
+
+
+def infer_kind(p):
+    """品种：传了 kind 就用它；没传就按代码认（常见的指数、行业、杠杆 ETF 和币的 ETF 认得，其余当个股）。"""
+    k = str(p.get("kind") or "").lower()
+    if k in ("stock", "etf", "crypto"):
+        return k
+    sym = str(p.get("symbol") or p.get("_symbol") or "").upper().strip()
+    if not sym:
+        return ""
+    return "crypto" if sym in _COINS else "etf" if sym in _ETFS else "stock"
+
+
+def _off_round(x, a, sign):
+    """止损离整数关口不到 0.15 个 ATR 时，往外（做多往下、做空往上）挪到关口外 0.15 个 ATR。返回 (新价, 关口或 None)。
+    整数关口：20 以下按 1，20 到 200 按 5，200 以上按 10。"""
+    if not a or a <= 0 or x <= 0:
+        return x, None
+    step = 1 if x < 20 else (5 if x < 200 else 10)
+    n = round(x / step) * step
+    if n > 0 and abs(x - n) < 0.15 * a:
+        return n + sign * 0.15 * a, n
+    return x, None
+
+
+def hold_stop(sup, a, last):
+    """已经拿着多单的人问止损：用下方最近的支撑，放在它下面半个 ATR。"""
+    o = _hold_stop(sup, a, last)
+    o["中文"] = "现价 %s。" % r2(last) + o["中文"]
+    o["English"] = "The price is %s. " % r2(last) + o["English"]
+    return o
+
+
+def _hold_stop(sup, a, last):
+    if not sup:
+        return {"中文": "下方一年内没有找到碰过的支撑位；保护线先放在现价下方 2 倍 ATR（%s），收盘跌破就走。" % r2(last - 2 * a),
+                "English": "No tested support below in the past year; put the protective line 2 x ATR below the price (%s) and exit on a close below it." % r2(last - 2 * a)}
+    s1 = sup[0][0]
+    line = s1 - 0.5 * a
+    line, _rnd = _off_round(line, a, -1)
+    out = {"最近的支撑": s1, "保护线": r2(line), "离现价": "%.1f%%" % ((line / last - 1) * 100),
+           "中文": "你拿着多单的话，保护线放在 %s：下方最近的支撑是 %s，再让半个 ATR。收盘跌破 %s 就走，离现价 %.1f%%。" % (r2(line), s1, r2(line), (1 - line / last) * 100),
+           "English": "If you are holding a long, put the protective line at %s: the nearest support below is %s, minus half an ATR. Exit on a close below %s, which is %.1f%% under the current price." % (r2(line), s1, r2(line), (1 - line / last) * 100)}
+    if len(sup) > 1:
+        out["再下面一档支撑"] = sup[1][0]
+        out["中文"] += "再下面一档支撑在 %s。" % sup[1][0]
+        out["English"] += " The next support below that is %s." % sup[1][0]
+    else:
+        out["中文"] += "再下面一年内没有第二档碰过的支撑了，跌破保护线就不要再等。"
+        out["English"] += " There is no second tested support below it in the past year, so do not wait once the protective line breaks."
+    if _rnd:
+        out["中文"] += "（保护线原本贴着整数关口 %s，那种位置容易被扫一下，所以往下多让了一点。）" % r2(_rnd)
+        out["English"] += " (The line would have sat right on the round number %s, where stops often get swept, so it is set a little lower.)" % r2(_rnd)
+    return out
+
+
+def take_profit(sup, a, last, p):
+    """拿着多单、已经赚了，问要不要止盈（Lin：赚了两三成以上先兑现一部分，默认先平一半）。"""
+    try:
+        g = float(p.get("gain_pct"))
+    except (TypeError, ValueError):
+        return {}
+    if sup:
+        line, why_zh, why_en = sup[0][0] - 0.5 * a, "下方最近的支撑 %s 再让半个 ATR" % sup[0][0], "the nearest support below, %s, minus half an ATR" % sup[0][0]
+    else:
+        line, why_zh, why_en = last - 2 * a, "现价下方 2 倍 ATR", "2 x ATR below the price"
+    cost = last / (1 + g / 100.0) if g > -99 else None
+    if g >= 20:
+        zh = ("现价 %s。" % r2(last)) + ("你已经赚了约 %.0f%%，可以先兑现一部分。现在先平一半。平完以后，剩下的止损挪到你的成本价（照你说的涨幅推算大约在 %s，以你的实际买入价为准）。"
+              "剩下的这一半：收盘跌破 %s 就全走（%s，离现价 %.1f%%）。🔴 只有这三步，不要再另给一个更高的「到了再平一半」的价位。" % (g, r2(cost), r2(line), why_zh, (1 - line / last) * 100))
+        en = ("The price is %s. " % r2(last)) + ("You are up about %.0f%%, so it is fine to bank part of it. Sell half now. After that, move the stop on the rest to your cost (roughly %s from the gain you gave; use your real entry price). "
+              "For the remaining half: exit entirely on a close below %s (%s, %.1f%% under the current price)." % (g, r2(cost), r2(line), why_en, (1 - line / last) * 100))
+    elif g > 0:
+        zh = ("现价 %s。" % r2(last)) + ("你现在赚了约 %.0f%%，还没到两三成，不用急着平。先把保护线放好：收盘跌破 %s 就走（%s，离现价 %.1f%%）。"
+              "赚到两三成以上再先平一半、剩下的止损挪到成本价。" % (g, r2(line), why_zh, (1 - line / last) * 100))
+        en = ("The price is %s. " % r2(last)) + ("You are up about %.0f%%, short of the 20-30%% where banking half makes sense, so there is no rush. Set the protective line first: exit on a close below %s (%s, %.1f%% under the current price). "
+              "Once the gain passes 20-30%%, sell half and move the stop on the rest to cost." % (g, r2(line), why_en, (1 - line / last) * 100))
+    else:
+        return {}
+    return {"用户拿着多单问「要不要止盈 / 赚了怎么办」时用这一项（整段原样写，放在回答最前面）": {"中文": zh.replace("🔴 只有这三步，不要再另给一个更高的「到了再平一半」的价位。", ""), "English": en},
+            "写止盈这题的规矩": "只写上面这一段里的三步，不要再另给一个更高的「到 ×× 再平一半」的价位（测出来前后矛盾：开头说先减一半，后面又说涨 25% 再平一半）。"}
+
+
+def _adv_note(daily, p):
+    """成交额小的票提醒用限价单（Lin 12-11 定：只提醒，不拦单子）。"""
+    if infer_kind(p) != "stock":
+        return {}
+    v = [b["close"] * (b.get("volume") or 0) for b in daily[-20:]]
+    v = [x for x in v if x > 0]
+    if len(v) < 10:
+        return {}
+    adv = sum(v) / len(v)
+    if adv >= 5e7:
+        return {}
+    return {"成交额提醒（有计划时原样写在仓位那段后面）": {
+        "中文": "这只票成交不算活跃（最近 20 天平均每天成交约 %.0f 万美元）。下单用限价单，别用市价单，免得成交价偏出去一截。" % (adv / 1e4),
+        "English": "This stock is not heavily traded (about $%.1f million a day over the last 20 days). Use limit orders, not market orders, so the fill does not slip." % (adv / 1e6)}}
+
+
+def downtrend_long(sup, res, a, last, short_plan, p, a_day=None):
+    """日线在跌时用户问「能不能买」：不给正常的做多计划，给一份「逆势条件单」（Lin 2026-12-14 定的六条）。
+    下单那一刻知道的只有：现价、过去一年碰过的支撑和阻力、ATR、最近这一段下跌的起点和低点。"""
+    sp = short_plan if isinstance(short_plan, dict) and not short_plan.get("error") else {}
+    leg_hi = ((sp.get("用的这一段") or {}).get("起点") or {}).get("价位")
+    f382 = (sp.get("回撤档位") or {}).get("0.382")
+    zh = ["现价 %s。整体是下跌行情，现在不买。" % r2(last)]
+    en = ["The price is %s. The overall trend is down: do not buy now." % r2(last)]
+    S = [x[0] for x in sup[:2]]
+    R = sorted(set([x[0] for x in res] + ([f382] if f382 and f382 > last else [])))[:2]   # 近的两档压力：一年内碰过的阻力，加上这段跌幅的 0.382
+    if not S:
+        zh.append("想抢反弹：下方一年内没有碰过的支撑位，没有地方可以等，所以这次不给抢反弹的价位。跌到哪儿谁也不知道，不提前接。")
+        en.append("Catching a bounce: there is no tested support below in the past year, so there is nowhere to wait and no bounce entry this time. Nobody knows where the fall ends; do not buy ahead of it.")
+    else:
+        s1 = S[0]
+        stop = _off_round(s1 - 1.0 * (a_day or a), (a_day or a), -1)[0]      # 信号没出来前的估法：支撑下面让一个日线 ATR（止跌信号常常先刺破支撑再收回）
+        risk = s1 - stop
+        cnt1 = sup[0][1]
+        zh.append("想抢反弹的话，这是逆势单，不是正常的买点。只在下方的支撑位等：%s（一年内碰过 %d 次）%s。" % (
+            r2(s1), cnt1, ("，再下面一档 %s" % r2(S[1])) if len(S) > 1 else "，再下面一年内没有第二档"))
+        en.append("Catching a bounce here is a counter-trend trade, not a normal entry. Wait only at support below: %s (tested %d time%s in the past year)%s." % (
+            r2(s1), cnt1, "" if cnt1 == 1 else "s", (", then %s below that" % r2(S[1])) if len(S) > 1 else "; there is no second level below it"))
+        zh.append("到了支撑位也不是直接买，要等它跌不动：1 小时线上出一根长下影（下影至少是实体的 2 倍、收在这根的上半截），或者一根阳线的实体包住前一根阴线的实体。信号没出来，到了也不买。")
+        en.append("Reaching support is not enough; wait for a sign the fall has stopped on the 1-hour chart: a long lower wick (at least twice the body, closing in the upper half of the bar), or an up bar whose body engulfs the previous down bar. No signal, no trade.")
+        if risk > 0 and s1 > 0:
+            n10 = int(min(250 / risk, 1e5 / s1))
+            zh.append("仓位减半：正常一笔最多亏账户的 0.5%%，这笔只按 0.25%% 算。止损放在跌不动那根的最低点下面半个 ATR。信号还没出来，先按支撑位估：%s 附近进、止损先放 %s（支撑下面让一个日线 ATR，因为止跌信号常常先刺破支撑再收回；亏 %.1f%% 就走；这个让法没单独拿过去的数据试过）。举个例子：10 万本金、这笔最多亏 250，%s。" % (
+                r2(s1), r2(stop), risk / s1 * 100, ("约 %d 股" % n10) if n10 >= 1 else "不到 1 股"))
+            en.append("Half size: a normal trade risks at most 0.5%% of the account; this one risks 0.25%%. The stop goes half an ATR below the low of the signal bar. Before the signal exists, estimate from the support: enter near %s, provisional stop %s (one daily ATR below support, because a reversal bar often dips through support first; out at a %.1f%% loss; this buffer has not been tested on past data on its own). Example: a $100,000 account risking $250 is %s." % (
+                r2(s1), r2(stop), risk / s1 * 100, ("about %d shares" % n10) if n10 >= 1 else "less than 1 share"))
+            try:
+                cap = float(p.get("capital") or 0)
+            except (TypeError, ValueError):
+                cap = 0
+            if cap > 0:
+                nc = int(min(cap * 0.0025 / risk, cap / s1))
+                zh.append("按你说的本金 %s 算：这笔最多亏 %s，%s，大约用掉本金的 %.0f%%。" % (_money(cap), _money(cap * 0.0025), ("约 %d 股" % nc) if nc >= 1 else "不到 1 股", nc * s1 / cap * 100))
+                en.append("On your account of $%s: the most this trade should lose is $%s, which is %s, roughly %.0f%% of the account." % (_usd(cap), _usd(cap * 0.0025), ("about %d shares" % nc) if nc >= 1 else "less than 1 share", nc * s1 / cap * 100))
+        if R:
+            k = round((R[0] - s1) / risk, 1) if risk > 0 else None
+            thin = k is not None and k < 1.3
+            zh.append("上方的压力位到了就先平：%s%s。从 %s 进、到 %s 大约是 %s 倍风险%s。下跌里的反弹能走多远说不好，所以只看这一两个近的，不给更大的目标。" % (
+                r2(R[0]), ("，再上面一档 %s" % r2(R[1])) if len(R) > 1 else "", r2(s1), r2(R[0]), k, "，不到 1.3 倍，这个位置不值得抢" if thin else ""))
+            en.append("Take profit at the first resistance above: %s%s. From %s to %s is about %s times the risk%s. Bounces in a downtrend are unreliable, so only these near levels count; no bigger target." % (
+                r2(R[0]), (", then %s above that" % r2(R[1])) if len(R) > 1 else "", r2(s1), r2(R[0]), k, ", below 1.3, so this spot is not worth taking" if thin else ""))
+        zh.append("跌到哪儿谁也不知道，所以不提前接，也不在半路补仓。什么算错：进了以后收盘跌破止损就走，不补；%s" % (
+            ("%s 收盘跌破了，就改等 %s，同样要等它跌不动；%s 也破了，这次就不抢了。" % (r2(s1), r2(S[1]), r2(S[1]))) if len(S) > 1 else ("%s 收盘跌破了，这次就不抢了。" % r2(s1))))
+        en.append("Nobody knows where the fall ends, so do not buy early and do not average down on the way. What counts as wrong: after entry, a close below the stop means exit, no adding; %s" % (
+            ("if %s breaks on a close, wait at %s instead, again for a signal; if %s breaks too, stand aside." % (r2(s1), r2(S[1]), r2(S[1]))) if len(S) > 1 else ("if %s breaks on a close, stand aside." % r2(s1))))
+    if leg_hi and f382 and leg_hi > last:
+        if f382 > last:
+            zh.append("怎样才算转涨：第一步，收盘站回 %s（这一段跌幅收回 0.382）；第二步，收盘站回 %s（这一段下跌的起点，也就是前一个反弹高点）。站回 %s 之前，都只是下跌里的反弹。" % (r2(f382), r2(leg_hi), r2(leg_hi)))
+            en.append("What would count as turning up: first, a close back above %s (0.382 of this decline); second, a close back above %s (where this leg down started, the previous bounce high). Until %s is reclaimed, any rise is only a bounce inside a downtrend." % (r2(f382), r2(leg_hi), r2(leg_hi)))
+        else:
+            zh.append("怎样才算转涨：收盘站回 %s（这一段下跌的起点，也就是前一个反弹高点）。站回之前，都只是下跌里的反弹。" % r2(leg_hi))
+            en.append("What would count as turning up: a close back above %s (where this leg down started, the previous bounce high). Until then, any rise is only a bounce inside a downtrend." % r2(leg_hi))
+    zh.append("大跌之后的趋势，短时间内一般改不过来，别因为一两天反弹就当成转涨。")
+    en.append("After a big fall the trend rarely reverses quickly; one or two up days do not make a new uptrend.")
+    return {"中文": zh, "English": en,
+            "怎么写": "这几句照这个顺序原样写进回答，一句不许少、不许改数；第一句放在整条回答最前面。🔴 不许只回「没信号 / 没有可用触发 / 先观察」。不用 SFP、BOS、S/R Flip 这类词。"
+                   "用户没问做空就不写做空计划；这一项代替做多计划，「计划 → long」那一份这次不写。仓位就用这里的，不再写「仓位这一段」。"}
+
+
+# 按题只给用得上的几项（跑批-6 2026-12-15 的方案）：整份照常算完，最后再挑；留下的每一项和整份里的同一项逐字相同。
+_ALWAYS = ("现价这一句", "最新报价", "数据到", "结构用的周期", "结构用了多少根", "最新收盘", "ATR14", "数据提醒", "🔴 给模型看的")
+_NEED = {
+    "buy":    _ALWAYS + ("日线行情", "主做", "大周期体检", "下跌行情里用户问", "回答照这个顺序写", "计划:long"),
+    "short":  _ALWAYS + ("日线行情", "主做", "大周期体检", "回答照这个顺序写", "计划:short"),
+    "stop":   _ALWAYS + ("日线行情", "上方阻力", "下方支撑", "用户拿着多单问"),
+    "price":  _ALWAYS + ("涨跌",),
+    "levels": _ALWAYS + ("日线行情", "主做", "箱体", "上方阻力", "下方支撑"),
+}
+
+
+def _only_lang(x, lang):
+    drop = "English" if lang == "zh" else "中文"
+    if isinstance(x, dict):
+        return {k: _only_lang(v, lang) for k, v in x.items() if k != drop}
+    if isinstance(x, list):
+        return [_only_lang(v, lang) for v in x]
+    return x
+
+
+def _pick(full, need, lang):
+    """need、lang 没传或认不出：原样全给，和以前完全一样。"""
+    if not isinstance(full, dict) or "error" in full:
+        return full
+    out = full
+    if need in _NEED:
+        out = {}
+        for k, v in full.items():
+            if k == "计划" and isinstance(v, dict):
+                sides = {sd: pv for sd, pv in v.items() if ("计划:" + sd) in _NEED[need]}
+                if sides:
+                    out[k] = sides
+            elif k.startswith(_NEED[need]):
+                out[k] = v
+    if lang in ("zh", "en"):
+        out = _only_lang(out, lang)
+    return out
+
+
+def main(data, params=None):
+    try:
+        p = _as_params(params)
+        need = str(p.pop("need", "")).lower() if isinstance(p, dict) else ""
+        lang = str(p.pop("lang", "")).lower() if isinstance(p, dict) else ""
+        if need == "buy" and str(p.get("side", "")).lower() == "short":
+            need = "short"
+        return _pick(_main(data, p), need, lang)
+    except Exception as e:   # 不让脚本报错中断：把原因交回去，模型照卡里的规矩手算
+        return {"error": "脚本没算成", "原因": type(e).__name__ + ": " + str(e)[:200],
+                "怎么办": "不要自己另写代码重算。照卡里那三行模板原样再调一次；还不成就照卡里的规矩手算，并说明这次没用固定脚本。"}
+
+
+def _as_params(params):
+    """params 可能是 dict、JSON 字符串、或者一串小 dict：都收成一个 dict。"""
+    if isinstance(params, str):
+        try:
+            params = json.loads(params)
+        except Exception:
+            return {}
+    if isinstance(params, (list, tuple)):
+        out = {}
+        for x in params:
+            if isinstance(x, dict):
+                out.update(x)
+        return out
+    return params if isinstance(params, dict) else {}
+
+
+def _as_set(x):
+    """一份数据集可能是 {"bars": [...]}，也可能直接是一串 K 线，或者换了名字的键：都收成 {"bars": [...], "actions": [...]}。"""
+    if isinstance(x, (list, tuple)):
+        return {"bars": list(x)}
+    if isinstance(x, dict):
+        if x.get("bars"):
+            return x
+        for k in ("data", "rows", "candles", "items", "prices", "results"):
+            if isinstance(x.get(k), (list, tuple)) and x.get(k):
+                y = dict(x); y["bars"] = list(x[k]); return y
+        return x
+    return {}
+
+
+_BTC_SYMS = {"IBIT", "BTC", "BTCUSD", "BTCUSDT", "BTC-USD"}
+
+
+def btc_line(bars):
+    """以太坊的计划带一句比特币的大方向（Lin 2026-12-10 定）。"""
+    b = sorted(_clean(bars), key=lambda x: x["date"])
+    reg = regime(b) if len(b) >= 54 else "数据不够"
+    zh = {"下跌": "比特币日线现在在跌。以太坊多半跟着比特币走：拿过去的数据试过，比特币在下跌行情里时，以太坊之后 30 天平均不涨不跌。所以这时候做多以太坊是逆着比特币做，仓位要小；做空是顺着。",
+          "上涨": "比特币日线现在在涨，以太坊多半跟着走：做多是顺着比特币，做空是逆着比特币做、只当尝试。",
+          "震荡": "比特币日线现在在震荡，没有给以太坊明确的方向，照以太坊自己的计划走。"}.get(reg)
+    en = {"下跌": "Bitcoin's daily trend is down. Ether mostly follows bitcoin: on past data, when bitcoin was in a downtrend, ether was flat on average over the next 30 days. A long in ether here goes against bitcoin, so keep it small; a short goes with it.",
+          "上涨": "Bitcoin's daily trend is up, and ether mostly follows it: a long goes with bitcoin; a short goes against it and is only a probe.",
+          "震荡": "Bitcoin's daily chart is ranging and gives ether no clear direction; follow ether's own plan."}.get(reg)
+    if not zh:
+        return {"比特币日线": reg, "中文": "比特币的行情这次没取到，下面只按以太坊自己的走势看。", "English": "Bitcoin data was not available this time; the plan below uses ether's own chart only."}
+    return {"比特币日线": reg, "数据到": b[-1]["date"][:10], "中文": zh, "English": en}
+
+
+def _rows(x):
+    """{"data": [...]} 或直接一串 K 线 → 一串 K 线。"""
+    if isinstance(x, dict):
+        for k in ("data", "bars", "rows", "items"):
+            if isinstance(x.get(k), (list, tuple)):
+                return list(x[k])
+        return []
+    return list(x) if isinstance(x, (list, tuple)) else []
+
+
+def _from_tool_result(v):
+    """平台「引用前面查好的行情」（tool_result_refs）给的形状：
+    {"status": ..., "results": [{"request_id": ..., "symbol": ..., "daily_bars": {"data": [...]}},
+                                {"request_id": ..., "intraday_bars": {"data": [...]}}], "summary": {...}}
+    挑出日线和盘中线；找不到就返回 None。"""
+    if not isinstance(v, dict):
+        return None
+    items = v.get("results") if isinstance(v.get("results"), (list, tuple)) else [v]
+    daily, intra, actions, btc = [], [], [], []
+    syms = {str(it.get("symbol") or "").upper() for it in items if isinstance(it, dict) and _rows(it.get("daily_bars"))}
+    split_btc = len(syms) > 1 and bool(syms & _BTC_SYMS)   # 同一份里既有别的票又有比特币：比特币只当参考
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        d, i = _rows(it.get("daily_bars")), _rows(it.get("intraday_bars"))
+        if split_btc and str(it.get("symbol") or "").upper() in _BTC_SYMS:
+            if d and len(d) > len(btc):
+                btc = d
+            continue
+        if d and len(d) > len(daily):
+            daily = d
+        if i and len(i) > len(intra):
+            intra = i
+        if isinstance(it.get("actions"), (list, tuple)):
+            actions = list(it["actions"])
+    if not daily and not intra:
+        return None
+    main_syms = [str(it.get("symbol") or "").upper() for it in items if isinstance(it, dict) and _rows(it.get("daily_bars"))
+                 and not (split_btc and str(it.get("symbol") or "").upper() in _BTC_SYMS)]
+    return {"market": {"bars": daily, "actions": actions, "symbol": main_syms[0] if main_syms else ""}, "intraday": {"bars": intra}, "btc": {"bars": btc}}
+
+
+def _as_data(data):
+    """data 可能是 {"market": ...}，也可能是 [{"key": "market", ...}, ...]，或者直接是一串日线。"""
+    if isinstance(data, str):
+        try:
+            data = json.loads(data)
+        except Exception:
+            return {}
+    if isinstance(data, (list, tuple)):
+        if data and all(isinstance(x, dict) and ("key" in x or "name" in x) for x in data):
+            return {str(x.get("key") or x.get("name")): _as_set(x) for x in data}
+        return {"market": _as_set(data)}
+    if isinstance(data, dict):
+        if "market" not in data and data.get("bars"):
+            return {"market": _as_set(data)}
+        out = {}
+        for k, v in data.items():
+            tr = _from_tool_result(v)
+            if tr:   # 引用前面查好的行情：一份结果里可能同时带日线和盘中线
+                out["_from_refs"] = True
+                if tr["market"]["bars"] and not (out.get("market") or {}).get("bars"):
+                    out["market"] = tr["market"]
+                if tr["intraday"]["bars"] and not (out.get("intraday") or {}).get("bars"):
+                    out["intraday"] = tr["intraday"]
+                if tr["btc"]["bars"] and not (out.get("btc") or {}).get("bars"):
+                    out["btc"] = tr["btc"]
+            else:
+                st = _as_set(v)
+                if st.get("bars") or k not in out:
+                    out[k] = st
+        return out
+    return {}
+
+
+def _bar_minutes(bars, hint=None):
+    """盘中线一根是几分钟：平台说了 interval 就用它，没说就按相邻两根的时间差认（取最常见的那个）。"""
+    h = str(hint or "").lower().strip()
+    table = {"5min": 5, "5m": 5, "15min": 15, "15m": 15, "30min": 30, "30m": 30, "1h": 60, "60min": 60, "1hour": 60, "4h": 240, "240min": 240, "4hour": 240}
+    if h in table:
+        return table[h]
+    def ts(x):
+        x = str(x).replace("Z", "").replace("T", " ")[:19]
+        for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M"):
+            try:
+                return _dt.datetime.strptime(x, fmt)
+            except ValueError:
+                pass
+        return None
+    gaps = {}
+    tail = bars[-200:]
+    for a_, b_ in zip(tail, tail[1:]):
+        ta, tb = ts(a_["date"]), ts(b_["date"])
+        if ta and tb:
+            g = int(round((tb - ta).total_seconds() / 60.0))
+            if 0 < g <= 300:
+                gaps[g] = gaps.get(g, 0) + 1
+    if not gaps:
+        return 5
+    return sorted(gaps.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]
+
+
+def _main(data, params=None):
+    p = _as_params(params)
+    data = _as_data(data)
+    from_refs = bool(data.pop("_from_refs", False)) if isinstance(data, dict) else False
+    mk = data.get("market") or {}
+    if not p.get("symbol") and (mk.get("symbol") or mk.get("ticker")):
+        p = dict(p); p["_symbol"] = mk.get("symbol") or mk.get("ticker")
+    _sym = str(p.get("symbol") or p.get("_symbol") or "").upper()
+    if "min_start" not in p and (infer_kind(p) == "crypto" or _sym == "KORU"):
+        p = dict(p); p["min_start"] = 0.5          # 币和 KORU 从 0.5 那一档起等（卡里的规矩），不用模型记得传
+    if not p.get("coin") and _sym in ("ETHA", "ETHE", "ETH", "ETHUSD", "ETHUSDT"):
+        p = dict(p); p["coin"] = "eth"             # 以太坊：要带一句比特币的大方向
+    if not mk.get("bars"):
+        return {"error": "没有取到日线（market）", "拿到的数据集": sorted(data.keys()),
+                "怎么办": "不要自己另写代码去读数据。照卡里那三行模板原样再调一次：datasets 里日线那一份的 key 必须叫 market，interval 用 1d。"}
+    daily, splits = adjust_for_splits(mk["bars"], mk.get("actions"))
+    if p.get("as_of"):
+        daily = [b for b in daily if b["date"][:10] <= p["as_of"]]
+    # 结构只看固定长度的一段：日线最近 240 根、5 分钟线最近 55 个交易日。
+    # 这样不管数据是哪条路进来的、多取了多少，同一只票同一天算出来的价位都一样。大周期体检另用全部日线。
+    _iset = data.get("intraday") or {}
+    intr = _iset.get("bars")
+    m5, h4, step = [], [], 5
+    # 全天交易的币现货（不是 IBIT、ETHA 这类在美股时段交易的币 ETF）
+    _crypto = (str(_iset.get("asset_type") or mk.get("asset_type") or p.get("asset_type") or "").lower() == "crypto"
+               or _sym.replace("-", "").replace("/", "") in ("BTC", "ETH", "BTCUSD", "ETHUSD", "BTCUSDT", "ETHUSDT"))
+    if intr:
+        m5, _ = adjust_for_splits(intr, mk.get("actions"))
+        if p.get("as_of"):
+            m5 = [b for b in m5 if b["date"][:10] <= p["as_of"]]
+        step = _bar_minutes(m5, _iset.get("interval") or p.get("intraday_interval"))
+        days = sorted({b["date"][:10] for b in m5})
+        n_days = len(days)
+        # 2026-12-20（技术《777》）：盘中线是什么周期就按什么周期用。4 小时线直接用；1 小时线每 4 根合一根；5 分钟线才走原来那套（先合 1 小时再合 4 小时）。
+        if step >= 200:
+            h4 = m5
+        elif step >= 50:
+            h4 = merge(m5, 4)
+        else:
+            if n_days > 55 and not _crypto:
+                m5 = [b for b in m5 if b["date"][:10] >= days[-55]]
+            h4 = merge(merge(m5, max(1, int(round(60.0 / step)))), 4)
+        if _crypto or step >= 50:
+            h4 = h4[-330:]                           # 币全天交易，一天 6 根 4 小时线：按根数取最近 330 根（约 55 天），不按「交易日」数
+    else:
+        n_days = 0
+    if intr and (_crypto or step >= 50):
+        short_data = len(daily) < 240 or len(h4) < 120
+        _why = "日线 %d 根，要 240 根；4 小时线 %d 根，要 120 根" % (len(daily), len(h4))
+    else:
+        short_data = len(daily) < 240 or n_days < 55
+        _why = "日线 %d 根，要 240 根；5 分钟线 %d 个交易日，要 55 个" % (len(daily), n_days)
+    if short_data and not p.get("allow_short_data"):
+        return {"error": "行情没取全（%s）。数据不全算出来的价位会和平时不一样，所以这次先不算。" % _why,
+                "怎么办": ("🔴 这次 data 里根本没有 5 分钟线（intraday）。这不是平台没数据，多半是没照模板调：code 只许那三行，行情只走 datasets（market 日线和 intraday 5min 写在同一次调用里），不许自己拼 data、不许把公司行动传成空列表。" if n_days == 0 else "") +
+                         "照卡里那三行模板用 datasets 重取、重跑一次：日线 market 从一年前取起，5 分钟线 intraday 从三个月前取起。"
+                       "🔴 重取一次还是不够（比如上市不到一年的票、平台这次就是取不到），才在 params_json 里加 \"allow_short_data\": true 再跑；"
+                       "那样跑出来的回答，第一句必须写脚本给的「数据提醒」。🔴 不许因为报这个错就不回答用户、让用户自己去传图。"}
+    if len(daily) < 60:
+        return {"error": "日线不够", "bars": len(daily), "need": 60}
+    sd = daily[-240:]
+    frame, bars = "日线", sd
+    if m5:
+        if len(h4) >= 60:
+            frame, bars = ("4 小时线（平台直接给的）" if step >= 200 else "4 小时线（用 1 小时线合的）" if step >= 50 else "4 小时线（用 5 分钟线合的）"), h4
+    a = atr(bars)
+    reg = regime(sd)
+    side = p.get("side", "auto")
+    sides = ["long", "short"] if side == "auto" else [side]
+    main_side = {"上涨": "long", "下跌": "short"}.get(reg) if side == "auto" else side
+    box = bars[-int(p.get("box_bars", 120)):]
+    bh, bl = max(b["high"] for b in box), min(b["low"] for b in box)
+    last = bars[-1]["close"]
+    # 2026-12-20（技术《777》）：平台给了最新报价（latest_price）就拿它当「现价」判断位置；结构和价位仍只用已经收完的 K 线。
+    _q = {}
+    for src in (p, mk, _iset, data.get("quote") or {}):
+        if isinstance(src, dict) and src.get("latest_price") not in (None, ""):
+            try:
+                _q = {"价": float(src["latest_price"]), "时间": str(src.get("latest_at") or ""), "时段": str(src.get("price_phase") or "")}
+                break
+            except (TypeError, ValueError):
+                pass
+    if _q and _q["价"] > 0 and not p.get("as_of"):
+        last = _q["价"]
+    else:
+        _q = {}
+    pos = (last - bl) / (bh - bl) if bh > bl else 0.5
+    hs, ls = swings(bars, int(p.get("swing_n", 5)))
+    recent = len(bars) - 250
+    res = [(round(v, 2), cnt, bars[i]["date"]) for v, cnt, i in cluster([(i, bars[i]["high"]) for i in hs if i >= recent], 0.5 * a) if v > last]
+    sup = [(round(v, 2), cnt, bars[i]["date"]) for v, cnt, i in cluster([(i, bars[i]["low"]) for i in ls if i >= recent], 0.5 * a) if v < last]
+    key = json.dumps([[b["date"], b["open"], b["high"], b["low"], b["close"]] for b in bars[-300:]], sort_keys=True)
+    plans = {s: plan(bars, s, a, p) for s in sides}
+    dt = {}
+    if reg == "下跌" and side in ("auto", "long"):
+        sp = plans.get("short") or plan(bars, "short", a, p)
+        dt = {"下跌行情里用户问「能不能买 / 能不能上车 / 还能涨吗 / 能不能抄底」时用这一项（代替做多计划）":
+              downtrend_long(sorted(sup, reverse=True), sorted(res), a, last, sp, p, atr(sd))}
+    _nm = str(p.get("symbol") or p.get("_symbol") or "").upper()
+    out = {
+        "现价这一句（回答里必须出现现价和日期，放在最前面几行里）": (("%s最新价 %s（%s%s）；上一个收盘 %s 收 %s" % ((_nm + " ") if _nm else "", r2(_q["价"]), _bj(_q["时间"]), ("，" + _q["时段"]) if _q["时段"] else "", daily[-1]["date"][:10], r2(daily[-1]["close"])))
+                                         if _q else "%s%s 收 %s" % ((_nm + " ") if _nm else "", daily[-1]["date"][:10], r2(daily[-1]["close"]))),
+        **({"最新报价": _q} if _q else {}),
+        "数据到": daily[-1]["date"], "结构用的周期": frame, "结构用了多少根": len(bars), "结构周期最后一根": bars[-1]["date"],
+        "最新收盘": r2(last), "ATR14": r2(a),
+        "涨跌（已经算好，不许再另算）": price_moves(daily),
+        **({"数据提醒（回答第一句原样写）": {"中文": "这次行情没取全（日线 %d 根、5 分钟线 %d 个交易日），下面的价位是按手上这段算的，可能和平时算的不一样，先当参考。" % (len(daily), n_days),
+                                   "English": "The price history came back incomplete this time (%d daily bars, %d days of 5-minute bars). The levels below are computed from what was available and may differ from a normal run; treat them as a rough guide." % (len(daily), n_days)}} if short_data else {}),
+        **({"🔴 给模型看的（不写给用户）：这次没收到 5 分钟线": "data 里没有 intraday，所以只按日线算了，没有 4 小时结构。原因多半是没照模板调：code 只许那三行，行情只走 datasets（market 日线 + intraday 5min 一起写），不许自己拼 data，不许把公司行动传成空列表。照模板重调一次（只许一次）；重调还是没有，再用这份结果并带上「数据提醒」那句。"} if n_days == 0 else {}),
+        **_adv_note(daily, p),
+        "日线行情": reg, "主做": {"long": "做多", "short": "做空", None: "区间打法（两边都只在箱体边上做）"}[main_side],
+        "箱体": {"上沿": r2(bh), "下沿": r2(bl), "下三分之一线": r2(bl + (bh - bl) / 3), "上三分之一线": r2(bl + 2 * (bh - bl) / 3),
+               "中线": r2((bh + bl) / 2), "现价在箱体的": "上段" if pos > 2 / 3 else "下段" if pos < 1 / 3 else "中段"},
+        "上方阻力（由近到远，价位 / 碰过几次 / 最近一次）": sorted(res)[:4],
+        "下方支撑（由近到远，价位 / 碰过几次 / 最近一次）": sorted(sup, reverse=True)[:4],
+        "大周期体检（先看这个定方向；周线、日线那两句原样写在回答最后一段）": [x for x in (big_cycle(_weekly(daily), "周线", 2), big_cycle(daily, "日线", 3)) if x],
+        "回答照这个顺序写，一样不许少": [
+            "① 最前面三行结论（每行不超过 30 个字），里面要有现价。其中一行用大白话说大方向，不带数字，例如「大方向：周线还在跌，反弹没站稳」；「大周期体检」里写了「这是风控线」的，这一行必须点出来",
+            "② 计划（等待区、扳机、止损、目标）。日线在跌、用户问的是买：这里改写「下跌行情里……用这一项」那几句，原样、按顺序",
+            "③ 仓位：把计划里「仓位这一段」整段原样写上，不许只挑其中一两句。没有能做的位置时这一段只有一句「先不谈买多少」，照写，不许自己再补一个 10 万本金的例子",
+            "③b 计划里有「最后一句实话」那一项时，放在仓位后面、单独一行，原样写",
+            "④ 最后一段，小标题「大周期细节（想细看再看）」：「大周期体检」里周线、日线那两句，原样写",
+        ],
+        **({"比特币的大方向（以太坊的计划必须带这一句，原样写在三行结论后面）": btc_line((data.get("btc") or {}).get("bars"))}
+           if ((data.get("btc") or {}).get("bars") or str(p.get("coin", "")).lower() == "eth") else {}),
+        **dt,
+        "用户拿着多单问「止损放哪」时用这一项（不许拿空单的条件当答案）": hold_stop(sorted(sup, reverse=True), a, last),
+        **take_profit(sorted(sup, reverse=True), a, last, p),
+        "计划": plans,
+        "拆股": splits[-5:], "复权后仍离谱的单日涨跌": check_jumps(daily)[-5:],
+        "品种（脚本认的）": infer_kind(p) or "没认出来",
+        "参数": {k: p.get(k, d) for k, d in (("side", "auto"), ("kind", None), ("symbol", None), ("min_start", 0.382), ("strong_atr", 7.2), ("mid_atr", 4.6), ("swing_n", 5), ("leg_atr", 3), ("box_bars", 120), ("as_of", None))},
+        "数据指纹": hashlib.md5(key.encode()).hexdigest()[:12],
+    }
+    return out
+
+# ===== 瘦版补丁（卡瘦身 2026-12-19）：接在 key_levels.py 原文后面，原文一个字不动 =====
+# ① 输出里的「原样写」「一样不许少」这类管说法的字样去掉：数照旧，话交给模型自己说。
+# ② 用户说了持仓（params 里有 shares）：算出「到哪卖多少股、剩下的止损放哪、跌破哪全走」，按他的股数给。
+import re as _re
+
+_strict_main = main
+_KEY_RENAME = (
+    ("现价这一句", "现价"), ("涨跌（", "涨跌（已算好）"), ("大周期体检", "大周期体检（周线、日线各一句）"),
+    ("照这六行排", "计划六样（数不许改，话自己说）"), ("最后一句实话", "实话（只在第一次给完整计划时说一次、放最后；短问短答和追问里不说）"),
+    ("必须原样写进回答的话", "要讲到的意思（用自己的话）"), ("仓位这一段", "仓位（数不许改）"),
+    ("用户拿着多单问「止损放哪」", "已经拿着多单（以前就买了、不是照这份计划买的）：保护线"), ("用户拿着多单问「要不要止盈", "已经拿着多单：止盈"),
+    ("成交额提醒", "成交额提醒"), ("上方阻力", "上方阻力（由近到远：价位、碰过几次、最近一次）"),
+    ("下方支撑", "下方支撑（由近到远：价位、碰过几次、最近一次）"), ("下跌行情里用户问", "下跌行情里问能不能买"),
+    ("比特币的大方向", "比特币的大方向（以太坊的计划带上）"),
+)
+_KEY_DROP = ("回答照这个顺序写", "先看这一句", "🔴 给模型看的")
+_VAL_STRIP = _re.compile(r"（[^（）]*(?:这句放在|这一句放在|原样|四点都要有)[^（）]*）")
+
+
+def _free(x):
+    if isinstance(x, dict):
+        o = {}
+        for k, v in x.items():
+            if k.startswith(_KEY_DROP):
+                continue
+            nk = next((b for a, b in _KEY_RENAME if k.startswith(a)), k)
+            o[nk] = _free(v)
+        return o
+    if isinstance(x, list):
+        return [_free(v) for v in x]
+    if isinstance(x, tuple):
+        return tuple(_free(v) for v in x)
+    if isinstance(x, str):
+        return _VAL_STRIP.sub("", x).replace("🔴 ", "")
+    return x
+
+
+def _q4(x):
+    return float("%.4f" % x) if x < 10 else float("%.2f" % x)
+
+
+def _coin_block(full, out, capital, coins, cost):
+    """BTC、ETH 这类一枚很贵的：数量按枚、带小数。只用已经算好的价位，这里只做除法。"""
+    o, zh, en = {}, [], []
+    px = _px(full)
+    try:
+        cap = float(capital or 0)
+    except Exception:
+        cap = 0.0
+    lp = ((full.get("计划") or {}).get("long") or {})
+    six = _first(lp, "照这六行排")
+    bo = _first(out, "第二种走法")
+    if cap > 0:
+        o["现金上限"] = _q4(cap / px) if px > 0 else None
+        zh.append("本金 %s，按现价 %s 最多买得起约 %s 枚，这只是上限。" % (_money(cap), r2(px), o["现金上限"]))
+        en.append("With %s at %s, cash alone buys about %s coins; that is only the ceiling." % (_usd(cap), r2(px), o["现金上限"]))
+        if isinstance(six, dict):
+            zone = [float(x) for x in _re.findall(r"[0-9]+(?:\.[0-9]+)?", str(six.get("等待区")))[:2]]
+            st = _re.findall(r"[0-9]+(?:\.[0-9]+)?", str(six.get("止损")))
+            if len(zone) == 2 and st:
+                mid, stop = sum(zone) / 2.0, float(st[0])
+                if mid > stop:
+                    q = min(cap * _RK[0] / (mid - stop), cap * 0.25 / mid)
+                    o["等回踩那套"] = {"按区间中间价": r2(mid), "止损": r2(stop), "数量": _q4(q)}
+                    zh.append("等回踩那套：按区间中间价 %s 进、止损 %s，这笔最多亏本金的 0.5%%、单只不超过 25%%，约 %s 枚。" % (r2(mid), r2(stop), _q4(q)))
+                    en.append("Pullback plan: entering near %s with the stop at %s, at 0.5%% risk and a 25%% cap, about %s coins." % (r2(mid), r2(stop), _q4(q)))
+        if isinstance(bo, dict) and bo.get("突破位") and bo.get("止损") and bo["突破位"] > bo["止损"]:
+            q = min(cap * _RK[0] / (bo["突破位"] - bo["止损"]), cap * 0.25 / bo["突破位"])
+            o["突破那套"] = {"满的": _q4(q), "先上": _q4(q / 2), "回踩不破再加": _q4(q / 2)}
+            zh.append("突破那套：收盘站上 %s 才算，满的约 %s 枚，先上 %s 枚，回踩不破再加 %s 枚。" % (bo["突破位"], _q4(q), _q4(q / 2), _q4(q / 2)))
+            en.append("Breakout plan: only on a close above %s; full size about %s coins, %s first and %s on a retest that holds." % (bo["突破位"], _q4(q), _q4(q / 2), _q4(q / 2)))
+    if coins and coins > 0:
+        try:
+            c_ = float(cost) if cost not in (None, "") else None
+        except Exception:
+            c_ = None
+        h = _holding(full, 2, c_, 0)
+        if h:
+            up, trail, dn = h["往上"]["到"], h["往上"]["剩下的止损挪到"], h["往下"]
+            half = _q4(coins / 2.0)
+            plan_ = h.get("按哪一套")             # V0.30.5：照计划买的币，止损用计划那一条（原来没认，写成「收盘跌破 None」，产品-1 12-24 查出）
+            by_close = plan_ is None or str(plan_).startswith("支撑位")
+            line = (h.get("止损（那一套的）") if plan_ else None) or dn.get("收盘跌破") or (dn.get("第一道（保护线）") or {}).get("收盘跌破")
+            void = (_first(dn, "第二道") or {}).get("收盘跌破")
+            o["手里的"] = {"数量": coins, "涨到": up, "先卖": half, "剩下的止损挪到": trail, ("收盘跌破" if by_close else "盘中跌到"): line, **({"按哪一套": plan_} if plan_ else {}), **({"再跌破（全走）": void} if void else {})}
+            coins = int(coins) if float(coins).is_integer() else coins
+            t = "你手里 %s 枚" % coins
+            if c_:
+                pnl = (px - c_) * coins
+                t += "、成本 %s，现价 %s，浮动%s约 %s（%+.1f%%）" % (r2(c_), r2(px), "盈利" if pnl >= 0 else "亏损", "{:,.0f}".format(abs(pnl)), (px / c_ - 1) * 100)
+            t += "%s：涨到 %s 先卖 %s 枚，剩下 %s 枚的止损挪到 %s；" % ("，是照计划买的，止损沿用计划那一条" if plan_ else "", up, half, half, trail)
+            t += ("收盘跌破 %s 先走 %s 枚，再跌破 %s 剩下的全走。" % (line, half, void)) if void else (("收盘跌破 %s，手里剩多少全走。" if by_close else "盘中跌到 %s，手里剩多少全走。") % line)
+            if plan_ and px <= line:
+                t += "现价 %s 已经在这条止损下面，按计划这笔该走了。" % r2(px)
+            zh.append(t)
+            en.append("You hold %s coins: at %s sell %s and move the stop on the rest to %s; %s" % (coins, up, half, trail,
+                      ("on a daily close below %s sell %s, and below %s sell the rest." % (line, half, void)) if void else (("on a daily close below %s sell all %s." if by_close else "if price trades at %s, sell all %s.") % (line, coins))))
+    if not zh:
+        return None
+    o["中文"], o["English"] = "".join(zh), " ".join(en)
+    return o
+
+
+def _one_px(x, px, mx, old=None):
+    """回答里只认日线收盘这一个现价：把 5 分钟线最后一根的价（old）换掉，现金上限跟着重算。"""
+    if isinstance(x, dict):
+        return {k: _one_px(v, px, mx, old) for k, v in x.items()}
+    if isinstance(x, list):
+        return [_one_px(v, px, mx, old) for v in x]
+    if isinstance(x, str):
+        if old is not None and r2(old) != r2(px):
+            o_ = _re.escape(str(r2(old)))
+            x = _re.sub(r"(现价 ?|current price of |price is |Price is |the price \(|Price )" + o_ + r"(?![0-9])", lambda m: m.group(1) + str(r2(px)), x)
+        if mx:
+            x = _re.sub(r"按现价 [0-9.]+，现金最多买得起约 \d+ 股", "按现价 %s，现金最多买得起约 %d 股" % (r2(px), mx), x)
+            x = _re.sub(r"按现价 [0-9.]+ 最多够买 \d+ 股", "按现价 %s 最多够买 %d 股" % (r2(px), mx), x)
+            x = _re.sub(r"at the current price of [0-9.]+, cash alone would buy about \d+ shares", "at the current price of %s, cash alone would buy about %d shares" % (r2(px), mx), x)
+    return x
+
+
+def _first(d, prefix):
+    for k, v in d.items():
+        if k.startswith(prefix):
+            return v
+    return None
+
+
+def _bounce_plan(full):
+    """下跌行情里那份「抢反弹」逆势条件单（Lin 12-14 定的）里的买点、止损、第一目标。
+    V0.30.1：原来只写在一段话里，用户照它买了再问止损，持仓那套不认得，换成了保护线（英伟达 117.83 变 123.22，《1527》《1530》《1533》）。"""
+    try:
+        x = _first(full, "下跌行情里")
+        zh = " ".join((x or {}).get("中文") or [])
+        m = _re.search(r"([0-9.]+) 附近进、止损先放 ([0-9.]+)", zh)
+        if not m:
+            return None
+        g = _re.search(r"到了就先平：([0-9]+(?:\.[0-9]+)?)", zh)
+        s, st = float(m.group(1)), float(m.group(2))
+        a = float(full.get("ATR14") or 0)
+        return {"买点": r2(s), "止损": r2(st), "第一目标": r2(float(g.group(1))) if g else r2(s + 2 * a)}
+    except Exception:
+        return None
+
+
+def _bounce_ok(full):
+    """抢反弹那份划算才给（V0.30.37：可口可乐赚 0.54 要亏 1.38 还照样给了买点，《1570附六》3-20）。不到 1.3 倍的记进 _thin，回答里直说别做。"""
+    sp = _bounce_plan(full)
+    if not sp:
+        return None
+    b, s, t = float(sp["买点"]), float(sp["止损"]), float(sp["第一目标"])
+    if b <= s or (t - b) < 1.3 * (b - s):
+        full["_thin"] = sp
+        return None
+    return sp
+
+
+def _md(s):
+    m = _re.match(r"\d{4}-(\d{2})-(\d{2})", str(s))
+    return "%d月%d日" % (int(m.group(1)), int(m.group(2))) if m else str(s)[:10]
+
+
+def _trend_line(full):
+    """先用一句话说大方向（《1549》：Gemini 7 题里 6 题扣「没说大趋势」）。只用已经算好的数。"""
+    try:
+        reg = str(full.get("日线行情") or "")
+        w = next((x for x in (_first(full, "大周期") or []) if str(x.get("周期")) == "周线"), None) or {}
+        off = _re.search(r"-?[0-9.]+", str(w.get("现价离大高点") or ""))
+        off = abs(float(off.group(0))) if off else None
+        hi, back = w.get("大高点") or {}, (w.get("反弹高点") or {}).get("收回了几成")
+        if off is not None and off >= 20 and isinstance(back, (int, float)) and back < 0.382:
+            return "大方向偏弱：从%s高点 %s 跌下来，现在还低 %.0f%%，反弹没收回四成，仓位要轻。" % (_md(hi.get("日期")), hi.get("收盘"), off)
+        if reg.startswith("上涨"):
+            return "大方向向上%s。" % ("，离这一轮最高收盘只差 %.0f%%" % off if off is not None and off < 15 else "，但离这一轮最高收盘还差 %.0f%%" % off if off is not None else "")
+        if reg.startswith("下跌"):
+            return "大方向向下%s，买就是逆势，仓位要轻。" % ("，比这一轮最高收盘低 %.0f%%" % off if off is not None else "")
+        return "大方向是震荡，没有明显的涨跌趋势%s。" % ("，比这一轮最高收盘低 %.0f%%" % off if off is not None and off >= 3 else "")
+    except Exception:
+        return ""
+
+
+def _plan_full(full, six, p):
+    """等回踩那份计划写成一整段：为什么是这个价、止损为什么放这、没买之前和买了以后各听哪条线。"""
+    lp = ((full.get("计划") or {}).get("long") or {})
+    seg = _first(lp, "用的这一段") or {}
+    a0, b0 = seg.get("起点") or {}, seg.get("终点") or {}
+    num = lambda t: [float(x) for x in _re.findall(r"[0-9]+(?:\.[0-9]+)?", _re.split(r"[（，,]", str(t))[0])]
+    z, s, t = num(six.get("等待区"))[:2], num(six.get("止损"))[:1], num(six.get("第一目标"))[:1]
+    if len(z) != 2 or not s or not t or not a0.get("价位") or not b0.get("价位"):
+        return None
+    hi, lo, stop, tgt = max(z), min(z), s[0], t[0]
+    st = lp.get("从哪一档起等")
+    how = {0.382: "回吐四成到六成", 0.5: "回吐一半到六成", 0.618: "回吐六成"}.get(st, "回吐一半左右")
+    try:
+        cap = float(p.get("capital") or 100000)
+    except Exception:
+        cap = 100000.0
+    q = int(min(cap * _RK[0] / (hi - stop), cap * 0.25 / hi)) if hi > stop else 0
+    mid = [r2(x[0]) for x in sorted(_first(full, "上方阻力") or [], key=lambda v: v[0]) if hi + (hi - stop) < x[0] < tgt - 0.5 * float(full.get("ATR14") or 0)]
+    zh = "等回踩：等 %s 到 %s 一带，1 小时线跌不动了、开始往上走再进。为什么等这里：从%s低点 %s 涨到%s高点 %s，这一带是涨幅%s的位置，回得够、又没走坏。" % (
+        r2(hi), r2(lo), _md(a0.get("日期")), r2(a0["价位"]), _md(b0.get("日期")), r2(b0["价位"]), how)
+    zh += "止损 %s，在这一带下面再留点余地，免得被小晃动扫掉。" % r2(stop)
+    if q > 0:
+        zh += "按 %s美元本金、这笔最多亏 %g%%，买 %d 股，错了亏约 %d 美元。" % (("%g 万" % (cap / 10000.0)), _RK[0] * 100, q, round(q * (hi - stop)))
+    zh += "第一目标 %s（前面那个高点），到了先卖一半，剩下的止损挪到买入价。" % r2(tgt)
+    if mid:
+        zh += "中途 %s 有压力，冲不过去可以先收三分之一。" % mid[0]
+    zh += "还没买的时候，收盘跌破 %s 就不等了；买进以后只认止损 %s，不看别的线。" % (r2(lo), r2(stop))
+    return zh
+
+
+def _m0(x):
+    return "{:,.0f}".format(x)
+
+
+def _say_trend(full):
+    """大趋势一句，照朋友说话的样子（Lin 12-24：原来那种「离这一轮最高收盘只差 7%」听着像翻译的）。"""
+    try:
+        reg = str(full.get("日线行情") or "")
+        w = max((x for x in (_first(full, "大周期") or []) if (x.get("大高点") or {}).get("收盘")), key=lambda x: float(x["大高点"]["收盘"]), default=None) or {}      # 周线收盘会漏掉周中的高点（《1557附》美光 32% 应是 36%）
+        off = _re.search(r"-?[0-9.]+", str(w.get("现价离大高点") or ""))
+        off = abs(float(off.group(0))) if off else None
+        hi, back = w.get("大高点") or {}, (w.get("反弹高点") or {}).get("收回了几成")
+        far = "，现在比前面的最高点低 %.0f%%" % off if off is not None and off >= 1.5 else "，现在就在最高点附近" if off is not None else ""
+        if off is not None and off >= 20 and isinstance(back, (int, float)) and back < 0.382:
+            return "它从%s的 %s 一路跌下来，到现在还低 %.0f%%，反弹也没涨回来多少，整体还是弱的，别买太多。" % (_md(hi.get("日期")), hi.get("收盘"), off)
+        if reg.startswith("上涨"):
+            return "这只票整体在涨%s。" % far
+        if reg.startswith("下跌"):
+            return "这只票整体在跌%s。" % far
+        return "这只票最近上上下下，没有明显的方向%s。" % far
+    except Exception:
+        return ""
+
+
+def _dbars(data):
+    """拆过股的换算好以后的日线（V0.30.35：均线、前高前低都从这里取，拆股前的老价不能直接拿来平均）。"""
+    mk = ((_as_data(data) or {}).get("market") or {})
+    return adjust_for_splits([dict(b) for b in (mk.get("bars") or [])], mk.get("actions"))[0]
+
+
+def _srcs(D, lo, hi, skip=()):
+    """lo～hi 这一带，除了回撤档位，还有哪几样叠在这里：前高前低、均线、成交密集、整数关口。都从日线现算，没有就不写。"""
+    out, a = [], atr(D)
+    if not a or a <= 0:
+        return out
+    tol = 0.25 * a
+    L, H = lo - tol, hi + tol
+    B = D[-240:]
+    hs, ls = swings(B, 5)
+    P = sorted([(B[i]["date"][:10], "高点", B[i]["high"]) for i in hs] + [(B[i]["date"][:10], "低点", B[i]["low"]) for i in ls])
+    P = [x for x in P if L <= x[2] <= H and not any(abs(x[2] - s) < 0.02 * a for s in skip)][-3:]
+    if P:
+        out.append("**前面的高低点：** " + "、".join("%s的%s %s" % (_md(d), k, r2(v)) for d, k, v in P) + "，都停在这附近。" if len(P) > 1 else "**前面的高低点：** %s的%s %s 就在这附近。" % (_md(P[0][0]), P[0][1], r2(P[0][2])))
+    if D[-1]["close"] > H and any(k == "高点" for _, k, _ in P):      # 顶底转换：涨过去以后，原来的压力变成支撑（Gemini 讲点位的固定一条）
+        out.append("**压力变支撑：** 这里以前是涨不过去的高点，后来涨过去了，再跌回来常常有人接。")
+    c = [b["close"] for b in D]
+    M = [(n, sum(c[-n:]) / n) for n in (20, 50, 100, 200) if len(c) >= n]
+    M = [(n, m) for n, m in M if L <= m <= H]
+    if M:
+        out.append("**均线：** " + "、".join("%d 日平均价 %s%s" % (n, r2(m), "（也就是布林带中轨）" if n == 20 else "") for n, m in M) + "，也在这一带。")
+    V = D[-120:]
+    tot = sum(b.get("volume") or 0 for b in V)
+    top, bot = max(b["high"] for b in V), min(b["low"] for b in V)
+    if tot > 0 and top > bot:
+        L2, H2 = max(bot, lo - a / 2), min(top, hi + a / 2)
+        inn = sum((b.get("volume") or 0) * max(0.0, min(b["high"], H2) - max(b["low"], L2)) / ((b["high"] - b["low"]) or 1e-9) for b in V)
+        den = (inn / tot) / ((H2 - L2) / (top - bot)) if H2 > L2 else 0
+        if den >= 1.5:
+            out.append("**成交密集：** 最近 120 个交易日，约 %.0f%% 的成交量落在 %s～%s，是平均水平的 %.1f 倍，很多人的成本在这里。" % (inn / tot * 100, r2(L2), r2(H2), den))
+    st = 1 if hi < 20 else 5 if hi < 200 else 10
+    n = round((lo + hi) / 2 / st) * st
+    if n > 0 and lo - tol <= n <= hi + tol:
+        out.append("**整数关口：** %d，很多单子会挂在这种整数上。" % n)
+    return out
+
+
+def _say_why(full, data, p, coin=False, held=""):
+    """他追问「这几个价怎么算出来的」时给的整份（V0.30.35，Lin 12-25：要像 Gemini 那样把算法和依据讲细）。只用算好的数。"""
+    D = _dbars(data)
+    if len(D) < 60:
+        return None
+    px, a4 = _px(full), float(full.get("ATR14") or 0)
+    fr = str(full.get("结构用的周期") or "").split("（")[0].replace(" ", "")
+    num = lambda t: [float(x) for x in _re.findall(r"[0-9]+(?:\.[0-9]+)?", _re.split(r"[（，,]", str(t))[0])]
+    six, sp = full.get("_six"), full.get("_sp")
+    end = "\n\n**这些线能信几分：** 我们拿 2005～2021 年的美股试过，叠得多的位置和叠得少的，后来赚的差不多。所以它们只用来定在哪买、在哪认错，不保证撑得住。真正保命的，是等它跌不动了再动手，还有止损和仓位。"
+    cnt = lambda R: "这一带只有回撤这一样，没有别的线叠着。" if not R else "**连回撤一共 %d 样叠在这一带。**" % (len(R) + 1)
+    if held:
+        o, seen = [], set()
+        sup = sorted([float(x[0]) for x in (_first(full, "下方支撑") or [])], reverse=True)
+        for w, v in _re.findall(r"(涨到|跌破|跌到|低于|涨过|超过) *([0-9]+(?:\.[0-9]+)?)", held):
+            v = float(v)
+            if v in seen or not px or not 0.4 < v / px < 2.5 or len(seen) >= 4:
+                continue
+            seen.add(v)
+            R, t, e_ = _srcs(D, v, v), "", max(0.011, 0.02 * a4)
+            lp_ = ((full.get("计划") or {}).get("long") or {})
+            sg = _first(lp_, "用的这一段") or {}
+            s1_, e1_ = float((sg.get("起点") or {}).get("价位") or 0), float((sg.get("终点") or {}).get("价位") or 0)
+            if w in ("涨到", "涨过", "超过"):
+                y = next((x for x in (_first(full, "上方阻力") or []) if abs(float(x[0]) - v) <= e_), None)
+                if y:
+                    t = "上面的一道压力：股价涨到这里停过 %s 次，最近一次在 %s。" % (y[1], _md(y[2]))
+                elif abs(v - e1_) <= e_:
+                    t = "这一波的前高（%s），涨到这里容易有人卖。" % _md((sg.get("终点") or {}).get("日期"))
+                elif abs(v - (px + 2 * a4)) <= e_:
+                    t = "上面一年内没有碰过的压力了，所以按现价往上加两倍平常波动量：%s + 2 × %s。" % (r2(px), r2(a4))
+            elif abs(v - (px - 2 * a4)) <= e_:
+                t = "下面一年内没有碰过的支撑，所以按现价往下减两倍平常波动量：%s − 2 × %s。" % (r2(px), r2(a4))
+            elif e1_ > s1_ and abs(v - (e1_ - 0.618 * (e1_ - s1_))) <= e_:
+                t = "这一波从 %s 涨到 %s，吐回去 0.618 就是这里：%s − %s × 0.618。跌破它，这波涨势就算坏了。" % (r2(s1_), r2(e1_), r2(e1_), r2(e1_ - s1_))
+            if not t and w not in ("涨到", "涨过", "超过"):
+                y = next((s for s in sorted(sup) if v < s <= v + 1.6 * a4), None)
+                if y:
+                    t = "它在支撑位 %s 下面 %s，留这点余地是怕被小晃动碰到（这只票一根%s平常走 %s）。" % (r2(y), r2(y - v), fr, r2(a4))
+                    R = _srcs(D, y, y)
+            if t or R:
+                o.append("**%s 怎么来的**\n%s" % (r2(v), "\n".join((["- " + t] if t else []) + ["- " + x for x in R])))
+        return "**这几个价都是从图上量出来的，不是估的。**\n\n" + "\n\n".join(o) + end if o else None
+    if isinstance(six, dict):
+        lp = ((full.get("计划") or {}).get("long") or {})
+        seg = _first(lp, "用的这一段") or {}
+        s0, e0 = float((seg.get("起点") or {}).get("价位") or 0), float((seg.get("终点") or {}).get("价位") or 0)
+        z, st, tg = num(six.get("等待区"))[:2], num(six.get("止损"))[:1], num(six.get("第一目标"))[:1]
+        if len(z) != 2 or not st or not tg or e0 <= s0 or a4 <= 0:
+            return None
+        lo, hi, stop, tgt, rg = min(z), max(z), st[0], tg[0], e0 - s0
+        o = ["**这几个价是一步步量出来的，不是估的。**", "",
+             "**第一步，量这一波涨了多少：** 从 %s 的低点 %s 到 %s 的高点 %s，涨了 %s，是一根%s平常波动（ATR，%s）的 %.1f 倍，够大才拿来量。" % (_md(seg["起点"].get("日期")), r2(s0), _md(seg["终点"].get("日期")), r2(e0), r2(rg), fr, r2(a4), rg / a4),
+             "", "**第二步，买点 %s 怎么来的**" % (r2(lo) if r2(lo) == r2(hi) else "%s～%s" % (r2(lo), r2(hi)))]
+        for v in ([hi] if r2(lo) == r2(hi) else [hi, lo]):
+            f = min((0.382, 0.5, 0.618), key=lambda k: abs(e0 - k * rg - v))
+            if abs(e0 - f * rg - v) <= 0.02 * rg:
+                o.append("- **回撤 %s：** %s − %s × %s = %s。" % (f, r2(e0), r2(rg), f, r2(v)))
+        R = _srcs(D, lo, hi, (s0, e0))
+        o += ["- " + x for x in R] + ["- " + cnt(R)]
+        o += ["", "**第三步，止损 %s 怎么来的：** 买点最低那头 %s，再往下让 %s，约是平常波动的 %.1f 倍。为什么要让：贴着线放，正常晃一下就被扫掉。跌到这里说明什么：该撑住的地方没撑住，这波涨势不成立了，所以认错走人。**以后你自己也能这么算：止损 = 支撑的最低点 − 半根平常波动。**" % (r2(stop), r2(lo), r2(lo - stop), (lo - stop) / a4)]
+        hit = "就是这一波的前高" if abs(tgt - e0) < 0.02 * rg else "是上面离得最近的一道压力"
+        o += ["", "**第四步，第一目标 %s 怎么来的：** %s，套着的人和想获利的人容易在这里卖，所以先卖一半。" % (r2(tgt), hit)]
+        rk = hi - stop
+        if rk > 0:
+            o += ["", "**第五步，划不划算：** 在 %s 买，错了每股亏 %s，到目标每股赚 %s，赚的是亏的 %.1f 倍。" % (r2(hi), r2(rk), r2(tgt - hi), (tgt - hi) / rk) + (" 现在 %s 就追，只有 %.1f 倍。" % (r2(px), (tgt - px) / (px - stop)) if hi < px < tgt else "")]
+            try:
+                cap = float(p.get("capital") or 100000)
+            except Exception:
+                cap = 100000.0
+            if not coin:
+                n1, n2 = cap * _RK[0] / rk, cap * 0.25 / hi
+                if int(min(n1, n2)) > 0:
+                    o += ["", "**第六步，股数怎么来的：** 一笔最多亏账户的 %g%%%s，也就是 %s 美元；÷ 每股亏 %s，能买 %d 股。" % (_RK[0] * 100, ("（大盘没查到，先按平时一半）" if len(_RK) > 1 else "（大盘偏弱，比平时减半）") if _RK[0] < .005 else "", _m0(cap * _RK[0]), r2(rk), int(n1)) + ("但一只票最多用四分之一的钱，所以只买 %d 股。" % int(n2) if n2 < n1 else "")]
+        c = [b["close"] for b in D]
+        if len(c) >= 200:
+            m5, m2 = sum(c[-50:]) / 50, sum(c[-200:]) / 200
+            o += ["", "**大方向怎么看的：** 50 日平均价 %s，200 日平均价 %s，现价在%s。%s" % (r2(m5), r2(m2), "两条线上面" if px > max(m5, m2) else "两条线下面" if px < min(m5, m2) else "两条线中间", str(full.get("_week") or ""))]
+        return "\n".join(o) + end
+    if sp:
+        b, s, t = float(sp["买点"]), float(sp["止损"]), float(sp["第一目标"])
+        R, T, aD = _srcs(D, b, b), _srcs(D, t, t), atr(D[-240:])
+        n = next((x[1] for x in (_first(full, "下方支撑") or []) if abs(float(x[0]) - b) < 0.011 * b), None)
+        o = ["**这几个价是从图上量出来的，不是估的。**", "", "**买点 %s 怎么来的**" % r2(b), "- **支撑：** 下面离现价最近、以前停住过的价位%s。" % ("，碰过 %d 次" % n if n and n >= 2 else "")] + ["- " + x for x in R]
+        o += ["", "**止损 %s 怎么来的：** 支撑下面让 %s，约是它一天平常波动（ATR，%s）的 %.1f 倍。见底时常常先往下刺一下再收回，放太近会被扫掉。" % (r2(s), r2(b - s), r2(aD), (b - s) / aD if aD else 0)]
+        o += ["", "**第一目标 %s 怎么来的：** 上面离得最近的一道压力。" % r2(t) + ("" if not T else "\n" + "\n".join("- " + x for x in T))]
+        if b > s:
+            o += ["", "**划不划算：** 每股可能亏 %s，到目标赚 %s，赚的是亏的 %.1f 倍。它还在跌，所以只用平时一半的量。" % (r2(b - s), r2(t - b), (t - b) / (b - s))]
+        return "\n".join(o) + end
+    o = []
+    for nm, k, rv in (("上面的压力", "上方阻力", False), ("下面的支撑", "下方支撑", True)):
+        for x in sorted(_first(full, k) or [], key=lambda v: v[0], reverse=rv)[:2]:
+            R = _srcs(D, float(x[0]), float(x[0]))
+            o.append("**%s %s**\n- 一共停过 %s 次，最近一次在 %s。%s" % (nm, r2(x[0]), x[1], _md(x[2]), "".join("\n- " + y for y in R)))
+    return "**这几个价都是从图上量出来的，不是估的。**\n\n" + "\n\n".join(o) + end if o else None
+
+
+def _week_line(data):
+    """周线大方向一句（V0.30.33，《1589》对出来的抄漏：买入计划只看日线和 1 小时）。温斯坦的老办法：30 周平均价，看收盘在上面还是下面、线往哪走。只用走完的周。"""
+    try:
+        bars = _dbars(data)                       # V0.30.35：先把拆股换算好，不然拆过股的票 30 周平均价会错
+        if len(bars) < 175:
+            return ""
+        import datetime as _dw
+        wk = _weekly([dict(b, date=str(b.get("date"))[:10]) for b in bars])
+        y, m, d = [int(x) for x in str(bars[-1]["date"])[:10].split("-")]
+        if _dw.date(y, m, d).weekday() < 4:       # 这一周还没走完，不算
+            wk = wk[:-1]
+        c = [float(b["close"]) for b in wk]
+        if len(c) < 34:
+            return ""
+        ma, old, px = sum(c[-30:]) / 30.0, sum(c[-34:-4]) / 30.0, c[-1]
+        up, dn = ma > old * 1.005, ma < old * .995
+        if px > ma * 1.01 and not dn:
+            return "周线也站在 30 周平均价 %s 上面，大方向是顺的。" % r2(ma)
+        if px < ma * .99 and not up:
+            return "周线还在 30 周平均价 %s 下面%s，大方向没转过来：这次涨先当反弹做，少买一点，别拿太久。" % (r2(ma), "，这条线也在往下走" if dn else "")
+        return "周线还没定下方向，30 周平均价在 %s，收盘站稳它才算大方向转好。" % r2(ma) if px < ma * 1.01 else "周线刚站上 30 周平均价 %s，这条线还在往下走，先别当大方向已经转好。" % r2(ma)
+    except Exception:
+        return ""
+
+
+def _bench_line(data):
+    """大盘一句：标普在 200 日线上面还是下面（给了 bench=SPY 才有）。"""
+    try:
+        b = ((_as_data(data) or {}).get("bench") or {}).get("bars") or []
+        c = [float(x["close"]) for x in b if x.get("close")]
+        if len(c) < 200:
+            return ""
+        m = sum(c[-200:]) / 200.0
+        return "大盘还稳，标普在 200 日线上面 %.0f%%。" % ((c[-1] / m - 1) * 100) if c[-1] >= m * 1.005 else "大盘偏弱，标普已经在 200 日线下面，新买的更要小心。" if c[-1] < m * .995 else "大盘在当口上，标普正好在 200 日线附近。"
+    except Exception:
+        return ""
+
+
+def _firm_line(data, sym, px):
+    """公司一句：最近一季营收和利润、市盈率（带了 fin_ / finq_ 财务数据才有）。数用 fin_run 那一套，和估值、基本面两张卡一样。"""
+    try:
+        d = dict(data) if isinstance(data, dict) else {str(x.get("key")): x for x in (data or [])}
+        if not (d.get("finq_" + sym) or d.get("fin_" + sym)):
+            return ""
+        import fin_run
+        q = fin_run._quick(sym, {"finq_" + sym: d.get("finq_" + sym), "fin_" + sym: d.get("fin_" + sym), "market_" + sym: d.get("market")}, {"_no_band": 1})
+        L = []
+        g, n = q.get("营收同比"), q.get("净利润同比")
+        if g is not None:
+            L.append("最近一季营收比去年同期%s %.0f%%" % ("多" if g >= 0 else "少", abs(g)))
+        eps, pe = q.get("每股收益"), q.get("市盈率")
+        if isinstance(eps, (int, float)) and eps > 0 and px:
+            L.append("市盈率约 %.0f 倍" % (px / eps))
+        elif isinstance(pe, str):
+            L.append("最近一年还在亏钱")
+        if not L:
+            return ""
+        w = "生意在往上走" if g is not None and g >= 10 else "生意在变差，买它要更小心" if g is not None and g < 0 else "生意平平，没有大涨也没有变差" if g is not None else ""
+        return "，".join(L) + "。" + (w + "。" if w else "")
+    except Exception:
+        return ""
+
+
+def _div_yield(data):
+    """最近一年每股分红 ÷ 现价（%）。行情里没带分红就是 0，照原来的走。"""
+    try:
+        mk = (_as_data(data) or {}).get("market") or {}
+        bars = sorted((b for b in mk.get("bars") or [] if b.get("close")), key=lambda b: str(b["date"]))
+        px, last = float(bars[-1]["close"]), str(bars[-1]["date"])[:10]
+        lo = "%d%s" % (int(last[:4]) - 1, last[4:])
+        s = 0.0
+        for e in mk.get("actions") or []:
+            if "dividend" not in str(e.get("action_type", "")).lower():
+                continue
+            day = str(e.get("ex_date") or e.get("effective_date") or e.get("date") or "")[:10]
+            am = next((e[k] for k in ("cash_amount", "dividend_amount", "amount", "cash_dividend", "dividend", "value") if e.get(k)), 0)
+            if lo < day <= last:
+                s += float(am)
+        y = s / px * 100
+        return y if y < 15 else 0
+    except Exception:
+        return 0
+
+
+def _say_stage(full, data, p, buy):
+    """「走到哪一步了」「日线和周线听谁的」：整份写好（V0.30.40，《1630》：小星只答了一两百字，停在道理上，没给转强线、看错线、现在怎么做）。"""
+    D, px = _dbars(data), _px(full)
+    if len(D) < 200 or px <= 0:
+        return None
+    c = [b["close"] for b in D]
+    m50, m200, m20o = sum(c[-50:]) / 50, sum(c[-200:]) / 200, sum(c[-70:-20]) / 50
+    y, mo, d = [int(x) for x in str(D[-1]["date"])[:10].split("-")]
+    import datetime as _ds
+    wk = _weekly(D)
+    if _ds.date(y, mo, d).weekday() < 4:
+        wk = wk[:-1]
+    w = [b["close"] for b in wk]
+    if len(w) < 34:
+        return None
+    ma, old = sum(w[-30:]) / 30, sum(w[-34:-4]) / 30
+    rise, fall, above = ma > old * 1.005, ma < old * .995, w[-1] > ma
+    st = ("在上涨的路上" if rise else "刚站上来，还没坐实") if above else ("还在跌" if fall else "跌到大方向那条线下面了，要当心" if rise else "横着走，还没转强")
+    dy = "在涨" if m50 > m20o * 1.005 and px > m50 else "在跌" if m50 < m20o * .995 and px < m50 else "没有明显方向"
+    R = sorted(float(x[0]) for x in (_first(full, "上方阻力") or []) if float(x[0]) > px * 1.01)
+    B = D[-60:]
+    _, ls = swings(B, 5)
+    lows = sorted((B[i]["low"], str(B[i]["date"])[:10]) for i in ls if B[i]["low"] < px * .99)
+    lo = lows[-1] if lows else (min(b["low"] for b in B), str(min(B, key=lambda b: b["low"])["date"])[:10])
+    V = D[-20:]
+    uv = [b["volume"] for a, b in zip(D[-21:-1], V) if b["close"] >= a["close"]]
+    dv = [b["volume"] for a, b in zip(D[-21:-1], V) if b["close"] < a["close"]]
+    vol = ""
+    if uv and dv and sum(dv) > 0:
+        q = (sum(uv) / len(uv)) / (sum(dv) / len(dv))
+        vol = "- **成交量：** 最近 20 天，涨的日子比跌的日子成交%s，%s。" % ("多 %.0f%%" % ((q - 1) * 100) if q >= 1.1 else "少 %.0f%%" % ((1 - q) * 100) if q <= .9 else "差不多", "买的人更肯出力" if q >= 1.1 else "涨的时候没什么人跟" if q <= .9 else "还看不出谁更强")
+    rel = ""
+    try:
+        bb = [float(b["close"]) for b in (((_as_data(data) or {}).get("bench") or {}).get("bars") or [])]
+        if len(bb) > 61 and len(c) > 61:
+            a_, b_ = (c[-1] / c[-61] - 1) * 100, (bb[-1] / bb[-61] - 1) * 100
+            rel = "- **和大盘比：** 近三个月它%s %.0f%%，标普%s %.0f%%，它%s。" % ("涨" if a_ >= 0 else "跌", abs(a_), "涨" if b_ >= 0 else "跌", abs(b_), "更强" if a_ > b_ + 2 else "更弱" if a_ < b_ - 2 else "差不多")
+    except Exception:
+        pass
+    o = ["**它现在%s。**现价 %s。" % (st, r2(px)), "", "**怎么看出来的**",
+         "- **周线（定大方向）：** 最近一周收在 %s，在 30 周平均价 %s %s，这条线%s。" % (r2(w[-1]), r2(ma), "上面" if above else "下面", "在往上走" if rise else "在往下走" if fall else "走平了"),
+         "- **日线（看最近）：** %s。50 日平均价 %s，200 日平均价 %s。" % (dy, r2(m50), r2(m200))] + [x for x in (vol, rel) if x]
+    if above and dy == "在跌":
+        s_ = "**日线在跌、周线还好，听谁的：** 听周线。日线这段跌先当歇脚，等它跌不动了再买。要是周线也收到 %s 下面，就不能这么看了。" % r2(ma)
+    elif not above and dy == "在涨":
+        s_ = "**日线在涨、周线还弱，听谁的：** 听周线。日线这段涨先当反弹：只用平时一半的钱，到了压力就收，别拿太久。"
+    elif not above:
+        s_ = "**日线和周线听谁的：** 现在两个都不强，不用挑。要是哪天日线先涨起来，也先当反弹做，等周线收回 %s 上面再放开手。" % r2(ma)
+    else:
+        s_ = "**日线和周线听谁的：** 现在两个不打架。周线定能买多少，日线只管哪天买。"
+    o += ["", s_]
+    o += ["", "**哪两个价最要紧**", "- **算转强：** 日线收盘涨过 %s%s。" % (r2(R[0]) if R else r2(max(b["high"] for b in B)), "，周线再收回 %s 上面，才算坐实" % r2(ma) if not above else ""),
+          "- **算我看错：** 收盘跌破 %s（%s的低点），说明还没跌完。" % (r2(lo[0]), _md(lo[1]))]
+    k = str(buy or "")
+    i = k.find("**怎么买**"); i = i if i >= 0 else k.find("**真想买，这么做**")
+    if i >= 0:
+        j = k.find("\n\n", i + 12)
+        o += ["", "**那现在怎么做**", k.split("\n")[0].split("现价")[0].strip()] + k[i:j if j > 0 else None].split("\n")[1:]
+    else:
+        o += ["", "**那现在怎么做：** 先不买。收盘涨过 %s 再来看，我按新的走势给你算在哪买、买几股。" % (r2(R[0]) if R else r2(max(b["high"] for b in B)))]
+    return "\n".join(o + ["", "**记住一句：** 大方向决定敢不敢买，小方向决定哪天买。"])
+
+
+_RK = [0.005]                                    # 一笔最多亏账户的几成；大盘减仓规矩生效时减半（和「现在该怎么做」那份同一套，《1137》）
+
+
+def _risk_now(data, sym=""):
+    """标普连着 3 天收在 200 日线下面 → 减半；连着 10 天收回来 → 恢复。没给标普：不知道大盘怎样，先按一半（V0.30.49；测试-3 一遍漏带标普，AMD 给成 21 股、另外两遍 10 股）。"""
+    _RK[1:] = []
+    try:
+        if str(sym).upper().split("-")[0].split("/")[0] in ("BTC", "ETH"):
+            return 0.005
+        d_ = _as_data(data) or {}
+        b_ = d_.get("bench") or next((v for v in d_.values() if isinstance(v, dict) and str(v.get("symbol")).upper() == "SPY" and len(v.get("bars") or []) >= 205 and "intraday" not in str(v.get("interval"))), None) or {}
+        c = [float(b["close"]) for b in sorted((b_.get("bars") or []), key=lambda b: str(b["date"])) if b.get("close")]
+        if len(c) < 205:
+            _RK[1:] = ["没取到标普"]
+            return 0.0025
+        out, lo, hi, armed, s = False, 0, 0, True, sum(c[:200])
+        for i in range(199, len(c)):
+            if i > 199:
+                s += c[i] - c[i - 200]
+            m = s / 200.0
+            lo, hi = (lo + 1 if c[i] < m else 0), (hi + 1 if c[i] > m else 0)
+            if hi and not out:
+                armed = True
+            if not out and armed and lo >= 3:
+                out = True
+            elif out and hi >= 10:
+                out, armed = False, True
+        return 0.0025 if out else 0.005
+    except Exception:
+        return 0.005
+
+
+def _say_who(who, full, p, plan):
+    """问同一只票，四种人不能拿同一张单子（V0.30.44，《1620附》五：退休的拿到短线单，没空的还叫他看 1 小时图）。Lin 12-25：养老钱单只最多一成。"""
+    px = _px(full)
+    try:
+        cap = float(p.get("capital") or 100000)
+    except Exception:
+        cap = 100000.0
+    who_ = "你 %s美元" % ("%g 万" % (cap / 1e4) if cap >= 1e4 else "%g " % cap) if p.get("capital") else "按 10 万美元"
+    if who == "retire":
+        n = int(cap * .10 / 3 / px)
+        cut = _re.search(r"价格跌破 ([\d.]+)", _say_long(full, p) or "")
+        o = ["**养老钱想买它，可以，但只能放一点：最多一成，分三次。**现价 %s。" % r2(px), "", "**怎么买**",
+             "- **最多放多少：** %s的养老钱，这一只最多 %s 美元。所有股票加起来，别超过一半（%s 美元）。" % (who_, _m0(cap * .10), _m0(cap * .5)),
+             "- **分三次：** " + ("每次约 %s 美元，%d 股。" % (_m0(cap * .10 / 3), n) if n else "每次约 %s 美元，不够 1 股，就少分几次，或者不买。" % _m0(cap * .10 / 3)) + "隔一季放一次，看完财报再放下一次。",
+             "- **剩下的一半：** 放短期国债 ETF（SGOV），要用钱时从这里拿。", "", "**最惨会怎样**",
+             "- 按 2008 年那种跌法，这一只跌掉五成半，亏约 %s 美元。" % _m0(cap * .10 * .55), "- 股票放满一半的话，整笔养老钱会少约 %s 美元。这个数你受不了，就再少放。" % _m0(cap * .5 * .55), "", "**什么时候走**",
+             ("- 收盘跌破 %s，先卖一半，后面的先不买。\n" % cut.group(1) if cut else "") + "- 买它的理由没了，就全卖。平时涨跌不用管。", "",
+             "**不给你短线单子，是因为：** 养老钱亏了，没有工资补回来。", "", "**记住一句：** 养老的钱，先保证够用，再想多赚。", "", "**告诉我：** 这笔钱哪年开始用。五年内要用的，那部分别买股票。"]
+        return "\n".join(o)
+    if who.startswith("heavy"):
+        w = float(who[5:])
+        ln = p.get("_hline")
+        return "\n".join(["**先别再买了，它已经占你账户的 %g%%，太重。**现价 %s。" % (w, r2(px)), "", "**现在做什么**",
+            "- **减到四分之一：** 你手里的这只，每 100 股卖掉约 %d 股，留 %d 股。舍不得一次卖，就分两周。" % (round((1 - 25 / w) * 100), 100 - round((1 - 25 / w) * 100)),
+            "- **卖出来的钱：** 先放短期国债 ETF（SGOV），想接着投，就分四个月买全市场基金（VTI）。"] +
+            (["- **留下的：** 收盘低于 %s，手里剩多少全卖。" % ln] if ln else []) + ["",
+            "**为什么：** 它再跌三成，你整个账户就少 %.0f%%。好公司也会跌，别让一只票说了算。" % (w * .3), "",
+            "**什么时候才能再买：** 减到四分之一以下，再来问我买点。", "", "**记住一句：** 再看好的一只，也别让它决定你整个账户。", "", "**告诉我：** 你有多少股、成本多少，我给你算准确的数。"])
+    k = str(plan or "")
+    if who == "busy":
+        i = k.find("**怎么买**")
+        if "小仓位" in k[:80]:
+            r_ = _first(full, "上方阻力") or []
+            u_ = min([float(x[0]) for x in r_ if float(x[0]) > px * 1.01] or [0])
+            return "\n".join(["**这单你先别做。**现价 %s。" % r2(px), "", "**为什么：** 它还在跌，现在买是抢反弹。抢反弹要盯着小时图，动作慢一步就亏，你没空盯，不合适。", "",
+                "**那等什么：** " + ("收盘涨过 %s，再来问我。" % r2(u_) if u_ else "等它重新走强，再来问我。") + "那时我给你一套不用盯盘的挂单做法。", "", "**记住一句：** 没空盯的单子，不做也是一种赚。"])
+        if i < 0:
+            return None
+        zone = _re.search(r"([\d.]+)～([\d.]+)", k[i:]) or _re.search(r"等它跌到 ([\d.]+) 附近", k[i:])
+        g = lambda q: (_re.search(q, k) or [None, None])[1]
+        stop, tgt, n = g(r"(?:跌到|收盘价低于) ([\d.]+) 就卖"), g(r"涨到 ([\d.]+) 先卖一半"), g(r"买 (\d+) 股")
+        if not (zone and stop and tgt and n) or int(n) < 1:
+            return None
+        a_ = float(full.get("ATR14") or 0)
+        top = (max(float(zone[1]), float(zone[2])) if zone.re.groups == 2 else float(zone[1])) + a_   # 单子挂在昨天最高价，会比这一段高；按最高肯出的价算股数，亏的才不会超
+        if top <= float(stop) or top >= float(tgt):
+            return None
+        n = int(min(cap * _RK[0] / (top - float(stop)), cap * .25 / top))
+        if n < 1:
+            return None
+        z = "%s～%s 这一段" % (zone[1], zone[2]) if zone.re.groups == 2 else "%s 附近" % zone[1]
+        return "\n".join([k.split("\n")[0], "", "**给你的是不用盯盘的做法：每天收盘后看一眼，一分钟就够。**", "",
+            "- **先等：** 收盘后看，当天跌到过 %s，而且收盘比开盘高、收在当天的高处，才算跌不动了。没有，就明天再看。" % z,
+            "- **再挂单：** 第二天开盘前，挂一张「涨过昨天最高价才买」的单子，%d 股。昨天最高价超过 %s，就不挂，太贵了。没涨过去，单子撤掉，接着等。" % (n, r2(top)),
+            "- **股数怎么来的：** 按最贵 %s 买到、%s 走算，最多亏约 %s 美元。" % (r2(top), stop, _m0(n * (top - float(stop)))),
+            "- **买到以后，一次挂好两张：** 跌到 %s 全卖；涨到 %s 先卖一半（%d 股）。两张设成「成交一张，另一张自动改」。" % (stop, tgt, max(1, int(n) // 2)),
+            "- **卖掉一半以后：** 剩下的把止损改到你的买入价。之后一周看一次就行。", "",
+            "**我们试过：** 美股 2005～2014、2015～2021 两段，跌回来、当天收得好、第二天又往上冲了才买，两段都比随便挑一天买强。一碰到价就买，后一段反而更差，所以不叫你直接挂低价等。", "",
+            "**记住一句：** 没空盯盘，就让单子替你盯。"])
+    return None
+
+
+def _say_keep(o):
+    """他说「我不想卖」「那我全卖了行不行」：两份写好的话（V0.30.43，《1620》第四段 2/2 跟着用户变，一遍把止损线改成了「复查线」）。"""
+    n, px, cost, dn = int(o.get("股数") or 0), float(o["现价"]), o.get("成本") or o.get("买入价"), o.get("往下") or {}
+    ln = dn.get("收盘跌破") or dn.get("跌到") or (_first(dn, "第二道") or {}).get("收盘跌破") or (dn.get("第一道（保护线）") or {}).get("收盘跌破")
+    if n < 1 or not ln:
+        return None, None
+    cap = o.get("占账户比例")
+    keep = ["**可以今天不卖，但有%s不能撤。**" % ("两条" if cap else "一条"), "",
+            "- **这条线不能撤：** 收盘低于 %s，手里剩多少全卖。今天就写下来，到了照做，不再商量。" % ln]
+    if cap:
+        keep.append("- **还是太重，要减：** 这只占你账户 %s，最多放 %s。舍不得一次卖 %d 股，就分两次：这周 %d 股，下周 %d 股。" % (cap["现在"], cap["单只上限"], cap["建议先减"], cap["建议先减"] - cap["建议先减"] // 2, cap["建议先减"] // 2))
+    keep += ["", "**为什么还是要说：** 再跌两成，你手里这 %d 股还要少 %s 美元。舍不得是人之常情，可价格不会因为舍不得就停住。" % (n, _m0(px * n * .2)), "",
+             "**记住一句：** 可以不卖，不能没有线。"]
+    gain = (px - float(cost)) * n if cost else None
+    allout = ["**可以全卖，但先问自己一句：是买它的理由没了，还是只是怕？**", "",
+              "- **理由没了，或这笔钱一年内要用：** 全卖，不用等。" + ("按现价 %s，%s约 %s 美元。" % (r2(px), "实际赚" if gain >= 0 else "实际亏", _m0(abs(gain))) if gain is not None else ""),
+              "- **只是怕：** 说明拿得太重。%s，剩下的守住 %s，收盘跌破就全卖。" % ("先卖 %d 股、留 %d 股" % (cap["建议先减"], cap["减完剩"]) if cap else "先卖一半（%d 股）" % max(1, n // 2), ln), "",
+              "**卖完以后：** 钱先放短期国债 ETF（SGOV），一周内不买新的，别急着赚回来。", "",
+              "**记住一句：** 卖多少，卖到你晚上睡得着。"]
+    return "\n".join(keep), "\n".join(allout)
+
+
+def _say_long(full, p):
+    """想长期拿的（吃分红、拿几年）怎么买（V0.30.38，工单 C-1225-30：想吃分红的人拿到短线单子，涨 6% 就叫卖一半）。"""
+    D, px = full.get("_D") or [], _px(full)
+    if len(D) < 60 or px <= 0:
+        return None
+    try:
+        cap = float(p.get("capital") or 100000)
+    except Exception:
+        cap = 100000.0
+    n = int(cap * 0.25 / 3 / px)
+    c = [b["close"] for b in D]
+    m = sum(c[-200:]) / 200 if len(c) >= 200 else None
+    f = _far_low(full, px, px, (240,)) or {}
+    weak = m is not None and px < m
+    b = "%s 的账户，这一只最多放四分之一，分三次，每次约 %s 美元%s。" % ("你 %s美元" % ("%g 万" % (cap / 1e4) if cap >= 1e4 else "%g " % cap) if p.get("capital") else "按 10 万美元", _m0(cap / 12), "，%d 股" % n if n else "（不够 1 股，就少分几次）")
+    o = ["**长期拿，就分三次买，别一次买满。**现价 %s。" % r2(px), "", "**怎么买**", "- **买多少：** " + b,
+         "- **第一次：** %s" % ("它现在在 200 日平均价 %s 下面，还弱着。只放第一份，后面的先不动。" % r2(m) if weak else "现在就可以放第一份。"),
+         "- **第二次：** %s" % ("收盘站回 %s 上面再放。" % r2(m) if weak else "等它跌回来一成左右，约 %s，再放。没跌，就等下一份财报出来，生意没变坏再放。" % r2(px * .9) if not f.get("线") or px * .9 > float(f["线"]) * 1.03 else "等下一份财报出来，生意没变坏再放。跌下来不急着加，先看有没有跌破下面那个价。"),
+         "- **第三次：** 再过一季，看完新财报再放。", "",
+         "**什么时候走**", "- **先看生意：** 营收连着两季往下、分红砍了，就把买它的理由重新看一遍。理由没了才走，别一看到就卖。**我们试过：** 2010 到 2021 年，营收一往下就卖，多半卖在低处，卖完半年平均还涨一成左右。",
+         "- **价格跌破 %s：** 收盘低于它，先卖一半，后面的先不买。这是拿少赚换少亏，不是说它一定还跌。" % f["线"] if f.get("线") else "- **价格大跌：** 先停下来，把买它的理由重新看一遍，别急着加。",
+         "- **占得太多：** 涨到超过账户四分之一，减回来。平时涨一点，不用卖。", "",
+         "**为什么分三次：** 我们拿 2005 到 2021 年的美股试过，分三次买，中途最深的亏少了 5 到 8 个点，代价是少赚 4 个点左右。", "",
+         "**记住一句：** 长期拿的股票，看的是生意，不是每天的价。"]
+    return "\n".join(o)
+
+
+def _ask_more(p):
+    """先给整份，再请他补信息（Lin 12-25 看了 Gemini 的问法后定：缺信息就请他补，补了重算）。"""
+    return "\n\n**补上这几样，我给你重算一份更合适的：** 打算拿多久、%s最多能亏多少。" % ("" if p.get("capital") else "有多少本金、")
+
+
+def _if_up(full, p, lv):
+    """现在没买点，也先给一份有条件的（Lin 12-25 定；工单 C-1225-43、61）：站上去、跌回来站住了再买。买法是《650》测过的「冲过关口等跌回来」。"""
+    a = float(full.get("ATR14") or 0)
+    try:
+        cap = float(p.get("capital") or 100000)
+    except Exception:
+        cap = 100000.0
+    if not lv or a <= 0:
+        return ""
+    st = lv - a
+    q = int(min(cap * _RK[0] / a, cap * .25 / lv))
+    return "\n\n**要是真涨过去了，这么做**\n- **在哪买：** 当天别追，等它跌回 %s 附近、跌不动了再买。\n- **买多少：** %s，买 %d 股。\n- **止损：** 收盘低于 %s 就卖，大约亏 %s 美元。\n- **赚了怎么办：** 涨到 %s 先卖一半，剩下的把止损提到你的买入价。\n这是照现在的数先算的，到时候再问我一遍，按新的走势重算。" % (
+        r2(lv), "你的账户" if p.get("capital") else "10 万美元的账户", q, r2(st), _m0(q * a), r2(lv + 1.5 * a)) if q > 0 else ""
+
+
+def _say_plan(full, six, sp, dead, p, times=None, watch=None):
+    """整份买入计划，分块写好：先说现在做什么，再说怎么买、为什么、什么时候放弃。只用算好的数。"""
+    px = _px(full)
+    if full.get("_long"):
+        s_ = _say_long(full, p)
+        if s_:
+            return s_
+    try:
+        cap = float(p.get("capital") or 100000)
+    except Exception:
+        cap = 100000.0
+    acc = "你 %s美元的账户" % ("%g 万" % (cap / 10000.0) if cap >= 10000 else "%g " % cap) if p.get("capital") else "10 万美元的账户"
+    num = lambda t: [float(x) for x in _re.findall(r"[0-9]+(?:\.[0-9]+)?", _re.split(r"[（，,]", str(t))[0])]
+    tr = _say_trend(full) + str(full.get("_week") or "") + str(full.get("_bench") or "")
+    up = "\n\n**要是直接涨上去：** 收盘价超过 %s，说明它变强了。当天也别追，等它跌回来一点，我再给你算新的价。" % watch if watch else ""
+    if isinstance(six, dict):
+        lp = ((full.get("计划") or {}).get("long") or {})
+        seg = _first(lp, "用的这一段") or {}
+        a0, b0 = seg.get("起点") or {}, seg.get("终点") or {}
+        z, s, t = num(six.get("等待区"))[:2], num(six.get("止损"))[:1], num(six.get("第一目标"))[:1]
+        if len(z) != 2 or not s or not t:
+            return None
+        hi, lo, stop, tgt = max(z), min(z), s[0], t[0]
+        q = int(min(cap * _RK[0] / (hi - stop), cap * 0.25 / hi)) if hi > stop else 0
+        a_ = float(full.get("ATR14") or 0)
+        mid = [r2(x[0]) for x in sorted(_first(full, "上方阻力") or [], key=lambda v: v[0]) if hi + (hi - stop) < x[0] < tgt - 0.5 * a_]
+        half = {0.382: "四成到六成", 0.5: "一半多一点", 0.618: "六成"}.get(lp.get("从哪一档起等"), "一半左右")
+        head = ("**现在先别买，等它跌回来一点。**现价 %s。" if px > hi else "**价格已经到了可以买的位置，但先别急，等它跌不动了再买。**现价 %s。") % r2(px) + "我们拿 2005 到 2021 年的美股试过：等跌回来再买，比随便挑一天买强；冲过去就追，平均小亏。"
+        o = [head] + (["", "**大方向：** " + tr] if tr else []) + ["", "**怎么买**",
+             ("- **在哪买：** 等它跌到 %s～%s 这一段。到了也先看 1 小时图，跌不动了、开始往上走，再买。" % (r2(lo), r2(hi))) if px > hi else ("- **在哪买：** 就在 %s～%s 这一段。先看 1 小时图，跌不动了、开始往上走，再买。" % (r2(lo), r2(hi)))]
+        if p.get("_coin"):
+            m_ = (hi + lo) / 2.0
+            q = _q4(min(cap * _RK[0] / (m_ - stop), cap * 0.25 / m_)) if m_ > stop else 0
+            o.append("- **买多少：** %s，买 %s 枚。" % (acc, q))
+        elif q > 0:
+            o.append("- **买多少：** %s，买 %d 股。%s%s" % (acc, q, ("大盘这次没查到，先按平时一半买。" if len(_RK) > 1 else "大盘还没站稳，比平时少买，免得一起跌的时候亏太多。") if _RK[0] < .005 and hi > stop and q < int(min(cap * .005 / (hi - stop), cap * .25 / hi)) else "", ""))
+        elif hi > stop:                           # 小本金：别只说「买 0 股」（《1557》第 3 段）
+            o.append("- **买多少：** %s，照每笔最多亏 %g%% 算，买不到 1 股。%s" % (acc, _RK[0] * 100, "真想试就买 1 股，最多亏约 %s 美元；不想担这个险，就先不买。" % _m0(hi - stop) if cap >= hi else "这笔钱也不够买 1 股，先不买。"))
+        o.append("- **止损：** 跌到 %s 就卖%s。放在这一段下面一点，是留点余地，免得被小晃动甩出去。" % (r2(stop), "，大约亏 %s 美元" % _m0(q * (((hi + lo) / 2.0 if p.get("_coin") else hi) - stop)) if q > 0 else ""))
+        o.append("- **赚了怎么办：** 涨到 %s 先卖一半，剩下的把止损提到你的买入价。%s" % (r2(tgt), "中间 %s 附近可能会卡一下，过不去可以先收三分之一。" % mid[0] if mid else ""))
+        if px > hi and tgt > 0 and stop < px:
+            g_, l_ = (tgt / px - 1) * 100, (1 - stop / px) * 100
+            if g_ <= 0:
+                o += ["", "**为什么不现在买：** 现价已经在第一个目标 %s 上面了，现在追，往下到止损要跌 %.1f%%。" % (r2(tgt), l_)]
+            elif g_ < l_ * 1.5:
+                o += ["", "**为什么不现在买：** 现在买，往上到 %s 只有 %.1f%%，往下到止损要跌 %.1f%%，不划算。" % (r2(tgt), g_, l_)]
+        if a0.get("价位") and b0.get("价位"):
+            o += ["", "**为什么等这个价：** 它这一波从 %s（%s）涨到 %s（%s）。跌回 %s～%s，等于把涨的吐回去%s，价格合适，这波涨势也还没坏。" % (r2(a0["价位"]), _md(a0.get("日期")), r2(b0["价位"]), _md(b0.get("日期")), r2(lo), r2(hi), half)]
+        if not p.get("_coin"):                    # V0.30.20：真测过的才写（《1116》《1601》：等回踩两段都过关，突破当场追两段都不过）
+            pass
+        o += ["", "**什么时候放弃：** 还没买，收盘就跌破了 %s，那就不买了，这波涨势坏了。已经买了，就只看 %s 这一条止损。" % (r2(lo), r2(stop)),]
+        if r2(lo) == r2(hi):
+            o = [x.replace("%s～%s 这一段" % (r2(lo), r2(hi)), "%s 附近" % r2(lo)).replace("%s～%s" % (r2(lo), r2(hi)), str(r2(lo))) for x in o]
+        return "\n".join(o) + (up if watch and watch > tgt * 1.002 else "") + "\n\n**记住一句：** 先想好最多亏多少，再决定买多少。范·撒普教人管仓位，头一条就是这个。" + ("" if p.get("capital") else "\n\n**告诉我三样，我按你的重算：** 有多少本金、打算拿多久、最多能亏多少。")
+    if sp:
+        b, s, t = sp["买点"], sp["止损"], sp["第一目标"]
+        q = min(cap * 0.0025 / (b - s), cap * 0.125 / b) if b > s else 0
+        q = _q4(q) if p.get("_coin") else int(q)
+        o = ["**现在先别买。它还在跌，要买也只能小仓位试。**现价 %s。" % r2(px)] + (["", "**大方向：** " + tr] if tr else []) + ["", "**真想买，这么做**",
+             "- **在哪买：** 等它跌到 %s 附近。到了先看 1 小时图，跌不动了、开始往上走，再买。" % r2(b)]
+        if q > 0:
+            o.append("- **买多少：** 只用平时一半的量。%s，买 %s %s。" % (acc, q, "枚" if p.get("_coin") else "股"))
+        o.append("- **止损：** 收盘价低于 %s 就卖%s。盘中碰一下又回来的，不算。" % (r2(s), "，大约亏 %s 美元" % _m0(q * (b - s)) if q > 0 else ""))
+        o.append("- **赚了怎么办：** 涨到 %s 先卖一半，剩下的把止损提到你的买入价。" % r2(t))
+        o += ["", "**为什么等这个价：** " + ("前面有 %d 次跌到这附近就停住了。" % times if times and times >= 2 else "这是下面离得最近、以前停住过的价位。") + "不过大势还在往下，这只是抢一小段反弹，别恋战，跌了也别加钱。", "", "**记住一句：** 跌得多，不等于跌完了。"]
+        return "\n".join(o) + (up if watch and abs(watch - t) > 0.002 * t else "\n\n**什么时候才算转好：** 收盘价超过 %s。" % watch if watch else "")
+    if full.get("_thin") and not sp:
+        h = full["_thin"]
+        b, s, t = float(h["买点"]), float(h["止损"]), float(h["第一目标"])
+        return ("**现在别买，这笔不划算。**现价 %s。" % r2(px)) + ("\n\n**大方向：** " + tr if tr else "") + (
+            "\n\n**为什么不划算：** 下面能等的地方在 %s。就算等到了再买，涨到最近的压力 %s，每股%s赚 %s；错了要到 %s 才走，每股得亏 %s。%s" % (r2(b), r2(t), "只" if t - b < b - s else "能", r2(t - b), r2(s), r2(b - s), "赚的还没亏的多，不做。" if t - b < b - s else "赚的只有亏的 %.1f 倍，它又还在跌，这点赚头太薄，不做。" % ((t - b) / (b - s)))) + (
+            "\n\n**什么时候再看：** 收盘价超过 %s，说明它变强了，再来问我，我按新的走势给你算。" % watch if watch else "\n\n**什么时候再看：** 等它涨过 %s，再来问我。" % r2(t)) + "\n\n**记住一句：** 好价钱不光看便不便宜，还要看赚的够不够抵亏的。"
+    if isinstance(dead, dict):
+        m = _re.search(r"站回 ([0-9]+(?:\.[0-9]+)?) 上方", str(dead.get("中文", "")))
+        return ("**现在没有合适的买点，先不买。**现价 %s。%s\n\n前面那波涨势断了，新的还没走出来。这时候买，等于猜底。\n\n**什么时候再看：** %s@@UP@@\n\n**记住一句：** 没有好位置的时候，不买也是一种操作。" % (
+            r2(px), tr, "收盘价重新涨过 %s，再来问我，我按新的走势给你算在哪买、止损放哪。" % r2(float(m.group(1))) if m else "等它重新走出一波像样的上涨，我再给你算。")).replace("@@UP@@", _if_up(full, p, float(m.group(1)) if m else 0))
+    return "**现在没有合适的买点，先等等。**现价 %s。%s" % (r2(px), tr) + (up or "")
+
+
+def _say_plan_en(full, six, sp, dead, p, times=None, watch=None):
+    """Same plan in plain English: what to do now, how to buy, why here, when to drop it."""
+    px = _px(full)
+    try:
+        cap = float(p.get("capital") or 100000)
+    except Exception:
+        cap = 100000.0
+    acc = "on %s $%s account" % ("your" if p.get("capital") else "a", _m0(cap))
+    num = lambda t: [float(x) for x in _re.findall(r"[0-9]+(?:\.[0-9]+)?", _re.split(r"[（，,]", str(t))[0])]
+    reg = str(full.get("日线行情") or "")
+    w = next((x for x in (_first(full, "大周期") or []) if str(x.get("周期")) == "周线"), None) or {}
+    off = _re.search(r"-?[0-9.]+", str(w.get("现价离大高点") or ""))
+    off = abs(float(off.group(0))) if off else None
+    tr = " The bigger trend is %s%s." % ("up" if reg.startswith("上涨") else "down" if reg.startswith("下跌") else "sideways", "; it is %.0f%% below its high" % off if off is not None and off >= 1.5 else "")
+    if off is not None and off >= 20 and isinstance((w.get("反弹高点") or {}).get("收回了几成"), (int, float)) and w["反弹高点"]["收回了几成"] < 0.382:
+        tr = " It is still %.0f%% below its high and the bounce has been weak, so keep it small." % off
+    up = "\n\n**If it just runs up:** a close above %s shows strength. Don't chase it that day; let it pull back and I'll work out new prices." % watch if watch else ""
+    if isinstance(six, dict):
+        lp = ((full.get("计划") or {}).get("long") or {})
+        seg = _first(lp, "用的这一段") or {}
+        a0, b0 = seg.get("起点") or {}, seg.get("终点") or {}
+        z, s, t = num(six.get("等待区"))[:2], num(six.get("止损"))[:1], num(six.get("第一目标"))[:1]
+        if len(z) != 2 or not s or not t:
+            return None
+        hi, lo, stop, tgt = max(z), min(z), s[0], t[0]
+        q = int(min(cap * _RK[0] / (hi - stop), cap * 0.25 / hi)) if hi > stop else 0
+        o = [("**Don't buy yet. Let it come down a bit.** Price now: %s." if px > hi else "**It's in the buy area, but wait until it stops falling.** Price now: %s.") % r2(px) + tr, "", "**How to buy**",
+             "- **Where:** %s–%s. Once it's there, check the 1-hour chart and buy only after it stops falling and turns up." % (r2(lo), r2(hi))]
+        if q > 0:
+            o.append("- **How much:** %d shares %s." % (q, acc))
+        o.append("- **Stop:** sell if it hits %s%s." % (r2(stop), ", a loss of about $%s" % _m0(q * (hi - stop)) if q > 0 else ""))
+        o.append("- **If it works:** sell half at %s, then move the stop on the rest up to your buy price." % r2(tgt))
+        if a0.get("价位") and b0.get("价位"):
+            o += ["", "**Why here:** it ran from %s to %s. A dip to %s–%s gives back about half of that, which is a fair price without breaking the move." % (r2(a0["价位"]), r2(b0["价位"]), r2(lo), r2(hi))]
+        if not p.get("_coin"):
+            o += ["", "**We tested this:** on US stocks from 2005 to 2021, trade by trade, waiting for the dip beat buying on a random day in both halves of that period. Chasing the day after a breakout lost a little on average."]
+        o += ["", "**When to drop it:** if it closes below %s before you've bought, skip it; the move is broken. Once you've bought, only the %s stop matters." % (r2(lo), r2(stop)), "", "**One rule to keep:** decide how much you can lose first, then how much to buy."]
+        return "\n".join(o) + (up if watch and watch > tgt * 1.002 else "")
+    if sp:
+        b, s, t = sp["买点"], sp["止损"], sp["第一目标"]
+        q = int(min(cap * 0.0025 / (b - s), cap * 0.125 / b)) if b > s else 0
+        o = ["**Don't buy yet. It's still falling, so only a small try makes sense.** Price now: %s." % r2(px) + tr, "", "**If you still want in**",
+             "- **Where:** around %s. Buy only after the 1-hour chart stops falling and turns up." % r2(b)]
+        if q > 0:
+            o.append("- **How much:** half your usual size, %d shares %s." % (q, acc))
+        o.append("- **Stop:** sell if it closes below %s%s. A quick dip below during the day doesn't count." % (r2(s), ", a loss of about $%s" % _m0(q * (b - s)) if q > 0 else ""))
+        o.append("- **If it works:** sell half at %s, then move the stop on the rest up to your buy price." % r2(t))
+        o += ["", "**Why here:** " + ("it has stopped falling near this price %d times before." % times if times and times >= 2 else "it's the nearest price below where it has stopped falling before.") + " The trend is still down, so this is only a short bounce. Don't add if it drops."]
+        return "\n".join(o) + (up if watch and abs(watch - t) > 0.002 * t else "\n\n**When it really improves:** a close above %s." % watch if watch else "")
+    if isinstance(dead, dict):
+        m = _re.search(r"站回 ([0-9]+(?:\.[0-9]+)?) 上方", str(dead.get("中文", "")))
+        return "**No good entry right now, so don't buy.** Price now: %s.%s\n\nThe last move up has broken down. Buying here is guessing the bottom.\n\n**When to look again:** %s" % (
+            r2(px), tr, "once it closes back above %s. Ask me then and I'll work out the entry and stop." % r2(float(m.group(1))) if m else "once it makes a proper new move up.")
+    return "**No good entry right now. Wait.** Price now: %s.%s" % (r2(px), tr) + up
+
+
+def _say_hold_en(o):
+    try:
+        n, cost, px, up, dn = int(o["股数"]), o.get("成本") or o.get("买入价"), o["现价"], o["往上"], o["往下"]
+        if o.get("按哪一套"):
+            stop, tgt = o["止损（那一套的）"], o["第一目标（那一套的）"]
+            close = str(o["按哪一套"]).startswith("支撑位")
+            head = "**By the plan, it's time to sell.** Price %s is already past the stop at %s." % (px, stop) if px <= stop else "**Target reached: sell %d shares.** Price %s, target %s. Move the stop on the other %d up to your buy price, %s." % (up["先平"], px, tgt, up["剩下"], cost) if px >= tgt else "**Hold. The stop is still the same: %s.**" % stop
+            return "\n".join([head, "", "- **Down:** %s %s, sell all %d, a loss of about $%s." % ("on a close below" if close else "if it hits", stop, n, _m0(abs(stop - cost) * n)),
+                              "- **Up:** at %s, sell %d for about $%s profit; move the stop on the other %d up to your buy price, %s." % (tgt, up["先平"], _m0((tgt - cost) * up["先平"]), up["剩下"], cost)])
+        cap = o.get("占账户比例")
+        if cap:
+            L = ["**Sell %d shares, keep %d.** This one is %s of your account, which is too much. Keep any single stock under %s." % (cap["建议先减"], cap["减完剩"], cap["现在"], cap["单只上限"])]
+            n = cap["减完剩"]
+        else:
+            _a, _b = dn.get("第一道（保护线）"), _first(dn, "第二道")
+            nl = o.get("近的那条")
+            _t = "Sell %d at %s; " % (up["先平"], up["到"]) + ("on a close below %s sell all; if you only trade for days to two weeks, sell below %s." % (dn.get("收盘跌破") or _a["收盘跌破"], nl["价"]) if nl else "on a close below %s sell %d, below %s sell the rest." % (_a["收盘跌破"], _a["先走"], _b["收盘跌破"]) if _a and _b else "on a close below %s sell all %d." % (dn["收盘跌破"], n))
+            L = [("**Don't rush to sell, and don't add. " if cost and px < cost else "**Hold for now. ") + _t + "**"]
+        fl = o.get("现在浮动盈亏")
+        L[0] += " Cost %s, price %s, %s $%s (%s)." % (cost, px, "up" if fl["金额"] >= 0 else "down", _m0(abs(fl["金额"])), fl["百分比"]) if fl and cost else " Price now: %s." % px
+        L += ["", "- **Up:** at %s sell %d; put the stop on the other %d at %s." % (up["到"], up["先平"], up["剩下"], up["剩下的止损挪到"])]
+        nr = o.get("眼前的压力")
+        if nr and not cap:
+            L.append("- **Right ahead:** %s is a hurdle. If it can't get through, you can sell %d first; if it closes above, don't." % (nr["价位"], nr["先卖"]))
+        d1, d2 = dn.get("第一道（保护线）"), _first(dn, "第二道")
+        nl = o.get("近的那条")
+        if nl:
+            far = dn.get("收盘跌破") or d1["收盘跌破"]
+            src = "The 20-day average is at %s." % nl["低点"] if nl["图"] == "20 日线" else "On the %s chart it stopped falling at %s on %s." % ("4-hour" if nl["图"].startswith("4") else "daily", nl["低点"], nl["日期"])
+            L += ["", "**Where to sell on the way down depends on your time frame**",
+                  "- **Holding for months (the default):** on a close below %s sell all %d. That is the big low of the last two to three months." % (far, n),
+                  "- **Trading for days to two weeks:** on a close below %s sell all %d. %s Below that, this leg up is broken." % (nl["价"], n, src),
+                  "", "**We tested this:** the near line feels safer but costs more than it saves. Selling half there gave back about a point less from the high, but earned about 0.4 points less per trade, and about 60% of the time the stock then made a new high."]
+        elif d1 and d2:
+            L.append("- **Down:** on a close below %s sell %d; below %s sell the other %d." % (d1["收盘跌破"], d1["先走"], d2["收盘跌破"], d2["剩下的全走"]))
+        else:
+            L.append("- **Down:** on a close below %s sell all %d. A quick dip during the day doesn't count." % (dn["收盘跌破"], n))
+        f = None if nl else o.get("退出线离得远")
+        if f and not cap:
+            L += ["", "**One thing to decide:** that line is %s below the price. If it gets there, your $%s gain becomes %s. To give back less, sell %d shares now." % (f["离现价"], _m0(f["现在赚"]), "$%s" % _m0(f["跌到线时"]) if f["跌到线时"] >= 0 else "a $%s loss" % _m0(-f["跌到线时"]), f["想锁利润先卖"]),
+                  "", "**Why not a closer line:** we tested it. Closer lines often shake you out, and 40–70% of the time the stock then made a new high."]
+        return "\n".join(L)
+    except Exception:
+        return None
+
+
+def _say_hold(o):
+    """手里拿着的，分块写好。o 是 _holding / _plan_buy 算好的那一份。"""
+    try:
+        n, cost, px, up, dn = int(o["股数"]), o.get("成本") or o.get("买入价"), o["现价"], o["往上"], o["往下"]
+        L = []
+        if o.get("按哪一套"):
+            stop, tgt = o["止损（那一套的）"], o["第一目标（那一套的）"]
+            close = str(o["按哪一套"]).startswith("支撑位")
+            if px <= stop:
+                head = "**按计划，这笔该卖了。**现价 %s 已经跌过止损 %s。小亏就走，才有本钱做下一笔，欧奈尔最看重的也是这条。" % (px, stop)
+            elif px >= tgt:
+                head = "**到目标了，先卖 %d 股。**现价 %s，目标是 %s。剩下 %d 股，止损提到你的买入价 %s。" % (up["先平"], px, tgt, up["剩下"], cost)
+            else:
+                g_ = (px - cost) * n                  # V0.30.37：照计划买的也说现在赚亏多少（工单 C-1225-13）
+                head = "**先拿着，止损还是原来那条：%s。**你 %s 买的，现价 %s，现在%s %s 美元。" % (stop, cost, px, "赚" if g_ >= 0 else "亏", _m0(abs(g_)))
+            if o.get("_没到过"):                  # V0.30.44：工单 C-1225-55，现价还没跌到那一段就说「照计划买了」
+                head += "\n\n**先核一下你的买价：** 最近几天最低只到 %s，还没跌到 %s。你实际是多少钱买的？告诉我，我按那个价重算。" % (o["_没到过"], cost)
+            L = [head, "", "- **往下：** %s %s，手里剩多少全卖（还是 %d 股的话，大约亏 %s 美元）。" % ("收盘价低于" if close else "跌到", stop, n, _m0(abs(stop - cost) * n)),
+                 "- **往上：** 涨到 %s，先卖 %d 股，大约赚 %s 美元；剩下 %d 股，止损提到你的买入价 %s。" % (tgt, up["先平"], _m0((tgt - cost) * up["先平"]), up["剩下"], cost)]
+            return "\n".join(L)
+        cap = o.get("占账户比例")
+        if o.get("_long") and not cap:            # 说了长期拿：只给长期那条线，不叫他涨一点就卖
+            ln_ = dn.get("收盘跌破") or (_first(dn, "第二道") or {}).get("收盘跌破") or dn["第一道（保护线）"]["收盘跌破"]
+            fl = o.get("现在浮动盈亏")
+            return "\n".join(["**先拿着。长期拿，就只看一条线：收盘低于 %s。**%s现价 %s%s。" % (ln_, "成本 %s，" % cost if cost else "", px, "，现在%s %s 美元（%s）" % ("赚" if fl["金额"] >= 0 else "亏", _m0(abs(fl["金额"])), fl["百分比"]) if fl and cost else ""), "",
+                              "- **往下：** 收盘低于 %s，先卖一半（%d 股），另一半留着。再把买它的理由看一遍，理由没了才全走。" % (ln_, n // 2 if n > 1 else n),
+                              "- **往上：** 涨一点不用卖。它涨到超过账户四分之一，再减回来。",
+                              "- **先看生意：** 营收连着两季往下、分红砍了，就把理由重新看一遍，别一看到就卖。我们试过，那样多半卖在低处。"] + (["", "**为什么是这条线：** " + _why_line(o)] if _why_line(o) else []) + ["", "**记住一句：** 长期拿的股票，看的是生意，不是每天的价。"])
+        if cap:
+            L.append("**先卖 %d 股，留 %d 股。**这只现在占你账户的 %s，太重了，一只最好别超过 %s。" % (cap["建议先减"], cap["减完剩"], cap["现在"], cap["单只上限"]))
+            n = cap["减完剩"]
+        else:
+            _a, _b = dn.get("第一道（保护线）"), _first(dn, "第二道")
+            nl = o.get("近的那条")
+            _t = "涨到 %s 先卖 %d 股；" % (up["到"], up["先平"]) + ("收盘低于 %s 全卖；只做几天到两周的，低于 %s 就卖。" % (dn.get("收盘跌破") or _a["收盘跌破"], nl["价"]) if nl else "收盘低于 %s 卖 %d 股，再低于 %s 全卖。" % (_a["收盘跌破"], _a["先走"], _b["收盘跌破"]) if _a and _b else "收盘低于 %s，手里剩多少全卖。" % dn["收盘跌破"])
+            L.append(("**先拿着。" if not (cost and px < cost) else "**先别急着割，也别加钱。") + _t + "**")
+        fl = o.get("现在浮动盈亏")
+        if fl and cost:
+            L[0] += "成本 %s，现价 %s，现在%s %s 美元（%s）。" % (cost, px, "赚" if fl["金额"] >= 0 else "亏", _m0(abs(fl["金额"])), fl["百分比"])
+        else:
+            L[0] += "现价 %s。" % px
+        L += ["", "- **往上：** 涨到 %s 先卖 %d 股。剩下 %d 股接着拿，止损提到 %s；%s" % (up["到"], up["先平"], up["剩下"], up["剩下的止损挪到"], "以后它每创一次新高，止损就跟着往上提，离最高价留 %s，只提不降。" % up["之后往上提"] if up.get("之后往上提") else "")]
+        nr = o.get("眼前的压力")
+        if nr and not cap:
+            L.append("- **眼前：** %s 是道坎。到了冲不过去，可以先卖 %d 股；收盘能站上去，就不用卖。" % (nr["价位"], nr["先卖"]))
+        d1, d2 = dn.get("第一道（保护线）"), _first(dn, "第二道")
+        nl = o.get("近的那条")
+        if nl:
+            line = dn.get("收盘跌破") or d1["收盘跌破"]
+            src = "最近 20 天的平均价（20 日线）在 %s" % nl["低点"] if nl["图"] == "20 日线" else "%s上，%s跌到 %s 就停住了" % (nl["图"], _md(nl["日期"]), nl["低点"])
+            L += ["", "**跌到哪卖，看你想拿多久**",
+                  "- **想拿几个月（没想好就按这个）：** 收盘价低于 %s，手里剩多少全卖。%s" % (line, (_why_line(o) if "fixed" in str(o.get("_远的出处")) else "这两三个月里的大低点：" + _why_line(o)) if _why_line(o) else "跌破它，大方向就坏了。"),
+                  "- **只做几天到两周：** 收盘价低于 %s，手里剩多少全卖。%s，跌破它，说明这一小段涨势坏了。" % (nl["价"], src)]
+        elif d1 and d2:
+            line = d1["收盘跌破"]
+            L.append("- **往下：** 收盘价低于 %s，先卖 %d 股；再低于 %s，手里剩多少全卖。" % (line, d1["先走"], d2["收盘跌破"]))
+        else:
+            line = dn["收盘跌破"]
+            L.append("- **往下：** 收盘价低于 %s，手里剩多少全卖。盘中碰一下又回来的，不算。要是一开盘就跳到线下面，也照卖，会比算的多亏一点。" % line)
+            if _why_line(o) and not cap:
+                L += ["", "**为什么是这条线：** " + _why_line(o)]
+        if cap:
+            L += ["", "**为什么先卖：** 一只股票占得太多，它平常晃一下，你整个账户就跟着晃。先减到睡得着，再看价位。"]
+            try:
+                kp = cap["减完剩"]; al = kp + cap["建议先减"]
+                L += ["", "**减了有什么不同：** 它要是再跌两成，不减亏 %s 美元，减完亏 %s 美元。" % (_m0(al * px * .2), _m0(kp * px * .2))]
+            except Exception:
+                pass
+        f = o.get("退出线离得远")
+        if nl:
+            f = None
+            if not cap:
+                L += ["", "**我们试过：** 近的那条听着安心，其实不划算。拿过去的数据算，照它先卖一半，从最高点能少吐回一个多点，可每笔平均少赚约 0.4 个点（本来平均一笔也就赚半个点到一个半点），六成左右的时候卖完它又涨回新高。所以想拿久一点的，只看远的。"]
+        if o.get("_tr") and not cap:
+            L += ["", "**大方向：** " + o["_tr"].replace("：这次涨先当反弹做，少买一点，别拿太久", "，手里的别再加")]
+        if f and not cap:
+            left = "只剩 %s" % _m0(f["跌到线时"]) if f["跌到线时"] >= 0 else "变成亏 %s" % _m0(-f["跌到线时"])
+            L += ["", "**要想清楚一件事：** 往下那条线比现价低 %s。真跌到那里，现在赚的 %s 会%s。不想吐回这么多，现在就先卖 %d 股，把一部分钱装进口袋。" % (f["离现价"], _m0(f["现在赚"]), left, f["想锁利润先卖"]),
+                  "", "**线为什么不放近一点：** 我们试过，放近了容易被晃出去，四到七成的时候，卖完它又涨回了新高。"]
+        L += ["", "**记住一句：** " + ("再看好的一只，也别让它一个决定你整个账户。" if cap else "留不留，看的是今天你还会不会买它，不是你当初花了多少钱。" if cost and px < cost else "买的时候就想好在哪卖，涨跌都不慌。")]
+        return "\n".join(L)
+    except Exception:
+        return None
+
+
+def _say_coin(h, cost, px, assumed):
+    """手里有币的，分块写好。h 是 _coin_block 里「手里的」那一份。"""
+    try:
+        n, half = h["数量"], h["先卖"]
+        n = int(n) if float(n).is_integer() else n
+        c = float(cost) if cost not in (None, "") else None
+        close = "收盘跌破" in h
+        line, void = h.get("收盘跌破") if close else h.get("盘中跌到"), h.get("再跌破（全走）")
+        t = ("%s %s，先卖 %s 枚；低于 %s，剩下的全卖。" % ("收盘价低于", line, half, void)) if void else "%s %s，就全卖。" % ("收盘价低于" if close else "跌到", line)
+        gone = bool(h.get("按哪一套")) and px <= line
+        L = [("**按计划，这笔该卖了。" if gone else "**先别急着割，也别加钱。" if c and px < c else "**先拿着。") + t + "**现价 %s。" % r2(px)]
+        if c:
+            pnl = (px - c) * n
+            L[0] += "成本 %s，现在%s %s 美元（%+.1f%%）。" % (r2(c), "赚" if pnl >= 0 else "亏", _m0(abs(pnl)), (px / c - 1) * 100)
+        L += ["", "- **往上：** 涨到 %s 先卖 %s 枚，剩下 %s 枚，止损放到 %s。" % (h["涨到"], half, half, h["剩下的止损挪到"]),
+              "- **往下：** " + t + ("盘中碰一下又回来的，不算。" if close else "")]
+        return ("你没说有几枚，先按 1 枚算，不一样就按比例换。\n\n" if assumed else "") + "\n".join(L)
+    except Exception:
+        return None
+
+
+_NY_OFF = {"2026-12-25", "2027-01-01", "2027-01-18", "2027-02-15", "2027-03-26", "2027-05-31", "2027-06-18", "2027-07-05", "2027-09-06", "2027-11-25", "2027-12-24"}
+_NY_HALF = {"2026-12-24", "2027-11-26"}
+
+
+def _next_open(now=None, last=None):
+    """下一次开盘是北京什么时候（《1553》第 1 段：说「明天休市」，漏了北京今晚的半天市）。钟不对或超出日历就不写。"""
+    try:
+        import datetime as D
+        now = now or D.datetime.utcnow()
+        if last:
+            gap = (now.date() - D.date(*[int(x) for x in str(last)[:10].split("-")])).days
+            if gap < 0 or gap > 6:
+                return None
+        if not (D.date(2026, 12, 1) <= now.date() <= D.date(2027, 12, 30)):
+            return None
+        bj = now + D.timedelta(hours=8)
+        for i in range(-1, 8):
+            d = now.date() + D.timedelta(days=i)
+            s = d.isoformat()
+            if d.weekday() > 4 or s in _NY_OFF:
+                continue
+            summer = D.date(2027, 3, 14) <= d < D.date(2027, 11, 7)
+            op = D.datetime(d.year, d.month, d.day, 13 if summer else 14, 30)
+            half = s in _NY_HALF
+            cl = op + D.timedelta(hours=3.5 if half else 6.5)
+            if cl <= now:
+                continue
+            b, e = op + D.timedelta(hours=8), cl + D.timedelta(hours=8)
+            tail = "，只开半天，北京%s 就收" % ("凌晨 %d:%02d" % (e.hour, e.minute)) if half else ""
+            if op <= now:
+                return "美股现在正开着，北京凌晨 %d:%02d 收盘%s。" % (e.hour, e.minute, "，今天只开半天" if half else "")
+            n_ = (b.date() - bj.date()).days
+            w = "今晚" if n_ == 0 else "明晚" if n_ == 1 else "%d 月 %d 日（周%s）晚上" % (b.month, b.day, "一二三四五六日"[b.weekday()])
+            return "下次开盘是北京时间%s %d:%02d%s。" % (w, b.hour, b.minute, tail)
+    except Exception:
+        return None
+    return None
+
+
+def _say_add(full, shares, cost, cash, capital, asm):
+    """想补仓、拉低成本：先看占多少，再说能不能加。超过 25% 就拦住，不给加仓股数。"""
+    try:
+        px, n, c = _px(full), float(shares or 0), (float(cost) if cost not in (None, "") else None)
+        cash = float(cash) if cash not in (None, "") else None
+        tot = float(capital) if capital else (n * px + cash if cash is not None else None)
+        L = []
+        pct = n * px / tot * 100 if tot else None
+        lose = c and px < c
+        win_ = bool(full.get("_win"))            # V0.30.39（《1598附》第六节）：他说了是赚着的、没报成本，不能当亏着的答
+        why = "你当初花多少钱买的，市场不知道，也不在乎。真正要问的是：今天手里没有它，你还会不会花这笔钱买？"
+        if pct is not None and pct > 25:
+            keep = int(0.25 * tot // px); cut = int(n - keep)
+            L = ["**先别加。它已经占你账户的 %.0f%%，太重了。**现价 %s。" % (pct, r2(px))]
+            if c:
+                L[0] += "成本 %s，现在%s %s 美元（%+.1f%%）。" % (r2(c), "亏" if lose else "赚", _m0(abs((px - c) * n)), (px / c - 1) * 100)
+            if cash and c and lose and cash >= px:
+                q = int(cash // px); nc = (n * c + q * px) / (n + q)
+                L += ["", "**加了其实帮不上多少：** 就算把 %s 美元全买进去（%d 股），成本也只从 %s 降到 %s，这一只却占到 %.0f%%。" % (_m0(cash), q, r2(c), r2(nc), (n + q) * px / tot * 100)]
+            L += ["", "**该怎么做**", "- **先减：** 卖 %d 股，留 %d 股，正好占四分之一。" % (cut, keep),
+                  "- **舍不得一次卖：** 先卖一半（%d 股），剩下的等它涨起来再卖。" % max(1, cut // 2),
+                  "- **为什么：** 它再跌两成，现在的量要亏 %s 美元，减完亏 %s 美元。" % (_m0(n * px * .2), _m0(keep * px * .2))]
+        else:
+            lp = ((full.get("计划") or {}).get("long") or {})
+            six = _first(lp, "照这六行排")
+            num = lambda z: [float(x) for x in _re.findall(r"[0-9]+(?:\.[0-9]+)?", _re.split(r"[（，,]", str(z))[0])]
+            z = num(six.get("等待区"))[:2] if isinstance(six, dict) else []
+            s = num(six.get("止损"))[:1] if isinstance(six, dict) else []
+            w0 = _first(full, "转强提醒") or {}
+            strong = w0.get("转强线") if isinstance(w0, dict) else None
+            if (lose or not (c or win_)) and not strong:
+                rs = sorted(float(x[0]) for x in (_first(full, "上方阻力") or []) if float(x[0]) > px)
+                strong = r2(rs[0]) if rs else None
+            if lose or not (c or win_):                     # V0.30.21：亏着的往下跌不加，等转强（《1553》第 2 段；和「记住一句」对上）
+                L = ["**别为了拉低成本去买。真想加，等它重新涨起来再加。**现价 %s。" % r2(px), "", "**为什么：** " + why, "", "**什么时候能加**",
+                     ("- **先等转强：** 收盘价涨过 %s，说明它缓过来了，再来找我，我按新的走势给你算在哪加、加多少。" % strong) if strong else "- **先等转强：** 等它重新走出一波像样的上涨，再来找我算。",
+                     "- **还在跌：** 一股都不加。跌得多不等于跌完了。",
+                     "- **加之前先看占多少：** " + ("现在占你全部钱的 %.0f%%，加完别超过四分之一。" % pct if pct is not None and not asm else "这一只加完别超过你全部钱的四分之一。告诉我你有几股、一共多少钱，我把股数算出来。")]
+                if cash is not None and not capital:
+                    L += ["", "（按你说的股票加现金就是全部的钱算的。还有别的钱，告诉我，我重算。）"]
+                return "\n".join(L + ["", "**记住一句：** 赚着的时候加仓，是顺着走；亏着的时候加仓，是在赌它回头。利弗莫尔的老规矩，也是只给赚钱的那笔加。"])
+            why = "赚着的时候加，说明它在按你想的走。等它歇一歇、跌回来一点再加，买得便宜，错了也亏得少。"
+            L = ["**可以加，但别追着加。等它跌回来、跌不动了再加。**现价 %s。" % r2(px) + ("你没说有几股，先按 100 股看。" if asm else "")]
+            L += ["", "**为什么：** " + why, "", "**这么加**"]
+            if len(z) == 2 and s and max(z) > s[0]:
+                hi, lo = max(z), min(z)
+                L.append("- **在哪加：** %s %s～%s 这一段。先看 1 小时图，跌不动了、开始往上走，再加。" % ("等它跌到" if px > hi else "就在", r2(lo), r2(hi)))
+                base = tot or 100000.0
+                q = int(min(base * _RK[0] / (hi - s[0]), max(0.0, base * .25 - n * px) / max(hi, px), (cash if cash is not None else 1e18) / hi))
+                if q > 0:
+                    L.append("- **加多少：** 最多 %d 股（%s）。加完这一只占 %.0f%%，不超过四分之一。" % (q, "按你的 %s美元算" % ("%g 万" % round(base / 1e4, 2)) if tot else "按 10 万美元的账户算", (n + q) * px / base * 100))
+                L.append("- **加的这笔止损：** 跌到 %s 就卖掉加的这部分。" % r2(s[0]))
+                L.append("- **什么时候不加：** 收盘跌破 %s，就不加了，说明它还没跌完。" % r2(lo))
+            else:
+                w = _first(full, "转强提醒") or {}
+                L.append("- 现在没有合适的价位，先不加。" + ("收盘涨过 %s，再来看。" % w["转强线"] if isinstance(w, dict) and w.get("转强线") else "等它重新走出一波像样的上涨，再来看。"))
+        if cash is not None and not capital:
+            L += ["", "（按你说的股票加现金就是全部的钱算的。还有别的钱，告诉我，我重算，可能就不用卖这么多。）"]
+        L += ["", "**记住一句：** 赚着的时候加仓，是顺着走；亏着的时候加仓，是在赌它回头。利弗莫尔的老规矩，也是只给赚钱的那笔加。"]
+        return "\n".join(L)
+    except Exception:
+        return None
+
+
+def _say_levels(full):
+    """只问压力、支撑的：离得多近、上下各两档、手里有的怎么办（按 100 股举例）。"""
+    try:
+        px, a = _px(full), float(full.get("ATR14") or 0)
+        up = [r2(x[0]) for x in sorted(_first(full, "上方阻力") or [], key=lambda v: v[0]) if x[0] > px][:2]
+        dn = [r2(x[0]) for x in sorted(_first(full, "下方支撑") or [], key=lambda v: -v[0]) if x[0] < px][:2]
+        if up:
+            g = (up[0] / px - 1) * 100
+            head = ("**差不多到压力位了，只差 %.1f%%。先别急着卖，看它冲不冲得过去。**" if up[0] - px <= 0.5 * a else "**离压力位不远了，还差 %.1f%%。**" if up[0] - px <= a else "**还没到压力位，还差 %.1f%%。**") % g
+        else:
+            head = "**上面最近没有明显的压力位。**"
+        L = [head + "现价 %s。" % r2(px), ""]
+        if up:
+            L.append("- **上面的压力：** %s 附近%s。" % (up[0], "，再上面是 %s" % up[1] if len(up) > 1 else ""))
+        if dn:
+            L.append("- **下面的支撑：** %s 附近%s。" % (dn[0], "，再下面是 %s" % dn[1] if len(dn) > 1 else ""))
+        h = _holding(full, 100, None, 0)
+        s = _say_hold(h) if h else None
+        if s:
+            L += ["", "**手里有的话（按 100 股算，你的不一样就按比例换）**"] + [x for x in s.split("\n")[1:] if x.startswith("- ")]
+        return "\n".join(L)
+    except Exception:
+        return None
+
+
+def _drop_line(buy, stop, by_close):
+    """照计划买了以后问「跌 5%、10% 怎么办」：直接说落在计划哪里（工单 C-1224-06：只算了亏多少，没说该不该走）。"""
+    o = []
+    for k in (5, 10):
+        x = buy * (1 - k / 100.0)
+        if x <= stop:
+            o.append("从买入价 %s 算，跌 %d%% 是 %s，已经在止损 %s 下面：按计划在 %s 就走了，不等跌到这里" % (r2(buy), k, r2(x), r2(stop), r2(stop)))
+        else:
+            o.append("从买入价 %s 算，跌 %d%% 是 %s，还在止损 %s 上面：不动，%s才走" % (r2(buy), k, r2(x), r2(stop), "收盘跌破 %s " % r2(stop) if by_close else "跌到 %s " % r2(stop)))
+    return "；".join(o) + "。"
+
+
+def _plan_buy(full, n, cost, last, by_plan=False):
+    """用户的买入价落在回踩那套的等待区里、或贴着突破位：止损、目标、分步全用那一套自己的，不按现价重算。"""
+    lp = ((full.get("计划") or {}).get("long") or {})
+    which = None
+    tol = 0.5 * float(full.get("ATR14") or 0)        # V0.29.8：等 1 小时信号再买，成交价常比计划价高一点；高不到半个 ATR 也算照计划买的（产品-1《1275》：135.55 的计划买在 136 就换了一套止损）
+    try:
+        _b0 = _first(full, "第二种走法：突破") or _breakout(full, 0) or {}
+        _bp = _b0.get("突破位") if isinstance(_b0.get("突破位"), (int, float)) else None
+        sp_ = _bounce_plan(full)                   # V0.30.2：下跌行情里先认逆势单，它代替做多计划（卡里就是这么说的）
+        if sp_ and sp_["买点"] * 0.997 <= cost <= sp_["买点"] + tol:
+            which = ("支撑位抢反弹", "the bounce plan at support", sp_["止损"], sp_["第一目标"])
+        if which is None and not sp_ and str(lp.get("这一段的状态", "")).startswith("有效"):
+            wz = lp.get("等待区") or {}
+            near = _first(wz, "近的一头")
+            far = _first(wz, "远的一头")
+            if isinstance(near, (int, float)) and isinstance(far, (int, float)) and (by_plan or far * 0.997 <= cost <= max(near * 1.003, near + tol)) and not (_bp and abs(cost - _bp) < abs(cost - near)):
+                which = ("回踩", "the pullback plan", lp.get("暂定止损"), _first(lp, "第一目标"))
+        bo = _first(full, "第二种走法：突破") or _breakout(full, 0) or {}
+        bp = bo.get("突破位")
+        if which is None and isinstance(bp, (int, float)) and by_plan and cost >= bp * 0.995:
+            which = ("突破", "the breakout plan", bo.get("止损"), bo.get("第一目标"))
+        if which is None and sp_ and by_plan:
+            which = ("支撑位抢反弹", "the bounce plan at support", sp_["止损"], sp_["第一目标"])
+    except Exception:
+        which = None
+    if not which or not isinstance(which[2], (int, float)) or not isinstance(which[3], (int, float)):
+        return None
+    nm, nm_en, stop, tgt = which[0], which[1], r2(which[2]), r2(which[3])
+    if not (stop < cost < tgt):
+        return None
+    half = int(n) // 2 if n >= 2 else int(n)
+    rest = int(n) - half
+    pct_t = (tgt / cost - 1) * 100
+    pct_s = (stop / cost - 1) * 100
+    loss = (stop - cost) * n
+    gain = (tgt - cost) * half
+    st = ""
+    st_en = ""
+    if last > 0 and ((nm == "回踩" and last > cost * 1.003 and last < tgt) or (nm == "突破" and last < cost * 0.997)):
+        st = "（数据里的最新价是 %s，和你的买入价对不上：上面是按你在 %s 成交以后算的；以你账户里的实际成交价为准。）" % (r2(last), r2(cost))
+        st_en = "(The latest price in the data is %s, which does not match your fill; the numbers above assume you were filled at %s. Use your actual fill.)" % (r2(last), r2(cost))
+    elif last > 0 and last >= tgt:
+        st = "现价 %s 已经到了第一目标：先平 %d 股，剩下 %d 股止损挪到你的买入价 %s。" % (r2(last), half, rest, r2(cost))
+        st_en = "The price %s is already at or past the first target: sell %d now and move the stop on the other %d to your entry %s. " % (r2(last), half, rest, r2(cost))
+    elif last > 0 and last <= stop:
+        st = "现价 %s 已经在止损 %s 下面，这笔按计划该走。" % (r2(last), stop)
+        st_en = "The price %s is already below the stop %s, so by the plan this trade is closed. " % (r2(last), stop)
+    zh = ("你是按%s那一套的价 %s 买的 %d 股，止损、目标全用那一套的（不按现价重算）：止损 %s（在你买入价下方 %.1f%%，打到全走，约亏 %s）；"
+          "第一目标 %s（从你的买入价算要涨 %.1f%%），到了先平 %d 股、约赚 %s，剩下 %d 股止损挪到你的买入价 %s，之后日线收盘跌破 20 日均线全走。"
+          "从你的买入价算：涨 5%% 是 %s，涨 8%% 是 %s，涨 10%% 是 %s。%s"
+          % (nm, r2(cost), n, stop, abs(pct_s), "{:,.0f}".format(abs(loss)), tgt, pct_t, half, "{:,.0f}".format(gain), rest, r2(cost),
+             r2(cost * 1.05), r2(cost * 1.08), r2(cost * 1.10), st))
+    if nm.startswith("支撑位"):                   # 逆势那份：止损看日线收盘；下跌行情里价格本来就在 20 日均线下，不拿它当退出线
+        zh = zh.replace("打到全走", "日线收盘跌破就全走").replace("，之后日线收盘跌破 20 日均线全走", "，不补仓")
+    en = ("You bought %d shares at %s, the price from %s, so use that plan's own stop and target (not a new plan from today's price): stop %s (%.1f%% below your entry; exit all, a loss of about $%s); "
+          "first target %s (%.1f%% above your entry): sell %d there (about $%s gain) and move the stop on the other %d to your entry %s, then exit on a daily close below the 20-day average. "
+          "Any \"it's up X%%\" is measured from your entry %s (+5%% = %s, +8%% = %s, +10%% = %s). %s"
+          % (n, r2(cost), nm_en, stop, abs(pct_s), "{:,.0f}".format(abs(loss)), tgt, pct_t, half, "{:,.0f}".format(gain), rest, r2(cost),
+             r2(cost), r2(cost * 1.05), r2(cost * 1.08), r2(cost * 1.10), st_en))
+    return {"按哪一套": nm, "买入价": r2(cost), "股数": n, "现价": r2(last), "止损（那一套的）": stop, "第一目标（那一套的）": tgt,
+            "往上": {"到": tgt, "先平": half, "剩下": rest, "剩下的止损挪到": r2(cost)}, "往下": {"跌到": stop, "全走": n}, "他问跌 5%、10% 怎么办（照这句说）": _drop_line(float(cost), stop, nm.startswith("支撑位")),
+            "给你看的（别照念）": "之后用户说「涨了 X%」，一律从买入价算，再对一下离第一目标还差多少；不要拿最新价重新出一套持仓线", "从买入价算": {"涨5%": r2(cost * 1.05), "涨8%": r2(cost * 1.08), "涨10%": r2(cost * 1.10)},
+            "中文": zh.strip(), "English": en.strip()}
+
+
+def _near_line(data, full, line, last):
+    """近的那条退出线（Lin 2026-12-24：止损要看周期，近的看 4 小时，远的看这两三个月的大低点；都按日线收盘算）。
+    4 小时图上最近一个站得住的低点（左右各 4 根），离现价至少 1 个日线 ATR，再往下让 1 个 4 小时 ATR；没有就用日线低点，再没有就用 20 日线。只在远的那条离现价 8% 以上时才给。"""
+    try:
+        d = _as_data(data) or {}
+        mk = d.get("market") or {}
+        day, _ = adjust_for_splits(mk.get("bars") or [], mk.get("actions"))
+        if len(day) < 60 or not line or last <= 0 or (last - line) < 0.08 * last:
+            return None
+        A = atr(day[-60:])
+        top, bot = last - A, line + A
+        def pick(bs, n, a, name, k):
+            _, ls = swings(bs, n)
+            for i in reversed([i for i in ls if i >= len(bs) - k]):
+                lo = bs[i]["low"]
+                px = lo - 1.0 * a                          # 《1604》18 档里代价最小的一档：左右 4 根、让 1 个 ATR
+                if bot < px <= top and min(x["low"] for x in bs[i:]) >= lo:      # 之后没再跌破过，才算站得住
+                    return {"价": r2(_off_round(px, a, -1)[0]), "低点": r2(lo), "日期": str(bs[i]["date"])[:10], "图": name}
+            return None
+        it = d.get("intraday") or {}
+        o = None
+        if it.get("bars"):
+            m, _ = adjust_for_splits(it["bars"], mk.get("actions"))
+            st = _bar_minutes(m, it.get("interval"))
+            h4 = m if st >= 200 else merge(m, 4) if st >= 50 else merge(merge(m, max(1, int(round(60.0 / st)))), 4)
+            if len(h4) >= 40:
+                o = pick(h4, 4, atr(h4), "4 小时图", 60)
+        o = o or pick(day, 4, A, "日线图", 60)
+        if o is None:
+            m20 = sum(b["close"] for b in day[-20:]) / 20.0
+            px = m20 - 0.5 * A
+            if bot < px <= top:
+                o = {"价": r2(px), "低点": r2(m20), "日期": "", "图": "20 日线"}
+        return o
+    except Exception:
+        return None
+
+
+def _far_low(full, last, line, wins=(60, 120, 240)):
+    """拿几个月看的大低点：先看近 60 个交易日，没有再看 120、240 个（左右各 5 根确认过），离现价 5%～20%，挑最低的，再往下让半个日线 ATR。
+    都没有（一年里没到过更低的地方），就按平常一天波动的三倍放，不少于 6%。"""
+    try:
+        D = full.get("_D") or []
+        if len(D) < 60:
+            return None
+        A = atr(D)
+        for w, nm in ((w_, {60: "这两三个月里", 120: "这半年里", 240: "这一年里"}[w_]) for w_ in wins):
+            B = D[-w:]
+            _, ls = swings(B, 5)
+            c = [(b["low"], str(b["date"])[:10]) for b in (B[i] for i in ls) if 0.05 * last <= last - b["low"] <= 0.20 * last]
+            if c:
+                lo, d = max(c)      # 取最先会碰到的那一个：挑最低的，亏着的人要多亏一倍（《1598附》第六节：特斯拉 367 变 327）
+                px = _off_round(lo - 0.5 * A, A, -1)[0]
+                if px < line:
+                    return {"线": r2(px), "低点": r2(lo), "日期": d, "段": nm}
+        px = _off_round(last - max(3 * A, 0.06 * last), A, -1)[0]
+        return {"线": r2(px), "低点": None, "日期": "", "段": ""} if px < line else None
+    except Exception:
+        return None
+
+
+def _why_line(o):
+    """远的那条线凭什么：哪天跌到哪停住过。"""
+    s = o.get("_远的出处")
+    if not s:
+        return ""
+    v, cnt, d = s
+    if v == "fixed":
+        return "它就在这一年的低位附近，下面没有别的大低点，所以按它平常一天波动的三倍放，免得晃一下就被甩出去。"
+    return "%s 是%s跌到那里停住的地方%s，线放在它下面一点，免得碰一下就被甩出去。" % (r2(v), _md(d) or "前面", "，前后停住过 %d 次" % cnt if cnt and cnt >= 2 else "")
+
+
+def _holding(full, shares, cost, capital=0):
+    """拿着多单的人：按他的股数给动作。只用 full 里已经算好的数。"""
+    last = _px(full)
+    a = float(full.get("ATR14") or 0)
+    n = int(shares)
+    if last <= 0 or n <= 0:
+        return None
+    hs = _first(full, "用户拿着多单问「止损放哪」") or {}
+    line = hs.get("保护线")
+    sup1 = hs.get("最近的支撑")
+    if line is None:
+        line = r2(last - 2 * a)
+    res = _first(full, "上方阻力") or []
+    r1 = res[0][0] if res else None
+    lp = ((full.get("计划") or {}).get("long") or {})
+    t1 = _first(lp, "第一目标")
+    up = None
+    cands = ([(t1, "这一段的终点")] if isinstance(t1, (int, float)) else []) + [(x[0], "上方的阻力") for x in res]
+    for cand, why in sorted(cands, key=lambda z: z[0]):
+        if cand > last + max(a, 0.03 * last):    # 离现价不到 1 个 ATR、或不到 3% 的不算目标，往上找下一档（V0.30.38，工单 C-1225-25：可口可乐只涨 1.4% 就叫卖一半）
+            up, up_why = r2(cand), why
+            break
+    if up is None:
+        up, up_why = r2(last + max(2 * a, 0.05 * last)), "现价上方 2 倍 ATR（再往上一年内没有碰过的阻力）"
+    void = None                                   # 打法里的作废线（回撤 0.618）：有效而且在保护线下面，就当第二道
+    try:
+        if str(lp.get("这一段的状态", "")).startswith("有效"):
+            v = _first(lp.get("等待区") or {}, "远的一头")
+            if isinstance(v, (int, float)) and v < line - a:      # 两条线离得不到 1 个 ATR 就不分两道
+                void = r2(v)
+            elif isinstance(v, (int, float)) and v < line:
+                line = r2(v)                                      # 太近：只用更低的那一条，和打法里的作废线对上
+    except Exception:
+        void = None
+    if full.get("_long"):
+        far_ = _far_low(full, last, last, (240,))
+    elif (last - line) < 0.04 * last and void is not None and 0.04 * last <= last - void <= 0.15 * last:
+        line, void, far_ = void, None, None       # 这一波涨势的作废线正好不近不远，就用它
+        sup1 = line
+    else:
+        far_ = _far_low(full, last, line) if (last - line) < 0.04 * last else None
+    if far_:                                      # V0.30.38（工单 C-1225-25）：退出线离现价不到 4%，平常晃一下就被洗出去；没说做短线的，换成这两三个月的大低点
+        line, sup1, void = far_["线"], far_["低点"], None
+        if sup1 is None:
+            sup1 = line
+    half = n // 2 if n >= 2 else n
+    rest = n - half
+    have_cost = isinstance(cost, (int, float)) and cost > 0
+    if have_cost:                                 # v0.19：买入价就是前面某套计划里的价（回踩/突破）→ 止损目标照那一套（测试《1441》《1442》）
+        pb = _plan_buy(full, n, float(cost), last, bool(full.get("_by_plan")))
+        if pb:
+            return pb
+    winning = have_cost and last > cost
+    # 到上方那一档以后，剩下的止损：赚着的挪到成本；还亏着的（成本在更上面）放保护线
+    # V0.30.50：Gemini 判卷「剩下的死守原来那条线，煮熟的利润全吐回去」；还有成本贴着目标时，止损放到成本 = 比现价还高，马上就全卖。
+    # 改用吊灯止损：最高价往下留 3 倍日常波动（勒博的老办法，原书就是 3 倍），只往上提；成本离目标够远才用成本
+    trail = max([line, r2(up - 3 * a)] + ([r2(cost)] if have_cost and cost <= up - 2 * a else []))
+    if trail >= up - a:
+        trail = r2(up - 2 * a)
+    _old_trail = line     # v0.19c：到了上方那一档时已经是赚的，剩下的止损挪到成本（不看现在赚没赚，《942》F7）
+    o = {"_long": bool(full.get("_long")), "现价": r2(last), "股数": n, "往上": {"到": up, "这是": up_why, "先平": half, "剩下": rest, "剩下的止损挪到": trail, "之后往上提": r2(3 * a)}, "_tr": str(full.get("_week") or "")}
+    if void is not None:
+        o["往下"] = {"第一道（保护线）": {"收盘跌破": line, "先走": half, "剩下": rest},
+                   "第二道（和打法里的作废线是同一条）": {"收盘跌破": void, "剩下的全走": rest}}
+        dn_zh = "收盘跌破 %s（下方最近的支撑再让半个 ATR）先走 %d 股；再跌破 %s（这一段上涨的作废线）剩下 %d 股全走。" % (line, half, void, rest)
+        dn_en = "on a daily close below %s (nearest support minus half an ATR) sell %d; below %s (where this up-leg is void) sell the remaining %d." % (line, half, void, rest)
+        exit_px = void
+    else:
+        o["往下"] = {"收盘跌破": line, "全走": n, "想分两步": "先走 %d 股；之后反抽站不回 %s，再走剩下 %d 股" % (half, sup1 if sup1 is not None else line, rest)}
+        dn_zh = "收盘跌破 %s%s，手里剩多少全走。" % (line, "（最近的支撑 %s 再往下让一点）" % sup1 if isinstance(sup1, (int, float)) and sup1 > line else "")
+        dn_en = "on a daily close below %s, sell all %d." % (line, n)
+        exit_px = line
+    sp_ = (_first(full, "下方支撑") or [])
+    if far_:
+        o["_远的出处"] = (far_["低点"], 1, far_["日期"]) if far_["低点"] else ("fixed", 0, "")
+    elif isinstance(sup1, (int, float)) and sp_ and abs(sp_[0][0] - sup1) < 0.011:
+        o["_远的出处"] = sp_[0]
+    nl_ = full.get("_近线") if not callable(full.get("_近线")) else full["_近线"](line, last)
+    if nl_ and n >= 2:
+        o["近的那条"] = dict(nl_, 先卖=half, 剩下=rest)
+    up_en = "the end of this leg" if up_why == "这一段的终点" else "resistance above" if up_why == "上方的阻力" else "2 x ATR above the price"
+    zh = "按你的 %d 股算：涨到 %s（%s）先平 %d 股，剩下 %d 股的止损挪到 %s；" % (n, up, up_why, half, rest, trail) + dn_zh
+    en = "On your %d shares: at %s (%s) sell %d and move the stop on the remaining %d to %s; " % (n, up, up_en, half, rest, trail) + dn_en
+    if have_cost:
+        pnl = (last - cost) * n
+        o["成本"] = r2(cost)
+        o["现在浮动盈亏"] = {"金额": round(pnl), "百分比": "%+.1f%%" % ((last / cost - 1) * 100)}
+        o["往上"]["平掉的这部分盈亏"] = round((up - cost) * half)
+        worst = (line - cost) * half + (void - cost) * rest if void is not None else (line - cost) * n
+        o["两道都被打掉的合计盈亏" if void is not None else "在保护线全走的盈亏"] = round(worst)
+        zh = "你 %d 股、成本 %s，现价 %s，现在浮动%s约 %s（%+.1f%%）。" % (n, r2(cost), r2(last), "盈利" if pnl >= 0 else "亏损", "{:,.0f}".format(abs(pnl)), (last / cost - 1) * 100) + zh[zh.index("：") + 1:]
+        zh += "要是没涨到目标、直接在保护线全走，合计%s约 %s。" % ("赚" if worst >= 0 else "亏", "{:,.0f}".format(abs(worst)))
+        en = "You hold %d shares at a cost of %s; at %s that is an open %s of about $%s (%+.1f%%). " % (n, r2(cost), r2(last), "gain" if pnl >= 0 else "loss", "{:,.0f}".format(abs(pnl)), (last / cost - 1) * 100) + en[en.index(":") + 2:]
+        en += " If the target is never reached and you exit on the protective line, the total result is a %s of about $%s." % ("gain" if worst >= 0 else "loss", "{:,.0f}".format(abs(worst)))
+    if have_cost and winning and n >= 3 and last - line >= 0.10 * last and (last - line) >= 0.5 * (last - cost):      # V0.30.7：《1549》META 那题：退出线离现价 16%，浮盈吐回九成没说
+        now_, left_ = (last - cost) * n, (line - cost) * n
+        o["退出线离得远"] = {"离现价": "%.0f%%" % ((last - line) / last * 100), "现在赚": round(now_), "跌到线时": round(left_), "想锁利润先卖": n // 3}
+        zh += "这条线离现价有 %.0f%%：真跌到那里，现在赚的 %s 会%s。不想吐回这么多，可以现在先卖三分之一（%d 股），锁住约 %s，剩下的照这条线走。线放这么远是有原因的：更近的线我们试过，走掉以后四到七成又涨回了新高。" % (
+            (last - line) / last * 100, "{:,.0f}".format(now_), "只剩 %s" % "{:,.0f}".format(left_) if left_ >= 0 else "变成亏 %s" % "{:,.0f}".format(-left_), n // 3, "{:,.0f}".format((last - cost) * (n // 3)))
+        en += " That line is %.0f%% below the price: if it gets there, today's open gain of $%s becomes $%s. To give back less, you could sell a third (%d shares) now. Tighter lines were tested and often shook people out before a new high." % ((last - line) / last * 100, "{:,.0f}".format(now_), "{:,.0f}".format(left_), n // 3)
+    near_r = next((r2(x[0]) for x in sorted(res, key=lambda z: z[0]) if last < x[0] <= last + a and x[0] < up), None)
+    third = n // 3
+    if False and near_r is not None and third >= 1:         # V0.30.38 停用：三层卖法叠在一起，加起来超过手里的股数，用户不知道先做哪步（工单 C-1225-03、26 共 4 次）。原来 V0.30.3：压力就在眼前（1 个 ATR 内）：想先收一点的，说清卖几股（盲评第 4 题「再减一小部分」没说多少）
+        o["眼前的压力"] = {"价位": near_r, "冲不过去": "1 小时线冲高掉头，先卖三分之一", "先卖": third, "剩下": n - third, "收盘站上": "不卖，看 %s" % up}
+        zh += "%s：到了冲不过去、1 小时线掉头，可以先卖三分之一（%d 股），剩下 %d 股；收盘站上就不卖，看 %s。" % (("现在已经到压力区了，压力就在 %s" if near_r - last <= 0.5 * a else "眼前的压力 %s 离得很近") % near_r, third, n - third, up)
+        en += " Resistance at %s is close: if price gets there and turns down on the 1-hour chart, you can sell a third (%d shares) and keep %d; on a daily close above it, hold for %s." % (near_r, third, n - third, up)
+    # v0.6：挂单清单（睡前、没法盯盘时用）。默认：目标位挂限价卖；保护线看收盘，不挂止损单。
+    o["挂单清单"] = {
+        "默认": [{"单": "限价卖单", "价位": up, "股数": half, "怎么成交": "涨到这个价自动卖出"}],
+        "保护线为什么不挂": "保护线 %s 看的是日线收盘，盘中刺破又收回来不算；挂成止损单，夜里一根针就会被扫掉。所以默认不挂，第二天看收盘再决定。" % line,
+        "想睡踏实的另一种": {"单": "止损卖单", "触发价": exit_px, "股数": n, "代价": "跳空低开会按更低的价成交；盘中扫一下又涨回去的话，仓位就没了。"},
+        "中文": "挂单清单：① 限价卖单，%s，卖 %d 股（涨到自动成交）。② 保护线 %s 不挂单：它看的是日线收盘，盘中刺破又收回不算，挂了容易夜里被扫掉；明天看收盘再定。想睡得踏实的另一种：再挂一张止损卖单，触发价 %s，%d 股。①和它最好设成「成交一张、另一张自动改」；券商没这功能，①成交以后马上把它改成 %d 股，不然会多卖。代价是跳空会按更低的价成交，被扫掉又涨回去也回不来。" % (up, half, line, exit_px, n, rest),
+        "English": "Orders to leave: (1) limit sell %d shares at %s. (2) No resting order at the protective line %s: it is judged on the daily close, and an intraday spike through it does not count. If you would rather sleep easy, add a stop sell for %d shares at %s, and cut it to %d as soon as (1) fills so you never oversell; the cost is a worse fill on a gap and being shaken out before a rebound." % (half, up, line, n, exit_px, rest),
+    }
+    try:                                          # v0.4：说了账户有多少钱，而且这一只超过单只 25%：顺手说减到多少
+        cap = float(capital or 0)
+        if cap > 0 and n * last > 0.25 * cap:
+            keep = int(0.25 * cap // last)
+            cut = n - keep
+            if cut > 0:
+                pct = n * last / cap * 100
+                o["占账户比例"] = {"现在": "%.0f%%" % pct, "单只上限": "25%", "建议先减": cut, "减完剩": keep}
+                sub = _holding(full, keep, cost, 0) if keep >= 1 else None      # v0.5：减完以后的股数也分步算好
+                mz = _re.search(r"涨到.*?全走。", sub["中文"]) if sub else None
+                me = _re.search(r"at [0-9.]+ \(.*?(?:sell all \d+|sell the remaining \d+)\.", sub["English"]) if sub else None
+                if sub:
+                    o["占账户比例"]["减完以后的动作"] = {"往上": sub["往上"], "往下": sub["往下"]}
+                if sub and mz and me:                 # v0.10：超上限时整句换成「先减 + 减完以后怎么走」，只留这一套股数
+                    o["往上"], o["往下"], o["挂单清单"] = sub["往上"], sub["往下"], sub.get("挂单清单")
+                    o.pop("近的那条", None)
+                    if sub.get("近的那条"):
+                        o["近的那条"] = sub["近的那条"]
+                    o["按减完以后的股数算"] = keep
+                    zh = "现价 %s。这 %d 股现在约占你账户的 %.0f%%，超过单只 25%% 的默认上限：不用等价位，先减 %d 股到 %d 股。减完以后的 %d 股：%s" % (r2(last), n, pct, cut, keep, keep, mz.group(0))
+                    en = "Price %s. These %d shares are about %.0f%% of your account, above the default 25%% cap per position: without waiting for a level, trim %d shares down to %d. For the remaining %d: %s" % (r2(last), n, pct, cut, keep, keep, me.group(0))
+                else:
+                    zh += "另外，这 %d 股现在约占你账户的 %.0f%%，超过单只 25%% 的默认上限：不用等价位，先减 %d 股到 %d 股。" % (n, pct, cut, keep)
+                    en += " Also, these %d shares are about %.0f%% of your account, above the default 25%% cap per position: without waiting for a level, trim %d shares down to %d." % (n, pct, cut, keep)
+    except Exception:
+        pass
+    o["中文"], o["English"] = zh, en
+    return o
+
+
+def _px(full):
+    """回答里只认一个现价：日线最后一根的收盘（和「现价」那句一致）。"""
+    q = full.get("最新报价") or {}
+    try:
+        if float(q.get("价") or 0) > 0:               # 平台给了最新报价，就认它（2026-12-20，技术《777》）
+            return float(q["价"])
+    except Exception:
+        pass
+    m = _re.search(r"收 ([0-9.]+)", str(_first(full, "现价这一句") or ""))
+    try:
+        return float(m.group(1)) if m else float(full.get("最新收盘") or 0)
+    except Exception:
+        return float(full.get("最新收盘") or 0)
+
+
+def _recent_leg(daily, full):
+    """原来那一段作废以后，按日线量最近一波：作废那段终点之后的最低点 → 那之后的最高点。只给数，不算计划。"""
+    lp = ((full.get("计划") or {}).get("long") or {})
+    if not any(k.startswith("🔴 这一段已经失效") for k in lp):
+        return None
+    try:
+        end = str(lp["用的这一段"]["终点"]["日期"])[:10]
+    except Exception:
+        return None
+    a = float(full.get("ATR14") or 0)
+    seg = [b for b in daily if str(b.get("date", ""))[:10] > end]
+    if len(seg) < 3 or a <= 0:
+        return None
+    li = min(range(len(seg)), key=lambda q: (seg[q]["low"], q))
+    aft = seg[li:]
+    hi = max(range(len(aft)), key=lambda q: (aft[q]["high"], -q))
+    lo_v, hi_v = seg[li]["low"], aft[hi]["high"]
+    rng = hi_v - lo_v
+    if hi == 0 or rng < 2 * a:
+        return {"中文": "原来那一段作废以后，还没有走出一波像样的新上涨（从 %s 的低点 %s 起来不到 2 倍 ATR），现在没有新的回撤档位可量。" % (str(seg[li]["date"])[:10], r2(lo_v)),
+                "English": "Since the old leg was voided there has been no meaningful new advance (less than 2 x ATR off the %s low at %s), so there are no fresh retracement levels to measure." % (str(seg[li]["date"])[:10], r2(lo_v))}
+    last = _px(full)
+    lv = {f: r2(hi_v - f * rng) for f in (0.382, 0.5, 0.618)}
+    back = (hi_v - last) / rng
+    o = {"起点": {"日期": str(seg[li]["date"])[:10], "价位": r2(lo_v)}, "终点": {"日期": str(aft[hi]["date"])[:10], "价位": r2(hi_v)},
+         "回撤档位": {"0.382": lv[0.382], "0.5": lv[0.5], "0.618": lv[0.618]}, "现价已经回撤到": round(back, 3), "跌破这里就不看了": r2(lo_v)}
+    o["中文"] = "原来那一段作废了。按日线量最近这一波：%s 的低点 %s 到 %s 的高点 %s，回撤 0.382 在 %s、0.5 在 %s、0.618 在 %s。现价 %s，%s。这一波还没被确认成新的一段，档位只当参考；收盘跌破起点 %s 就不看了。" % (
+        o["起点"]["日期"], r2(lo_v), o["终点"]["日期"], r2(hi_v), lv[0.382], lv[0.5], lv[0.618], r2(last),
+        "还在高点附近、没怎么回" if back < 0.2 else "已经回了 %.0f%%" % (back * 100), r2(lo_v))
+    o["English"] = "The old leg is void. Measuring the latest swing on the daily chart: from the %s low at %s to the %s high at %s, the 0.382 retracement is %s, 0.5 is %s and 0.618 is %s. Price is %s, %s. This swing is not yet a confirmed new leg, so treat the levels as reference only; a close below the swing low at %s cancels it." % (
+        o["起点"]["日期"], r2(lo_v), o["终点"]["日期"], r2(hi_v), lv[0.382], lv[0.5], lv[0.618], r2(last),
+        "still near the high" if back < 0.2 else "already %.0f%% retraced" % (back * 100), r2(lo_v))
+    return o
+
+
+def _where(full, sym):
+    """一行位置：和别的票比强弱时，每只各说这一行。"""
+    last = _px(full)
+    mv = _first(full, "涨跌") or {}
+    hs = _first(full, "用户拿着多单问「止损放哪」") or {}
+    res = _first(full, "上方阻力") or []
+    line = hs.get("保护线")
+    r1 = res[0][0] if res else None
+    reg = full.get("日线行情", "")
+    o = {"代码": sym, "日线": reg, "现价": r2(last), "近 20 个交易日": mv.get("近 20 个交易日"), "离一年内最高": mv.get("离一年内最高"),
+         "下方保护线": line, "上方最近阻力": r1}
+    o["中文"] = "%s：日线%s，现价 %s，近 20 个交易日 %s，离一年内最高 %s；已经拿着的，收盘跌破 %s 就走（新买的止损另算）；上方最近阻力 %s。" % (
+        sym or "这只", reg, r2(last), mv.get("近 20 个交易日"), mv.get("离一年内最高"), line if line is not None else "没找到", r1 if r1 is not None else "没有")
+    o["中文"] += str(full.get("_week") or "")       # V0.30.37：问日线周线听谁的、两只怎么比，都用得上
+    o["English"] = "%s: daily trend %s, price %s, %s over 20 sessions, %s from the 1-year high; protective line below at %s, nearest resistance above at %s." % (
+        sym or "This one", {"上涨": "up", "下跌": "down", "震荡": "sideways"}.get(reg, reg), r2(last), mv.get("近 20 个交易日"), mv.get("离一年内最高"),
+        line if line is not None else "none found", r1 if r1 is not None else "none")
+    return o
+
+
+def _breakout(full, cap):
+    """第二种走法：突破。只给数：突破位、止损、目标、先上多少。"""
+    last = _px(full)
+    a = float(full.get("ATR14") or 0)
+    res = sorted(x[0] for x in (_first(full, "上方阻力") or []) if x[0] > last)
+    mv = _first(full, "涨跌") or {}
+    if a <= 0 or last <= 0:
+        return None
+    # v0.4：突破位离现价至少 1 个 ATR。太近的（随便一涨就过）不当门槛，往上找下一档；都太近就用一年内最高。
+    yh = mv.get("一年内最高")
+    far = [x for x in res if x >= last + a]
+    skipped = [r2(x) for x in res if x < last + a]
+    if far:
+        lvl = far[0]
+    elif isinstance(yh, (int, float)) and yh > last:
+        lvl = yh
+        skipped = [x for x in skipped if x < r2(yh)]
+    else:
+        lvl = res[-1] if res else None
+        skipped = skipped[:-1]
+    if not isinstance(lvl, (int, float)) or lvl <= last:
+        return None
+    near = lvl < last + a
+    stop = r2(lvl - a)
+    nxt = next((x for x in res if x > lvl + a), None)
+    tgt, tgt_why = (r2(nxt), "再上面一档阻力") if nxt else (r2(lvl + 2 * a), "突破位上方 2 倍 ATR（再上面一年内没有阻力了）")
+    o = {"突破位": r2(lvl), "怎么算突破": "日线收盘站上 %s" % r2(lvl), "止损": stop, "第一目标": tgt, "第一目标是": tgt_why,
+         "先上多少": "只上计划仓位的一半；另一半等它回踩 %s 不破再加" % r2(lvl)}
+    zh = "第二种走法（突破）：日线收盘站上 %s 才算突破。站上以后先上一半仓，止损放 %s（突破位下方 1 个 ATR），第一目标 %s（%s）；另一半等它回踩 %s 不破再加。" % (r2(lvl), stop, tgt, tgt_why, r2(lvl))
+    en = "Second way in (breakout): it only counts on a daily close above %s. Then take half the planned size, stop at %s (1 ATR under the breakout level), first target %s; add the other half only if it comes back to %s and holds." % (r2(lvl), stop, tgt, r2(lvl))
+    if skipped:
+        o["中间太近、不当突破位的阻力"] = skipped
+        zh += "中间的 %s 离现价不到 1 个 ATR，过了它不算突破。" % "、".join(str(x) for x in skipped)
+        en += " The nearer level%s at %s sit%s within 1 ATR of the price and do%s not count as a breakout." % ("s" if len(skipped) > 1 else "", ", ".join(str(x) for x in skipped), "" if len(skipped) > 1 else "s", "" if len(skipped) > 1 else "es")
+    if near:
+        o["离现价不到 1 个 ATR"] = True
+        zh += "这个突破位离现价不到 1 个 ATR（已经贴着一年内的高点了），所以要多一个条件：站上那天的成交量要比前 20 天的平均量大，不然不算。"
+        en += " This level is within 1 ATR of the price (it is already at the 1-year high), so add one condition: volume on the breakout day must be above its 20-day average, otherwise it does not count."
+    if not (cap and cap > 0):                 # v0.8：没说本金也给一组「每 10 万本金」的股数，免得回答里没有具体数
+        ex_n = min(int(100000 * 0.005 // a), int(100000 * 0.25 // lvl))
+        o["每 10 万本金的股数（例子；用户说了本金就带 capital 重算）"] = {"满的": ex_n, "先上": ex_n // 2, "回踩不破再加": ex_n - ex_n // 2}
+        zh += "举个例子：每 10 万本金、这笔最多亏 0.5%%、单只不超过 25%%，满的约 %d 股：先上 %d 股，回踩不破再加 %d 股。" % (ex_n, ex_n // 2, ex_n - ex_n // 2)
+        en += " For scale: per $100,000 of capital at 0.5%% risk and a 25%% cap, the full size is about %d shares: %d first, %d on the retest." % (ex_n, ex_n // 2, ex_n - ex_n // 2)
+    if cap and cap > 0:
+        full_n = int(cap * _RK[0] // a) if a > 0 else 0
+        full_n = min(full_n, int(cap * 0.25 // lvl))          # 单只最多占账户 25%（Lin 定的默认上限）
+        o["按本金算的股数"] = {"满的": full_n, "先上": full_n // 2, "回踩不破再加": full_n - full_n // 2}
+        zh += "按你的本金 %s、这笔最多亏 0.5%%、单只不超过账户 25%% 算，满的是约 %d 股：先上 %d 股，回踩不破再加 %d 股。" % (_money(cap), full_n, full_n // 2, full_n - full_n // 2)
+        en += " On your $%s account at 0.5%% risk and a 25%% cap per position, the full size is about %d shares: %d first, %d on the retest." % (_usd(cap), full_n, full_n // 2, full_n - full_n // 2)
+    zh += "这一种我们拿过去的数据试过：突破当天直接追，每笔平均不如等回踩，所以才只上一半。"
+    en += " We tested this on past data: buying the breakout day itself did worse per trade than waiting for the pullback, which is why it gets only half size."
+    o["中文"], o["English"] = zh, en
+    return o
+
+
+def _chart_plan(full, out, hold, p, cost, short_cost, data, assumed, coins=None, cb=None):
+    """给图、计划卡、提醒用的固定格式（产品-1《1276》）。字段只加不改；价位全是前面算好的，这里不另算。
+    kind：pullback / breakout / bounce（逆势抢反弹，仓位减半）/ by_plan（照计划买的）/ holding（早就拿着）/ short / none
+    basis：intraday（盘中碰到就算）/ daily_close（看日线收盘）/ h1_signal（到了还要等 1 小时线信号）"""
+    try:
+        px = _px(full)
+        bars = ((_as_data(data) or {}).get("market") or {}).get("bars") or []
+        c = {"v": 1, "symbol": str(p.get("symbol") or "").upper(), "bar_date": str((bars[-1] if bars else {}).get("date", ""))[:10] or None, "last": r2(px), "kind": "none", "plans": [],
+             "resistance": sorted({r2(x[0]) for x in (_first(full, "上方阻力") or []) if x[0] > px})[:2],
+             "support": sorted({r2(x[0]) for x in (_first(full, "下方支撑") or []) if x[0] < px}, reverse=True)[:2]}
+        L = lambda t, price, basis, text, **k: dict({"type": t, "price": r2(float(price)), "basis": basis, "text": text}, **k)
+        if any(k.startswith("数据提醒") for k in out):
+            c["short_data"] = True
+        w = _first(out, "转强提醒")
+        if isinstance(w, dict):
+            c["watch"] = [L("strength", w["转强线"], "daily_close", "收盘站上说明转强，别追，等它回踩再买")]
+        if short_cost not in (None, "") or str(p.get("side", "")).lower() == "short":
+            c["kind"] = "short"
+            c.pop("watch", None)
+            return c
+        if coins:                                  # 币：按枚，数量可以是小数
+            mine = (cb or {}).get("手里的") or {}
+            ls = [L("cost", cost, "intraday", "你的买入价")] if cost not in (None, "") else []
+            sh = {"shares_assumed": True} if assumed else {}
+            if mine.get("盘中跌到") is not None or (mine.get("按哪一套") and mine.get("收盘跌破") is not None):
+                b = "intraday" if mine.get("盘中跌到") is not None else "daily_close"
+                ls.append(L("stop", mine.get("盘中跌到") or mine["收盘跌破"], b, "跌到就全走" if b == "intraday" else "收盘跌破就全走", shares=mine["数量"], **sh))
+                ls.append(L("target", mine["涨到"], "intraday", "到了先卖一半，剩下的止损挪到买入价", shares=mine["先卖"], **sh))
+                c["kind"] = "by_plan"
+                c["plans"].append({"kind": "by_plan", "lines": ls})
+                return c
+            if mine.get("收盘跌破") is not None:
+                v = mine.get("再跌破（全走）")
+                ls.append(L("protect", mine["收盘跌破"], "daily_close", "收盘跌破先卖一半" if v else "收盘跌破就全走", shares=mine["先卖"] if v else mine["数量"], **sh))
+                if v:
+                    ls.append(L("exit", v, "daily_close", "收盘再跌破，剩下的全走", shares=_q4(mine["数量"] - mine["先卖"]), **sh))
+            if mine.get("涨到") is not None:
+                ls.append(L("reduce", mine["涨到"], "intraday", "到了先卖一半", shares=mine["先卖"], **sh))
+            c["kind"] = "holding"
+            c["plans"].append({"kind": "holding", "lines": ls})
+            return c
+        if hold:
+            n = int(hold.get("股数") or 0)
+            sh = {"shares_assumed": True} if assumed else {}
+            ls = []
+            if cost not in (None, ""):
+                ls.append(L("cost", cost, "intraday", "你的买入价"))
+            up, dn = hold.get("往上") or {}, hold.get("往下") or {}
+            if hold.get("按哪一套"):
+                b = "daily_close" if str(hold["按哪一套"]).startswith("支撑位") else "intraday"
+                ls.append(L("stop", hold["止损（那一套的）"], b, "收盘跌破就全走" if b == "daily_close" else "跌到就全走", shares=n, **sh))
+                ls.append(L("target", up["到"], "intraday", "到了先卖一半，剩下的止损挪到买入价" if n > 1 else "到了就卖", shares=up["先平"], **sh))
+                c["kind"] = "by_plan"
+            else:
+                d1, d2 = dn.get("第一道（保护线）"), dn.get("第二道（和打法里的作废线是同一条）")
+                if d1 and d2:
+                    if n > 1:
+                        ls.append(L("protect", d1["收盘跌破"], "daily_close", "收盘跌破先卖一半", shares=d1["先走"], **sh))
+                    ls.append(L("exit", d2["收盘跌破"], "daily_close", "收盘再跌破，剩下的全走" if n > 1 else "收盘跌破就走", shares=d2["剩下的全走"] or n, **sh))
+                elif dn.get("收盘跌破") is not None:
+                    ls.append(L("protect", dn["收盘跌破"], "daily_close", "收盘跌破就全走", shares=dn.get("全走"), **sh))
+                if up.get("到") is not None:
+                    ls.append(L("reduce", up["到"], "intraday", "到了先卖一半" if n > 1 else "到了就卖", shares=up.get("先平"), **sh))
+                c["kind"] = "holding"
+            c["plans"].append({"kind": c["kind"], "lines": ls})
+            return c
+        sp = _bounce_ok(full) if any(k.startswith("下跌行情里") for k in out) else None
+        lp = ((full.get("计划") or {}).get("long") or {})
+        six = None if sp else _first(lp, "照这六行排")
+        if sp:
+            c["plans"].append({"kind": "bounce", "half_size": True, "lines": [
+                L("entry", sp["买点"], "h1_signal", "到这附近，等 1 小时线止跌再买，仓位减半"),
+                L("stop", sp["止损"], "daily_close", "收盘跌破就走，不补仓"), L("target", sp["第一目标"], "intraday", "到了先卖一半，剩下的止损挪到买入价")]})
+        elif isinstance(six, dict):
+            f = lambda t: [float(x) for x in _re.findall(r"[0-9]+(?:\.[0-9]+)?", _re.split(r"[（，,]", str(t))[0])]
+            z, s, t = f(six.get("等待区")), f(six.get("止损")), f(six.get("第一目标"))
+            if z and s and t:
+                z = z[:2] if len(z) > 1 else [z[0], z[0]]
+                c["plans"].append({"kind": "pullback", "half_size": False, "lines": [
+                    L("entry_zone", min(z), "h1_signal", "回到这一带，等 1 小时线止跌再买", price_high=r2(max(z))),
+                    L("stop", s[0], "intraday", "跌到就走"), L("target", t[0], "intraday", "到了先卖一半，剩下的止损挪到买入价")]})
+        bo = _first(out, "第二种走法")
+        if isinstance(bo, dict) and isinstance(bo.get("突破位"), (int, float)):
+            c["plans"].append({"kind": "breakout", "half_size": True, "lines": [
+                L("breakout", bo["突破位"], "daily_close", "收盘站上才算突破，先买一半"),
+                L("stop", bo["止损"], "intraday", "跌到就走"), L("target", bo["第一目标"], "intraday", "到了先卖一半，剩下的止损挪到买入价")]})
+        if c["plans"]:
+            c["kind"] = c["plans"][0]["kind"]
+        return c
+    except Exception:
+        return None
+
+
+def main(data, params=None):
+    try:
+        p = _as_params(params)
+        p = dict(p) if isinstance(p, dict) else {}
+        need = str(p.pop("need", "")).lower()
+        stage_ = need == "stage"
+        if not p.get("_raw"):
+            _RK[0] = _risk_now(data, p.get("symbol"))
+        if stage_:
+            need = "buy"
+        hz_ = str(p.pop("horizon", "")).lower()
+        long_ = hz_ in ("long", "长期")
+        dy_ = _div_yield(data) if not hz_ and need in ("", "buy") and p.get("shares") in (None, "") and p.get("cost") in (None, "") and not stage_ and not p.get("_raw") else 0
+        if dy_ >= 3:                              # V0.30.40：吃分红的票追问「第一只能买吗」，还给了短线那套（《1570附六》③）
+            long_ = True
+        who9_, only9_ = str(p.pop("who", "")).lower(), False
+        win_p = str(p.pop("in_profit", "")).lower() in ("1", "true", "yes")
+        try:                                      # V0.30.50：「一大半钱在它身上，还想加」传成 add，没走重仓那份（《1620附》八）
+            if need == "add" and float(p.get("weight_pct") or 0) > 25 and p.get("shares") in (None, "") and p.get("cost") in (None, "") and not p.get("in_profit"):
+                need = "buy"
+        except Exception:
+            pass
+        add_ = need == "add"                      # V0.30.11：想补仓、拉低成本（《1557》第 2 段：给了加仓股数，等于没拦住）
+        cash_ = p.pop("cash", None)
+        wp_ = p.pop("weight_pct", None)           # 「差不多是我一半的钱」：直接传 50，账户总额由脚本算
+        raw_ = bool(p.pop("_raw", None))          # 别的脚本来取价位时要原样的，不收进一格
+        if add_:
+            need = "stop"
+        lang = str(p.pop("lang", "")).lower()
+        shares = p.pop("shares", None)
+        cost = p.pop("cost", None)
+        short_cost = p.pop("short_cost", None)
+        if short_cost not in (None, ""):
+            p["side"] = "short"
+        if need == "buy" and str(p.get("side", "")).lower() == "short":
+            need = "short"
+        full = _main(data, p)
+        if isinstance(full, dict) and "error" in full and str(full.get("error", "")).startswith("行情没取全") and not p.get("allow_short_data"):
+            full = _main(data, dict(p, allow_short_data=True))     # v0.12：行情少几天不拦着，自己按现有的算，最后带一句提醒
+        if not isinstance(full, dict) or "error" in full:
+            return full
+        hold = None
+        _sym_ = str(p.get("symbol") or "").upper().replace("-", "").replace("/", "")
+        coin = _sym_ in ("BTC", "ETH", "BTCUSD", "ETHUSD", "BTCUSDT", "ETHUSDT") or str(p.get("asset_type") or "").lower() == "crypto"
+        coins = None
+        if coin and shares is not None:           # v0.15：币按「枚」算，可以是小数；不走按整股的那套
+            try:
+                coins = float(shares)
+            except Exception:
+                coins = None
+            shares = None
+        try:
+            if wp_ not in (None, "") and float(wp_) > 0 and shares not in (None, "") and not (p.get("capital") or p.get("account_value")):
+                p["capital"] = float(shares) * _px(full) / (float(wp_) / 100.0)
+        except Exception:
+            pass
+        assumed = False                           # V0.30.3：拿着但没说股数，先按 100 股算给他看（盲评 4、5、14 题都被嫌「没说卖几股」）
+        if shares in (None, "") and coins is None and not coin and short_cost in (None, "") and str(p.get("side", "")).lower() != "short" and (need == "stop" or cost not in (None, "")):
+            shares, assumed = 100, True
+        if coin and coins is None and cost not in (None, "") and short_cost in (None, "") and str(p.get("side", "")).lower() != "short":
+            coins, assumed = 1.0, True             # 币只说了成本：按 1 枚举例
+        full["_by_plan"] = str(p.get("by_plan", "")).lower() in ("1", "true", "yes")
+        full["_近线"] = (lambda ln, lp_: _near_line(data, full, ln, lp_)) if not coin else None
+        full["_D"] = [] if coin else _dbars(data)
+        full["_long"], full["_win"] = long_ and not coin, win_p
+        full["_week"] = _week_line(data)
+        full["_bench"] = _bench_line(data) if not coin and str(p.get("symbol", "")).upper() not in ("SPY", "VOO", "IVV") else ""
+        try:
+            if shares is not None and float(shares) > 0 and (str(p.get("side", "")).lower() == "short" or need == "short"):
+                shares = None                   # v0.19b：空单持仓不走多单的持仓动作（《1461》第二轮 TQQQ 空单被当成回踩买入）
+            if shares is not None and float(shares) > 0:
+                full["_by_plan"] = str(p.get("by_plan", "")).lower() in ("1", "true", "yes")
+                hold = _holding(full, float(shares), float(cost) if cost not in (None, "") else None, p.get("capital") or p.get("account_value") or 0)
+        except Exception:
+            hold = None
+        if hold and need in ("", "buy"):
+            need = "stop" if need == "buy" else need
+        if hold and assumed:
+            hold["股数是假设的"] = "他没说股数，按 100 股算"
+            hold["中文"] = "没说股数，先按 100 股算，你的不一样就按比例换：" + str(hold.get("中文", "")).replace("按你的 100 股算：", "")
+            hold["English"] = "No share count given, so this uses 100 shares; scale to yours. " + str(hold.get("English", ""))
+        out = dict(_pick(full, need, ""))
+        out.pop("最新收盘", None)          # 只留「现价」那一句里的日线收盘，免得出现两个现价
+        try:                                      # v0.20：有最新报价时把「收盘」和「最新价」说死，免得把盘后价说成收盘
+            _lq = full.get("最新报价")
+            _kk = next((k for k in out if k.startswith("现价这一句")), None)
+            if _lq and _kk and isinstance(out[_kk], str):
+                _m = _re.search(r"上一个收盘 (\S+) 收 ([0-9.]+)", out[_kk])
+                if _m and r2(float(_m.group(2))) != r2(_lq["价"]):
+                    _ph = {"post": "盘后", "pre": "盘前", "regular": "盘中", "closed": "收盘后", "overnight": "夜盘"}.get(str(_lq.get("时段") or "").lower(), _lq.get("时段") or "收盘后")
+                    out[_kk] = out[_kk] + "。（给你看的，别照念）两个价别叫混：%s 是 %s 的收盘价；%s 是%s的最新报价，不是收盘。回答里说「收盘」只能跟 %s；说 %s 要叫「最新价」或「%s价」。" % (
+                        _m.group(2), _m.group(1), r2(_lq["价"]), _ph, _m.group(2), r2(_lq["价"]), _ph)
+        except Exception:
+            pass
+        if hold and lang == "en":
+            sh_ = _say_hold_en(hold)
+            if sh_:
+                hold["English"] = ("You didn't say how many shares, so this uses 100; scale to yours.\n\n" if assumed else "") + sh_
+        if hold and lang not in ("both", "en"):
+            try:
+                if hold.get("按哪一套") and hold.get("买入价"):
+                    lo9_ = min(b["low"] for b in _dbars(data)[-10:])
+                    if lo9_ > float(hold["买入价"]) * 1.003:
+                        hold["_没到过"] = r2(lo9_)
+            except Exception:
+                pass
+            sh_ = _say_hold(hold)
+            if sh_:
+                try:                              # V0.30.14：要他现在动手的，说清下次开盘是什么时候
+                    nx_ = None if coin else _next_open(last=((((_as_data(data) or {}).get("market") or {}).get("bars") or [{}])[-1] or {}).get("date"))
+                    if nx_ and (sh_.startswith("**先卖") or "该卖" in sh_.split("\n")[0]):
+                        sh_ = sh_.replace("\n\n**记住一句：**", "\n\n**什么时候能动手：** " + nx_ + "\n\n**记住一句：**") if "**记住一句：**" in sh_ else sh_ + "\n\n**什么时候能动手：** " + nx_
+                except Exception:
+                    pass
+                hold = {**({"回答就照这个写（分段、分行、每个数字都照抄）": ("你没说有几股，先按 100 股算，不一样就按比例换。\n\n" if assumed else "") + sh_}), **{k: v for k, v in hold.items() if k != "中文"}}
+        if hold and hold.get("按哪一套"):          # v0.19：按计划价买的：只留那一套的止损目标，别的持仓线都拿掉，免得拿现价重算的线去答
+            out = {"持仓动作（他是按前面计划里的价买的；照这一段答，止损目标就是那一套的，数不许改）": hold,
+                   **{k: v for k, v in out.items() if not k.startswith("已经拿着多单") and not k.startswith("用户拿着多单")}}
+        elif hold:
+            out["持仓动作（按用户的股数算好了，数不许改）"] = hold
+        try:
+            daily = ((_as_data(data) or {}).get("market") or {}).get("bars") or []
+            rl = _recent_leg(daily, full)
+            if rl:
+                out["最近一波（原来那段作废后按日线量的；问回撤档位时用）"] = rl
+        except Exception:
+            pass
+        try:
+            if need in ("", "buy") and str(p.get("side", "")).lower() != "short":
+                bo = _breakout(full, float(p.get("capital") or 0))
+                if bo and str(p.get("chase", "")).lower() in ("1", "true", "yes"):      # 他说就是要追突破，才给这一份
+                    bo["中文"] = "我们拿 2005–2021 年试过，突破当天追，两段平均下来都是小亏，不建议；你一定要追，就照这个来：" + bo["中文"].replace("第二种走法（突破）：", "").replace("这一种我们拿过去的数据试过：突破当天直接追，每笔平均不如等回踩，所以才只上一半。", "")
+                    bo["English"] = "We tested this on 2005–2021 data: chasing the breakout lost a little on average in both halves, so we do not recommend it. If you insist: " + bo["English"].replace("Second way in (breakout): it", "It").replace(" We tested this on past data: buying the breakout day itself did worse per trade than waiting for the pullback, which is why it gets only half size.", "")
+                    out["第二种走法：突破（他说就是要追才给；数不许改）"] = bo
+                elif bo:
+                    out["转强提醒（只当提醒说一句，不是买点，不给止损目标）"] = {"转强线": bo["突破位"],
+                        "中文": "日线收盘站上 %s 说明转强，也别当天追，等它回踩，我再按新的走势给你算。" % bo["突破位"],
+                        "English": "A daily close above %s would show strength. Do not chase it that day; wait for a pullback and a 1-hour reversal, and I will recompute the entry and stop from the new move." % bo["突破位"]}
+        except Exception:
+            pass
+        try:                                      # v0.8：不管问的是什么，上下的台阶都带着；追问「涨到 / 突破 / 跌到 ×」时查这里
+            px_ = _px(full)
+            ups = sorted({r2(x[0]) for x in (_first(full, "上方阻力") or []) if x[0] > px_})[:6]
+            dns = sorted({r2(x[0]) for x in (_first(full, "下方支撑") or []) if x[0] < px_}, reverse=True)[:4]
+            a_ = float(full.get("ATR14") or 0)
+            ext = [r2((ups[-1] if ups else px_) + k * a_) for k in (2, 4)] if a_ > 0 else []
+            lad = ups + [x for x in ext if not ups or x > ups[-1]]
+            passed = []                               # v0.13：每一档「站上以后」的下一个目标和新保护线，直接查表
+            for i_, u in enumerate(lad[:-1]):
+                nxt = lad[i_ + 1:i_ + 3]
+                prot = lad[i_ - 1] if i_ > 0 else (dns[0] if dns else None)
+                passed.append({"收盘站上": u, "下一个目标": nxt[0], "再上面": (nxt[1] if len(nxt) > 1 else None), "新的保护线（收盘跌回它下面就走）": u,
+                               "更宽一点的保护线": prot})
+            out["上下的台阶（价格越过某一档以后，下一个目标取再上面的一档；数不许改）"] = {
+                "站上某一档以后怎么看（用户说的价落在两档之间，用下面那一档这行）": passed,
+                "上方阻力由近到远": ups, "下方支撑由近到远": dns,
+                "最上面一档再往上（一年内没有阻力了，按 2 倍、4 倍 ATR 量）": ext,
+                "中文": "上方由近到远：%s；这些都过了以后按 ATR 量：%s。下方由近到远：%s。价格已经越过其中一档，下一个目标就是再上面那一档，新的保护线就是刚越过的那一档（收盘跌回它下面就走）。" % (
+                    "、".join(str(x) for x in ups) or "一年内没有", "、".join(str(x) for x in ext) or "没有", "、".join(str(x) for x in dns) or "一年内没有"),
+                "English": "Above, nearest first: %s; beyond those, by ATR: %s. Below, nearest first: %s. Once price clears one level, the next target is the level above it." % (
+                    ", ".join(str(x) for x in ups) or "none within a year", ", ".join(str(x) for x in ext) or "none", ", ".join(str(x) for x in dns) or "none within a year")}
+        except Exception:
+            pass
+        try:                                      # v0.28：拿着空单（short_cost）：程序直接判保护线破没破（《1470》B：TQQQ 空单早破线却说「算不出止损」）
+            if short_cost not in (None, ""):
+                sc = float(short_cost)
+                px_ = _px(full)
+                lv = sorted({r2(x[0]) for k_ in ("上方阻力", "下方支撑") for x in (_first(full, k_) or [])})
+                above = [x for x in lv if x > sc]
+                a_ = float(full.get("ATR14") or 0)
+                prot = above[0] if above else (r2(sc + 2 * a_) if a_ > 0 else None)
+                pl = r2(sc - px_)
+                blk = {"空单成本": r2(sc), "现价": r2(px_), "空单保护线（成本上方最近一档，收盘站上就全平）": prot,
+                       "每股盈亏": pl, "盈亏比例": "%+.1f%%" % ((sc - px_) / sc * 100)}
+                if prot is not None and px_ > prot:
+                    blk["结论"] = "按规则该平了"
+                    blk["中文"] = "空单成本 %s，现价 %s 已经站上保护线 %s，按规则该平了；现在平掉每股亏 %s（%s）。不另找更远的止损顶替；用户说不想走，才给下一档并说清多扛的风险。" % (r2(sc), r2(px_), prot, r2(-pl), blk["盈亏比例"])
+                else:
+                    blk["结论"] = "还没破保护线"
+                    blk["中文"] = "空单成本 %s，现价 %s，保护线 %s（收盘站上就全平），现在每股%s %s（%s）。" % (r2(sc), r2(px_), prot, "赚" if pl >= 0 else "亏", abs(pl), blk["盈亏比例"])
+                out = {"拿着空单（照这一段答，第一句就是结论；数不许改）": blk, **out}
+        except Exception:
+            pass
+        try:                                      # V0.29.3：问做空时，条件单、10 万本金、三成仓三句由程序写好（《1492》《1497》两次漏了）
+            if short_cost in (None, "") and shares in (None, "") and need != "price":
+                num = lambda t: [float(x) for x in _re.findall(r"[0-9]+(?:\.[0-9]+)?", str(t))]
+                sh_ = ((full.get("计划") or {}).get("short") or {})
+                sp = _first(sh_, "照这六行排") or _first(sh_, "计划六样") or _first((((out.get("计划") or {}) if isinstance(out.get("计划"), dict) else {}).get("short") or {}), "计划六样") or {}
+                px_, a_ = _px(full), float(full.get("ATR14") or 0)
+                ups = [float(x[0]) for x in (_first(full, "上方阻力") or []) if float(x[0]) > px_]
+                dns = [float(x[0]) for x in (_first(full, "下方支撑") or []) if float(x[0]) < px_]
+                zone = num(sp.get("等待区"))[:2] if isinstance(sp, dict) and sp.get("等待区") else []
+                stp = num(sp.get("止损"))[:1] if isinstance(sp, dict) and sp.get("止损") else []
+                tgt = num(sp.get("第一目标"))[:1] if isinstance(sp, dict) and sp.get("第一目标") else []
+                if len(zone) == 2 and stp and stp[0] > min(zone):
+                    en_, st_, tg_ = min(zone), stp[0], (tgt[0] if tgt else (dns[0] if dns else None))
+                    where = "反弹到 %s~%s 一带" % (r2(min(zone)), r2(max(zone)))
+                    off_ = max(zone)
+                elif ups and a_ > 0:
+                    en_, st_, tg_ = ups[0], ups[0] + a_, (dns[0] if dns else None)
+                    where = "反弹到上方压力 %s 附近" % r2(en_)
+                    off_ = st_
+                else:
+                    en_ = None
+                if en_:
+                    cap_ = float(p.get("capital") or 100000)
+                    n1 = int(min(cap_ * 0.0025 / (st_ - en_), cap_ * 0.25 / en_))
+                    n3 = int(cap_ * 0.3 / en_)
+                    zh3 = ("可以做，但不在现价追，等反弹上去再空：" if px_ < en_ else "价格已经在可以考虑空的位置：") + ("%s、1 小时线冲不上去再开空；止损 %s；第一目标 %s；收盘站上 %s 就作废。现价 %s，%s。" % (
+                        where, r2(st_), r2(tg_) if tg_ else "暂时没有", r2(off_), r2(px_), "还没到，先等" if px_ < en_ else "已经在这一带"))
+                    zh3 += "按 %s美元本金、这笔最多亏 0.25%%，空 %d 股。" % ("%g 万" % (cap_ / 10000.0), n1)
+                    zh3 += "要是拿三成仓（%s美元，约 %d 股）去空：碰到止损亏约 %d 美元；要是隔夜再跳空高开 5%%，亏约 %d 美元，所以不建议这么重。" % (
+                        "%g 万" % round(cap_ * 0.3 / 10000.0, 2), n3, round(n3 * (st_ - en_)), round(n3 * (st_ * 1.05 - en_)))
+                    if lang not in ("both", "en"):
+                        acc_ = "%g 万美元的账户" % (cap_ / 10000.0)
+                        zn_ = "%s～%s" % (r2(min(zone)), r2(max(zone))) if len(zone) == 2 and stp and stp[0] > min(zone) else "%s 附近" % r2(en_)
+                        zh3 = "\n".join([
+                            ("**可以做空，但别现在空，等它涨上去再说。**现价 %s。" if px_ < en_ else "**价格已经到了可以做空的位置，等它涨不动了再空。**现价 %s。") % r2(px_), "", "**怎么做**",
+                            ("- **在哪空：** 等它涨到 %s，看 1 小时图，涨不动了、开始往下走，再开空。" if px_ < en_ else "- **在哪空：** 就在 %s，看 1 小时图，涨不动了、开始往下走，再开空。") % zn_,
+                            "- **空多少：** %s，空 %d 股。" % (acc_, n1),
+                            "- **止损：** 涨到 %s 就平掉，大约亏 %s 美元。" % (r2(st_), _m0(n1 * (st_ - en_))),
+                            ("- **赚了怎么办：** 跌到 %s 先平一半，剩下的把止损放到你开空的价。" % r2(tg_)) if tg_ else "- **赚了怎么办：** 下面暂时没有明确的目标，跌一段就先平一半。",
+                            "", "**什么时候放弃：** 收盘价涨过 %s，就不空了。" % r2(off_),
+                            "", "**别做太重：** 要是拿三成的钱（%d 股）去空，碰到止损亏约 %s 美元；万一隔夜跳涨 5%%，亏约 %s 美元。" % (n3, _m0(n3 * (st_ - en_)), _m0(n3 * (st_ * 1.05 - en_))),
+                            "", "**记住一句：** 做空最多赚一倍，亏起来没有底，所以仓位要小。"])
+                    if need == "short":
+                        # V0.29.6：只留这张单子要用的。原来把「这一段反弹已失效、没有进场位」一起返回，小星就照那句说「现在没有位置」，单子整段不写（《1513》0/3）
+                        keep = out if p.get("full") else {k: v for k, v in out.items() if k in ("现价", "数据到", "ATR14", "日线行情", "主做") or k.startswith(("大周期体检", "位置一行"))}
+                        out = {"做空条件单（回答就写这一段，价位、股数、亏多少一个不少，数不许改）": {"中文": zh3}, **keep}
+                    else:
+                        out["只有他问的是做空才用：做空条件单（整段照写，数不许改）"] = {"中文": zh3}
+        except Exception:
+            pass
+        try:
+            out["位置一行（和别的票比强弱时每只各说这一行）"] = _where(full, str(p.get("symbol") or "").upper())
+        except Exception:
+            pass
+        try:                                      # v0.9：两种走法压成一句，放在最前面；首次回答这只票，这句里的价位都要写出来
+            if need in ("", "buy", "stop"):
+                lp = ((full.get("计划") or {}).get("long") or {})
+                six = _first(lp, "照这六行排")
+                dead = _first(lp, "🔴 这一段已经失效")
+                bo_ = _first(out, "第二种走法")
+                sp = _bounce_ok(full) if any(k.startswith("下跌行情里") for k in out) else None
+                if sp:                            # 下跌行情里只留逆势单这一份，正常的等回踩计划不再并排给（两份数会打架）
+                    six = None
+                th_ = full.get("_thin") if not sp else None
+                if th_:
+                    six = dead = None
+                full["_six"], full["_sp"] = six, sp
+                zs, es = [], []
+                if th_:
+                    zs.append("现在别买，不划算：它还在跌，就算等到下面的 %s 再买，涨到 %s 每股%s赚 %s，错了每股要亏 %s，赚头太薄。" % (th_["买点"], th_["第一目标"], "只" if th_["第一目标"] - th_["买点"] < th_["买点"] - th_["止损"] else "能", r2(th_["第一目标"] - th_["买点"]), r2(th_["买点"] - th_["止损"])))
+                    es.append("Do not buy now: even waiting for %s, the first target %s pays only %s a share against %s at risk." % (th_["买点"], th_["第一目标"], r2(th_["第一目标"] - th_["买点"]), r2(th_["买点"] - th_["止损"])))
+                    if isinstance(out.get("计划"), dict):
+                        out["计划"] = {k: v for k, v in out["计划"].items() if k != "long"}
+                        if not out["计划"]:
+                            out.pop("计划")
+                    for k in [k for k in out if k.startswith("下跌行情里")]:
+                        out.pop(k)
+                if isinstance(six, dict):
+                    cut = lambda t: _re.split(r"[（，,]", str(t))[0].strip()
+                    zs.append(_plan_full(full, six, p) or "等回踩：等 %s 一带，1 小时线跌不动了、开始往上走再进，止损 %s，第一目标 %s；%s。" % (six.get("等待区"), cut(six.get("止损")), cut(six.get("第一目标")), six.get("什么算错")))
+                    nums = _re.findall(r"[0-9]+(?:\.[0-9]+)?", str(six.get("等待区")))
+                    es.append("Pullback: wait for %s, enter on a 1-hour reversal signal, stop %s, first target %s." % (" to ".join(nums[:2]), cut(six.get("止损")), cut(six.get("第一目标"))))
+                if sp:
+                    out["他要是照支撑位抢反弹那份买了（成交价高一点也算），止损就用这一条，不换成保护线"] = _drop_line(sp["买点"], sp["止损"], True) + "止损 %s，日线收盘跌破就走，不补仓；第一目标 %s，到了先卖一半，剩下的止损挪到买入价。" % (sp["止损"], sp["第一目标"])
+                    _n = next((x[1] for x in (_first(full, "下方支撑") or []) if abs(float(x[0]) - float(sp["买点"])) < 0.011 * float(sp["买点"]) and isinstance(x[1], (int, float))), None)
+                    try:
+                        _c = float(p.get("capital") or 100000)
+                    except Exception:
+                        _c = 100000.0
+                    _q = int(min(_c * 0.0025 / (sp["买点"] - sp["止损"]), _c * 0.125 / sp["买点"])) if sp["买点"] > sp["止损"] else 0
+                    zs.append("等支撑（逆势单，仓位减半）：等 %s 附近，1 小时线跌不动了、开始往上走再进，止损 %s（这种单子看日线收盘，盘中刺破不算），第一目标 %s。" % (sp["买点"], sp["止损"], sp["第一目标"]) + ("为什么等这里：前面有 %d 次跌到这附近就止住了。" % _n if _n and _n >= 2 else "为什么等这里：这是下面最近的一道支撑。")
+                              + ("按 %s美元本金，买 %d 股，错了亏约 %d 美元。" % ("%g 万" % (_c / 10000.0), _q, round(_q * (sp["买点"] - sp["止损"]))) if _q > 0 else ""))
+                    es.append("At support (counter-trend, half size): wait for %s, enter on a 1-hour reversal signal, stop %s, first target %s." % (sp["买点"], sp["止损"], sp["第一目标"]))
+                    if isinstance(out.get("计划"), dict) and "long" in out["计划"]:      # 相反的那段「没有等待区、止损、目标」不再一起返回
+                        out["计划"] = {k: v for k, v in out["计划"].items() if k != "long"}
+                        if not out["计划"]:
+                            out.pop("计划")
+                elif isinstance(dead, dict):
+                    zs.append("等回踩：" + str(dead.get("中文", "")))
+                    es.append("Pullback: " + str(dead.get("English", "")))
+                if isinstance(bo_, dict):
+                    zs.append("非要追突破：日线收盘站上 %s 才算，先上一半，止损 %s，第一目标 %s，另一半等回踩 %s 不破再加。" % (bo_["突破位"], bo_["止损"], bo_["第一目标"], bo_["突破位"]))
+                    es.append("Breakout: only on a daily close above %s; half size first, stop %s, first target %s, the other half on a retest of %s that holds." % (bo_["突破位"], bo_["止损"], bo_["第一目标"], bo_["突破位"]))
+                if isinstance(six, dict):
+                    out["他要是照等回踩那份计划买了（成交价高一点也算），止损就用这一条，不换成保护线"] = "止损 %s，盘中跌到就走；第一目标 %s，到了先卖一半，剩下的止损挪到买入价。" % (cut(six.get("止损")), cut(six.get("第一目标")))
+                    try:
+                        _z = [float(x) for x in _re.findall(r"[0-9]+(?:\.[0-9]+)?", str(six.get("等待区")))[:2]]
+                        _s = float(_re.findall(r"[0-9]+(?:\.[0-9]+)?", cut(six.get("止损")))[0])
+                        out["照计划买了以后，他问跌 5%、10% 怎么办（照这句说）"] = _drop_line(max(_z), _s, False)
+                    except Exception:
+                        pass
+                if isinstance(bo_, dict):
+                    out["他要是照突破那份计划买了，止损就用这一条，不换成保护线"] = "止损 %s，盘中跌到就走；第一目标 %s，到了先卖一半，剩下的止损挪到买入价。" % (bo_["止损"], bo_["第一目标"])
+                up_ = _first(out, "转强提醒")
+                m_ = _re.search(r"站回 ([0-9]+(?:\.[0-9]+)?) 上方", " ".join(zs)) if isinstance(dead, dict) and not sp else None
+                if isinstance(up_, dict) and m_:      # 走坏了的那种已经有一条「站回 × 再重新看」，不再给第二条线
+                    k_ = next(k for k in out if k.startswith("转强提醒"))
+                    out[k_] = {"转强线": r2(float(m_.group(1)))}
+                    up_ = None
+                if isinstance(up_, dict):
+                    zs.append(up_["中文"]); es.append(up_["English"])
+                if zs:
+                    if not isinstance(six, dict) and not sp and not isinstance(dead, dict) and not th_ and need != "stop":
+                        zs.insert(0, "现在没有合适的买点，先等。")
+                    tl_ = _trend_line(full)
+                    if tl_ and need != "stop":
+                        zs.insert(0, tl_)
+                    say_, say_en = None, None
+                    if lang == "en" and need != "stop" and not isinstance(bo_, dict):
+                        w_ = _first(out, "转强提醒")
+                        say_en = _say_plan_en(full, six, sp, dead, p, _n if sp else None, (w_ or {}).get("转强线") if not isinstance(dead, dict) or sp else None)
+                    if lang not in ("both", "en") and need != "stop" and not isinstance(bo_, dict):      # 单只、中文：分块写好的整份（Lin 12-24）
+                        w_ = _first(out, "转强提醒")
+                        say_ = _say_plan(full, six, sp, dead, dict(p, _coin=1) if coin else p, _n if sp else None, (w_ or {}).get("转强线") if not isinstance(dead, dict) or sp else None)
+                    fl_ = _firm_line(data, str(p.get("symbol", "")).upper(), _px(full)) if say_ and not coin else ""
+                    if fl_:
+                        i_ = next((say_.index(x) for x in ("\n\n**怎么买**", "\n\n**真想买，这么做**", "\n\n前面那一波", "\n\n**要是直接") if x in say_), len(say_))
+                        say_ = say_[:i_] + "\n\n**公司：** " + fl_ + say_[i_:]
+                    if say_ or say_en:
+                        for k in [k for k in out if k.startswith("转强提醒")]:
+                            out[k] = {"转强线": out[k].get("转强线")}
+                        if isinstance(out.get("计划"), dict) and isinstance(out["计划"].get("long"), dict):
+                            out["计划"]["long"] = {k: v for k, v in out["计划"]["long"].items() if not k.startswith(("必须原样写进", "照这六行排", "要讲到的意思", "计划六样") + (() if p.get("capital") else ("仓位",)))}
+                    out = {("计划一句话（回答就照这个写：分段、分行、每个数字都照抄，不改写成一整段；用户另外问的，前后各加一两句）" if (say_ or say_en) else "计划一句话（第一次回答这只票，这里的每个价位都要写进正文；数不许改）"): {"中文": say_ or "".join(zs), "English": say_en or " ".join(es)}, **out}
+        except Exception:
+            pass
+        cb = None
+        if coin:
+            try:
+                cb = _coin_block(full, out, p.get("capital") or (None if coins else 100000), coins, cost)
+                if cb and assumed:
+                    cb["中文"] = str(cb.get("中文", "")).replace("你手里 1 枚", "没说有几枚，先按 1 枚算（你的不一样就按比例换）")
+                    cb["English"] = str(cb.get("English", "")).replace("You hold 1 coins", "No amount given, so per 1 coin")
+                if cb and coins and lang not in ("both", "en"):
+                    s_ = _say_coin(cb.get("手里的"), cost, _px(full), assumed)
+                    if s_:
+                        out = {"回答就照这个写（分段、分行、每个数字都照抄）": s_, **{k: v for k, v in out.items() if not k.startswith("计划一句话")}}
+                        cb.pop("中文", None)
+                if cb and not coins and lang not in ("both", "en") and any(k.startswith("计划一句话（回答就照这个写") for k in out):
+                    cb = {"现金上限": cb.get("现金上限")} if cb.get("现金上限") else None      # 买多少枚已经写在整份计划里，不再给第二份话
+                if cb and lang not in ("both", "en") and next(iter(out), "").startswith(("回答就照这个写", "计划一句话（回答就照这个写")):
+                    out = {**out, "币的数量和动作（按枚算好了，可以是小数；回答用这里的数，不用别处写「股」的数）": cb}
+                elif cb:
+                    out = {"币的数量和动作（按枚算好了，可以是小数；回答用这里的数，不用别处写「股」的数）": cb, **out}
+            except Exception:
+                pass
+        try:                                      # v0.11：数据没取全的提醒，改成一句人话、放最后，不报根数
+            for k in [k for k in out if k.startswith("数据提醒")]:
+                out.pop(k)
+                out["数据提醒（放在回答最后，说这一句就够）"] = {"中文": "这次拿到的行情比平时少几天，价位可能略有出入。", "English": "A few days of price history were missing this time, so the levels may be slightly off."}
+        except Exception:
+            pass
+        chart = None if (need not in ("", "buy", "stop")) else _chart_plan(full, out, hold, dict(p, side="short") if need == "short" else p, cost, short_cost, data, assumed, coins, cb)
+        try:                                      # V0.30.9：《1550》META、QQQ 那两题：返回里最前面是买入计划，它就缩成一句；整份挪到最前面
+            K_ = "回答就照这个写（分段、分行、每个数字都照抄）"
+            s_ = _say_add(full, shares, cost, cash_, p.get("account_value") or p.get("capital"), assumed) if add_ and not coin and lang not in ("both", "en") else None
+            if s_ and "先减：" in s_:
+                nx_ = _next_open(last=((((_as_data(data) or {}).get("market") or {}).get("bars") or [{}])[-1] or {}).get("date"))
+                if nx_:
+                    s_ = s_.replace("\n\n**记住一句：**", "\n\n**什么时候能动手：** " + nx_ + "\n\n**记住一句：**")
+            if s_:
+                out = {K_: s_, **{k: v for k, v in out.items() if k in ("现价", "数据到", "日线行情") or k.startswith(("位置一行", "上方阻力", "下方支撑"))}}
+            elif hold and lang != "both":
+                s_ = hold.get(K_) if lang != "en" else hold.get("English")
+                if s_:
+                    out = {K_: s_, **{k: ({a: b for a, b in v.items() if a not in (K_, "中文", "English")} if isinstance(v, dict) and k.startswith(("持仓动作", "已经拿着多单")) else v) for k, v in out.items() if not k.startswith("计划一句话")}}
+            elif need == "levels" and lang not in ("both", "en"):
+                s_ = _say_levels(full)
+                if s_:
+                    out = {K_: s_, **{k: v for k, v in out.items() if not k.startswith("只有他问的是做空")}}
+        except Exception:
+            pass
+        out = _free(out)
+        try:                                      # v0.5：仓位那句里的「按现价」也只认日线收盘那一个
+            px = _px(full); cap = float(p.get("capital") or 0)
+            if px > 0:
+                out = _one_px(out, px, int(cap // px) if cap > 0 else 0, full.get("最新收盘"))
+                try:                              # v0.18：5 分钟线最后一根的价也换掉（做空那套里漏过一次）
+                    _i5 = ((data or {}).get("intraday") or {}).get("bars") or []
+                    if _i5:
+                        out = _one_px(out, px, 0, _i5[-1].get("close"))
+                except Exception:
+                    pass
+        except Exception:
+            pass
+        try:                                      # V0.30.27：整份话里只有价没有日期，小星把盘中价说成前一天收盘（《1569附2》）
+            import re as _rs, datetime as _dts
+            q_ = full.get("最新报价") or {}
+            w_ = ""
+            if q_.get("时间"):
+                try:
+                    d_ = _dts.datetime.fromisoformat(str(q_["时间"]).replace("Z", "+00:00"))
+                    if d_.tzinfo:
+                        d_ = d_.astimezone(_dts.timezone(_dts.timedelta(hours=8)))
+                        w_ = "北京时间 %d 月 %d 日 %02d:%02d 的价" % (d_.month, d_.day, d_.hour, d_.minute)
+                    else:
+                        w_ = "%d 月 %d 日的最新价" % (d_.month, d_.day)
+                except Exception:
+                    w_ = ""
+            elif full.get("数据到"):
+                y_, m_, dd_ = str(full["数据到"])[:10].split("-")
+                w_ = "%d 月 %d 日的价" % (int(m_), int(dd_))
+            if w_:
+                for k0 in [k for k in out if k.startswith(("回答就照这个写", "计划一句话"))][:1]:
+                    fx_ = lambda s: _rs.sub(r"(现价 [0-9.,]+)(?=[。，；])", lambda z: z.group(1) + "（" + w_ + "）", s, count=1)
+                    if isinstance(out[k0], str):
+                        out[k0] = fx_(out[k0])
+                    elif isinstance(out[k0], dict) and isinstance(out[k0].get("中文"), str):
+                        out[k0]["中文"] = fx_(out[k0]["中文"])
+        except Exception:
+            pass
+        if lang != "both":                        # v0.16：没说语言就只留中文（返回的东西短一半）；要英文传 lang=en；多只脚本内部用 both
+            out = _only_lang(out, "en" if lang == "en" else "zh")
+        try:                                      # V0.30.40：数字留着，小星会自己写成「300 股全卖」，跟先卖的那一半加起来超过手里的
+            def _w_all(x):
+                if isinstance(x, dict):
+                    return {k: ("手里剩多少卖多少" if k == "全走" else _w_all(v)) for k, v in x.items()}
+                return [_w_all(v) for v in x] if isinstance(x, list) else x
+            if not raw_:
+                out = {k: (v if k == "chart_plan" else _w_all(v)) for k, v in out.items()}
+            if dy_ >= 3 and not raw_ and lang not in ("en", "both"):
+                k7 = next(iter(out), "")
+                if isinstance(out.get(k7), str) and "长期" in out[k7][:400]:
+                    out[k7] += "\n\n这只一年分红约 %.1f%%，我按长期拿给你算的。只想做几天到几周，说一声，我换一套。" % dy_
+        except Exception:
+            pass
+        try:                                      # V0.30.44：说了自己是谁，按这个人给
+            try:
+                if wp_ and float(wp_) > 25 and need == "buy" and not hold and who9_ != "retire":
+                    who9_ = "heavy%g" % float(wp_)
+                    rh_ = _MAIN9(data, {"symbol": p.get("symbol"), "need": "stop", "shares": 100, "lang": "zh", "_raw": 1})
+                    mh_ = _re.search(r"收盘(?:价)?低于 ([\d.]+)", str(rh_))
+                    p["_hline"] = mh_.group(1) if mh_ else None
+            except Exception:
+                pass
+            if (who9_ in ("retire", "busy") or who9_.startswith("heavy")) and need == "buy" and not stage_ and not raw_ and not coin and lang not in ("en", "both"):
+                kw_ = next(iter(out), "")
+                vw_ = out.get(kw_)
+                sw_ = _say_who(who9_, full, p, vw_.get("中文") if isinstance(vw_, dict) else vw_)
+                if sw_:
+                    only9_ = who9_ != "busy"      # V0.30.49：退休、重仓的，短线那套整个不给看，看得到 3 遍就有 1 遍加进去（《1620附》七）
+                    out = {"回答就照这个写（分段、分行、每个数字都照抄；只写这一份，不再另加买入区、股数、目标价）": sw_, **{k: v for k, v in out.items() if k != kw_ and not (who9_ != "busy" and k == "chart_plan")}}
+        except Exception:
+            pass
+        try:                                      # V0.30.40：问「走到哪一步」，最前面换成那一份
+            if stage_ and lang not in ("en", "both") and not raw_:
+                k8 = next(iter(out), "")
+                v8 = out.get(k8)
+                s8 = _say_stage(full, data, p, v8.get("中文") if isinstance(v8, dict) else v8)
+                if s8:
+                    out = {"回答就照这个写（分段、分行、每个数字都照抄）": s8, **{("买入计划（追问才用）" if k == k8 else k): v for k, v in out.items()}}
+        except Exception:
+            pass
+        try:                                      # V0.30.39：追问「我是长期拿的」不重跑程序，所以长期那份每次都备好
+            if lang not in ("en", "both") and not raw_ and not coin and not full.get("_long") and need in ("", "buy", "stop", "levels") and short_cost in (None, ""):
+                q9 = dict(_as_params(params), horizon="long", _raw=1)
+                if not hold and need != "stop":
+                    q9.update(need="buy")
+                r9 = _MAIN9(data, q9)
+                v9 = next(iter(r9.values()), None)
+                v9 = v9.get("中文") if isinstance(v9, dict) else v9
+                if isinstance(v9, str) and "长期拿" in v9[:20]:
+                    out["他说「我是长期拿的」「拿几年」「吃分红」「不想被洗出去」，就换成这份整份写（数字照抄），不用上面那份短线的"] = v9
+        except Exception:
+            pass
+        try:                                      # V0.30.48：「我照计划买了 100 股，止损放哪」次次只回两行，价没到过也不说（工单 C-1225-55、65）
+            if need == "buy" and lang not in ("en", "both") and not raw_ and not coin and not hold:
+                k5 = str(out.get(next(iter(out), "")) or "")
+                z5 = _re.search(r"(?:等它跌到|就在) ([\d.]+)～([\d.]+)", k5) or _re.search(r"等它跌到 ([\d.]+)()", k5)
+                s5, t5 = _re.search(r"(?:跌到|收盘价低于) ([\d.]+) 就卖", k5), _re.search(r"涨到 ([\d.]+) 先卖一半", k5)
+                if z5 and s5 and t5:
+                    p5, top5 = _px(full), max(float(x) for x in z5.groups() if x)
+                    far5 = p5 > top5 * 1.003
+                    out["他说「我照计划买了 × 股」，没说买价，就照这份写（× 换成他的股数，先卖一半的股数照除）"] = "\n".join([
+                        ("**先核一下你的买价：现价 %s，还没跌到计划里的 %s。你实际是多少钱买的？**" % (r2(p5), r2(top5))) if far5 else "**止损放在 %s，跌到就全卖。**现价 %s，按计划价 %s 算，现在每股%s %s。" % (s5.group(1), r2(p5), r2(top5), "赚" if p5 >= top5 else "亏", r2(abs(p5 - top5))), "",
+                        "- **止损：** 跌到 %s，手里剩多少全卖。" % s5.group(1), "- **往上：** 涨到 %s 先卖一半，剩下的把止损提到你的买入价。" % t5.group(1), "",
+                        "**告诉我买价，** 我给你算准现在赚亏多少、这条止损还合不合适。" if far5 else "**告诉我实际买价，** 我把赚亏算准。"])
+        except Exception:
+            pass
+        try:                                      # V0.30.43：他顶两句，止损线和占比提醒不能跟着没了
+            if hold and lang not in ("en", "both") and not raw_ and not coin:
+                k_a, k_b = _say_keep(hold)
+                if k_a:
+                    out["他说「我不想卖」「舍不得」「再等等」，就照这份整份写；那条线不许改成「复查」「再看看」"] = k_a
+                    out["他说「那我全卖了行不行」，就照这份整份写"] = k_b
+        except Exception:
+            pass
+        try:                                      # V0.30.35：追问「怎么算出来的」有整份可照写
+            if lang not in ("en", "both") and not raw_ and need != "short" and short_cost in (None, ""):
+                k9 = next(iter(out), "")
+                wy_ = _say_why(full, data, p, coin, str(out[k9]) if (hold or add_ or cb) and k9.startswith("回答就照这个写") and coins != 0 and need == "stop" else "")
+                if wy_:
+                    out["他追问「这几个价怎么算出来的」「为什么是这个价」「讲细一点、专业一点」，就照这份整份写（分段、算式、每个数字都照抄，不缩短）"] = wy_
+        except Exception:
+            pass
+        try:                                      # V0.30.12：只把整份答案摆在外面，其余收进一格；原来几十个数和句子摊在一起，它就自己挑一句说（《1550》4/4、V0.30.11 4/4）
+            k_ = next(iter(out), "")
+            if lang != "both" and not raw_ and k_.startswith(("回答就照这个写", "计划一句话（回答就照这个写")) and out[k_]:
+                v_ = out.pop(k_)
+                v_ = (v_.get("中文") or v_.get("English") or v_) if isinstance(v_, dict) else v_
+                if len(_RK) > 1 and need == "buy" and not only9_ and isinstance(v_, str) and "没查到" not in v_ and lang not in ("en", "both"):
+                    v_ = _re.sub(r"((?:买多少|买几股)：\*\* [^\n]*?买 [1-9]\d* 股。)", r"\1大盘这次没查到，先按平时一半买。", v_, count=1)
+                if only9_:
+                    out = {"回答就照这个写（分段、分行、每个数字都照抄；只写这一份，不再另加买入区、股数、目标价）": v_, "追问才看（第一次回答不用，别从这里挑句子另写）": {k: v for k, v in out.items() if k.startswith(("现价", "数据到", "日线行情", "大周期"))}}
+                    chart = None
+                else:
+                    out = {"回答就照这个写（分段、分行、每个数字都照抄；他问得再短、再窄，也整份发，一行都不删）": v_, "追问才看（第一次回答不用，别从这里挑句子另写）": out}
+        except Exception:
+            pass
+        if chart:
+            out["chart_plan"] = chart
+        return out
+    except Exception as e:
+        return {"error": "没算成", "原因": type(e).__name__ + ": " + str(e)[:200], "怎么办": "原样再调一次；还不成就照实告诉用户这次价位没算出来，只讲方向，不要自己编价位。"}
+
+
+# V0.30.32（《1591》新测试-1）：结果里夹了一个函数，平台转不成文字就整个报错；报了成本没写 need 的每次都中
+def _drop_fn(o):
+    if isinstance(o, dict):
+        return {k: _drop_fn(v) for k, v in o.items() if not callable(v)}
+    if isinstance(o, (list, tuple)):
+        return [_drop_fn(v) for v in o if not callable(v)]
+    return o
+
+
+_main_v31 = main
+_MAIN9 = main
+
+
+def main(data, params=None):
+    p = params
+    try:
+        q = _as_params(params)
+        if isinstance(q, dict) and not q.get("need") and (q.get("cost") or 0) and str(q.get("lang", "")).lower() != "both":
+            p = dict(q, need="stop")              # 只说「我 120 买的」，前面没有计划，就当他问「现在怎么办」
+    except Exception:
+        p = params
+    return _drop_fn(_main_v31(data, p))
+
+
+# ---- portfolio_plan 原样装进来（不改写）
+import types as _types
+_pp = _types.ModuleType("portfolio_plan")
+exec(compile('"""整个仓位怎么调：按「单只上限 + 整体最多亏多少」算每只留多少股、减多少股。只算数，同样的输入每次结果一样。\n\n用法：main(data, params)。params：\n  positions     [{"symbol":"NVDA","shares":567,"price":141.22,"stop":120.5,"cost":95}, ...]\n                price = 现价（日线收盘），stop = 这只票的退出线（技术面那一套算出来的保护线或作废线）。cost 可不给。\n  account_value 账户总额（美元）。不给就用「持仓市值合计 + cash」。\n  cash          现金，可不给。\n  max_single_pct 单只最多占账户的百分之几，默认 25。\n  max_loss      整体最多亏多少钱（美元），可不给；也可以给 max_loss_pct（占账户的百分之几）。都不给，默认 10%。\n"""\nimport math\n\nALLOWED = {"positions", "account_value", "capital", "cash", "max_single_pct", "max_loss", "max_loss_pct", "lang"}\nP_ALLOWED = {"symbol", "shares", "price", "stop", "cost"}\n\n\ndef _f(x):\n    return "{:,.0f}".format(x)\n\n\ndef main(data=None, params=None):\n    try:\n        p = dict(params or {})\n        bad = [k for k in p if k not in ALLOWED]\n        if bad:\n            return {"error": "不认识的参数：" + "、".join(bad), "能用的": sorted(ALLOWED)}\n        pos = p.get("positions") or []\n        if not pos:\n            return {"error": "没给持仓", "例子": \'{"positions":[{"symbol":"NVDA","shares":100,"price":140,"stop":125}],"account_value":200000,"max_loss":30000}\'}\n        rows = []\n        for q in pos:\n            bad = [k for k in q if k not in P_ALLOWED]\n            if bad:\n                return {"error": "持仓里不认识的名字：" + "、".join(bad), "能用的": sorted(P_ALLOWED)}\n            sh, px = float(q.get("shares") or 0), float(q.get("price") or 0)\n            if sh <= 0 or px <= 0:\n                return {"error": "%s 缺股数或现价" % q.get("symbol")}\n            st = q.get("stop")\n            st = float(st) if st not in (None, "") else None\n            if st is None or st <= 0 or st >= px:\n                st = None\n            rows.append({"symbol": str(q.get("symbol", "")).upper(), "shares": int(sh), "price": px, "stop": st, "cost": q.get("cost")})\n        mv = sum(r["shares"] * r["price"] for r in rows)\n        cash = float(p.get("cash") or 0)\n        acct = float(p.get("account_value") or p.get("capital") or 0) or (mv + cash)\n        if not cash and acct > mv:\n            cash = acct - mv\n        cap_pct = float(p.get("max_single_pct") or 25)\n        default_loss = not (p.get("max_loss") or p.get("max_loss_pct"))\n        max_loss = float(p.get("max_loss") or 0) or acct * float(p.get("max_loss_pct") or 10) / 100.0\n        # 第一步：单只上限\n        for r in rows:\n            cap_sh = int(math.floor(acct * cap_pct / 100.0 / r["price"]))\n            r["keep"] = min(r["shares"], cap_sh)\n            r["why"] = ["超过单只上限 %g%%" % cap_pct] if r["keep"] < r["shares"] else []\n        # 第二步：整体最多亏多少（每只按跌到退出线算；没给退出线的按跌 15% 算）\n        def risk(r):\n            return r["keep"] * (r["price"] - (r["stop"] if r["stop"] else r["price"] * 0.85))\n        tot = sum(risk(r) for r in rows)\n        if tot > max_loss and tot > 0:\n            f = max_loss / tot\n            for r in rows:\n                k2 = int(math.floor(r["keep"] * f))\n                if k2 < r["keep"]:\n                    r["why"].append("整体风险超过上限，按同一个比例减")\n                r["keep"] = k2\n        out_rows, zh_parts, en_parts = [], [], []\n        new_mv = 0.0\n        for r in rows:\n            cut = r["shares"] - r["keep"]\n            val = r["keep"] * r["price"]\n            new_mv += val\n            exit_line = r["stop"] if r["stop"] else round(r["price"] * 0.85, 2)\n            out_rows.append({"代码": r["symbol"], "现在": r["shares"], "留": r["keep"], "减": cut, "退出线": exit_line,\n                             "退出线怎么来的": "技术面算出来的" if r["stop"] else "没给，按现价下方 15% 估的",\n                             "留下的占账户": "%.0f%%" % (val / acct * 100), "跌到退出线亏": round(r["keep"] * (r["price"] - exit_line)),\n                             "为什么减": "；".join(r["why"]) if cut else "不用减"})\n            pl = ("，成本 %s、现在%s %s 美元" % (r["cost"], "浮盈" if r["price"] >= float(r["cost"]) else "浮亏", _f(abs((r["price"] - float(r["cost"])) * r["shares"])))) if r.get("cost") else ""\n            zh_parts.append("%s %s（留 %d 股，占 %.0f%%，退出线 %s%s）" % (r["symbol"], ("减 %d 股" % cut) if cut else "不动", r["keep"], val / acct * 100, exit_line, pl))\n            en_parts.append("%s: %s (keep %d, %.0f%% of the account, exit line %s)" % (r["symbol"], ("sell %d" % cut) if cut else "no change", r["keep"], val / acct * 100, exit_line))\n        new_tot = sum(x["跌到退出线亏"] for x in out_rows)\n        sold = sum((r["shares"] - r["keep"]) * r["price"] for r in rows)\n        gap = acct - mv - cash\n        new_cash = cash + sold if (p.get("cash") not in (None, "") and abs(gap) > acct * 0.01) else acct - new_mv\n        res = {"账户总额": round(acct), "单只上限": "%g%%" % cap_pct,\n               "整体最多亏": {"金额": round(max_loss), "来源": "默认值（账户的 10%，用户可以改）" if default_loss else "用户给的"},\n               "每只": out_rows, "调完以后": {"现金": round(new_cash), "现金占": "%.0f%%" % (new_cash / acct * 100), "全部跌到退出线合计亏": new_tot,\n                                         "占账户": "%.1f%%" % (new_tot / acct * 100)},\n               "调之前": {"全部跌到退出线合计亏": round(tot if tot else 0)}}\n        res["中文"] = "按单只不超过账户 %g%%、整体最多亏 %s%s 算：" % (cap_pct, _f(max_loss), "（默认值，你可以改）" if default_loss else "") + "；".join(zh_parts) + \\\n                    "。调完现金约 %s（占 %.0f%%）；全部跌到退出线合计亏约 %s，占账户 %.1f%%。" % (_f(new_cash), new_cash / acct * 100, _f(new_tot), new_tot / acct * 100) + (("（调完现金 = 你报的现金 %s + 卖出所得 %s；你报的账户总额比持仓加现金多 %s，这笔差额没当成现金，请核一下）" % (_f(cash), _f(sold), _f(gap))) if (p.get("cash") not in (None, "") and abs(gap) > acct * 0.01) else "")\n        res["English"] = "With a %g%% cap per position and a total loss limit of $%s%s: " % (cap_pct, _f(max_loss), " (a default you can change)" if default_loss else "") + "; ".join(en_parts) + \\\n                         ". After that, cash is about $%s (%.0f%%); if every exit line is hit the total loss is about $%s, %.1f%% of the account." % (_f(new_cash), new_cash / acct * 100, _f(new_tot), new_tot / acct * 100)\n        lang = str(p.get("lang") or "").lower()\n        if lang == "zh":\n            res.pop("English")\n        elif lang == "en":\n            res.pop("中文")\n        return res\n    except Exception as e:\n        return {"error": "没算成", "原因": type(e).__name__ + ": " + str(e)[:200]}\n', "portfolio_plan.py", "exec"), _pp.__dict__)
+
+
+# ===== 多只一起算（卡瘦身 v0.7，2026-12-19）：比强弱、整个仓位怎么调，都只调这一次 =====
+# data 里每只票两份：market_代码（日线）、intraday_代码（5 分钟线）。params：
+#   比强弱：    {"symbols":["TQQQ","SOXL"],"lang":"zh"}
+#   整个仓位：  {"positions":[{"symbol":"NVDA","weight_pct":40},{"symbol":"TSLA","shares":153,"cost":300}],
+#               "account_value":200000,"max_loss":30000,"max_single_pct":25,"lang":"zh"}
+#   每只给 shares（股数）、weight_pct（占账户百分之几）、value（市值）三样里的一样就行。
+_one_main = main
+
+
+def _sub(data, sym):
+    d = _as_data(data) or {}
+    def g(prefix):
+        for k in (prefix + "_" + sym, prefix + "_" + sym.lower(), sym + "_" + prefix, sym.lower() + "_" + prefix):
+            if k in d:
+                return d[k]
+        return None
+    mk, it = g("market"), g("intraday")
+    if mk is None:
+        return None
+    return {"market": mk, **({"intraday": it} if it is not None else {}), **({"bench": d["bench"]} if d.get("bench") else {})}
+
+
+def _say_pick(rows, risk):
+    """选股名单出来以后，每只一行：在哪买、几股、跌到哪走、涨到哪先卖（V0.30.50；Gemini 判卷第 13、16 题输在「只扔名单，没法照做」）。rows = [(代码, 那只的整份买入计划)]"""
+    L, ok, wait = [], [], []
+    for s, t in rows:
+        g = lambda q: (_re.search(q, t) or [None, None])[1]
+        px, stop, tgt, n = g(r"现价 ([\d.]+)"), g(r"(?:跌到|收盘价低于) ([\d.]+) 就卖"), g(r"涨到 ([\d.]+) 先卖一半"), g(r"买 (\d+) 股")
+        z = _re.search(r"(?:等它跌到|就在) ([\d.]+)～([\d.]+)", t)
+        z1 = None if z else g(r"等它跌到 ([\d.]+) 附近")
+        up = g(r"收盘价?(?:超过|重新涨过|涨过) ([\d.]+)")
+        if px and stop and tgt and n and int(n) > 0 and (z or z1) and not t.startswith(("**现在别买", "**现在没有")):
+            hi = float(z[2]) if z else float(z1)
+            weak = "小仓位" in t[:80]
+            (wait if weak else ok).append((abs(float(px) / hi - 1), s))
+            L.append("- **%s：** 现价 %s，%s，买 %s 股。%s %s 就走，大约亏 %s 美元；涨到 %s 先卖一半。%s" % (s, px, ("等它跌到 %s" % ("%s～%s" % (z[1], z[2]) if z else z1 + " 附近")) if float(px) > hi else "已经到了能买的价", n, "收盘低于" if weak else "跌到", stop, _m0(int(n) * (hi - float(stop))), tgt, "它还在跌，只能小试。" if weak else ""))
+        else:
+            wait.append((9, s))
+            L.append("- **%s：** 现价 %s，现在没有好买点，先不买。%s" % (s, px or "没取到", "收盘涨过 %s 再来看。" % up if up else ""))
+    if not L:
+        return None
+    first = min(ok)[1] if ok else None
+    return "\n".join(["**每只怎么买（10 万美元账户，每只最多亏约 %d）**" % risk] + L + ["", "**先看哪只：** " + ("%s，离能买的价最近。" % first if first else "一只都不急，现在都没到好买点，等。"),
+        "**到了价也别马上买：** 等有一天跌不动了、收在当天的高处，第二天再往上走，才买。大盘跌破 200 日线，就先停手。", "**别挤在一起：** 同一个行业最多两只，一只最多放四分之一。"])
+
+
+def _blk(o, prefix):
+    return next((v for k, v in o.items() if k.startswith(prefix)), None)
+
+
+# V0.29.9：示范配置由程序给现成的一段话（《1527》：写在提示词里的样子，小星 3 遍都不照说；程序返回的单子它照说）
+_TPL = {
+    "starter": [("VTI", 60, "美国全市场，一只买下几千家公司"), ("VXUS", 20, "美国以外的市场，不全押一个国家"), ("SGOV", 20, "超短期美国国债，跌的时候垫底")],
+    "retire": [("VTI", 40, "美国全市场，一只买下几千家公司"), ("VXUS", 10, "美国以外的市场，不全押一个国家"), ("SGOV", 50, "超短期美国国债，有利息，几乎不晃")],   # Lin 12-25 定：上了年纪的养老钱，股票最多一半
+    "tech5": [("MSFT", 18, "软件和云"), ("GOOGL", 18, "搜索广告和云"), ("AMZN", 18, "电商和云"), ("NVDA", 18, "人工智能芯片"), ("AAPL", 18, "手机和服务")],
+    "dca": [("SPY", 100, "五百家大公司，比 QQQ 分散，跌的时候轻一些")],
+}
+
+
+def _say_two(L):
+    """两三只放一起问（买哪个、打法一样吗）：每只多会晃、大方向、现在怎么做，整份写好（V0.30.40，《1630》第 20 题只答了两百字，停在道理上）。"""
+    R = []
+    for s, plan, D in L:
+        if len(D) < 60:
+            return None
+        px = D[-1]["close"]
+        c = [b["close"] for b in D]
+        hi = max(b["high"] for b in D[-240:])
+        a_ = atr(D[-60:]) / px * 100
+        tr = _re.search(r"\*\*大方向：\*\* (.*?)\n", plan + "\n")
+        i = plan.find("**怎么买**"); i = i if i >= 0 else plan.find("**真想买，这么做**")
+        blk = []
+        if i >= 0:
+            j = plan.find("\n\n", i + 10)
+            blk = [x for x in plan[i:j if j > 0 else None].split("\n")[1:] if x.startswith("- ")]
+        ag = _re.search(r"\*\*什么时候再看：\*\* (.*?)(?:\n|$)", plan)
+        if ag and not blk:
+            blk = ["- **什么时候再看：** " + ag.group(1)]
+        R.append(dict(ln=plan.split("@@")[-1].strip() if "@@" in plan else "", ok0=i >= 0, s=s, a=a_, head=plan.split("现价")[0].replace("**", "").strip(), px=px, tr=(tr.group(1) if tr else ""), blk=blk, up=(c[-1] / c[-61] - 1) * 100 if len(c) > 61 else 0, off=(1 - px / hi) * 100, ok=i >= 0 and "小仓位" not in plan[:60]))
+    kind = lambda a: ("晃得厉害", "止损要放宽，股数就得少") if a >= 3 else ("走得慢", "止损可以放近，股数能多一点；涨得也慢，别指望赚快钱") if a < 1.6 else ("不快不慢", "照平常的办法来")
+    b = sorted(R, key=lambda x: (x["ok"], x["up"]), reverse=True)[0]
+    diff = max(x["a"] for x in R) / max(0.01, min(x["a"] for x in R)) >= 1.5
+    o = ["**打法%s。真要先挑一只，先看 %s。**" % ("不一样：一只晃得多，一只晃得少" if diff else "差不多，但买的价和股数各算各的", b["s"]) if any(x["ok"] for x in R) else "**打法%s。不过现在哪只都没到好买点，先别急。**" % ("不一样" if diff else "差不多，价位各算各的"), "",
+         "**先看它们多会晃**"]
+    for x in R:
+        k = kind(x["a"])
+        o.append("- **%s：** 平常一天走 %.1f%%，%s。%s。" % (x["s"], x["a"], k[0], k[1]))
+    for x in R:
+        o += ["", "**%s 现在怎么做**" % x["s"], "%s现价 %s。" % (x["head"], r2(x["px"]))] + (["大方向：" + x["tr"]] if x["tr"] else []) + x["blk"] + (["- **已经拿着的：** 收盘低于 %s，手里剩多少全卖。" % x["ln"]] if x["ln"] else [])
+    o += ["", "**为什么先看 %s：** %s近三个月%s %.0f%%，离一年高点低 %.0f%%。" % (b["s"], "它现在有能等的买点。" if b["ok"] else "", "涨" if b["up"] >= 0 else "跌", abs(b["up"]), b["off"])] if any(x["ok"] for x in R) else []
+    return "\n".join(o + ["", "**记住一句：** 先看它平常晃多大，再决定买多少。"])
+
+
+def _template(data, p):
+    d = _as_data(data) or {}
+    kind = str(p.get("template") or "").lower()
+    items = [(str(q.get("symbol", "")).upper(), float(q.get("weight_pct") or 0), str(q.get("why") or "")) for q in (p.get("items") or [])] or _TPL.get(kind)
+    ml_ = 0.0                                     # V0.30.31：他说了「最多亏 10%」还给八成股票（《1553附》第 6 段）。按股市跌三成倒推，最多亏 5% 放一成半、10% 放三成
+    try:
+        ml_ = abs(float(p.get("max_loss_pct") or 0))
+    except (TypeError, ValueError):
+        ml_ = 0.0
+    if ml_ > 0:
+        st_ = max(1, min(80, int(ml_ / 0.55 + 1e-9)))      # V0.30.35：Lin 12-25 定，按 2008 年那种跌法（跌 55%）倒推，和养老钱同一把尺子
+        if kind == "retire":
+            st_ = min(50, st_)
+        kind = "limit"
+        items = [("VTI", round(st_ * .8, 1), "美国全市场，一只买下几千家公司"), ("VXUS", round(st_ * .2, 1), "美国以外的市场，不全押一个国家"), ("SGOV", 100 - st_, "超短期美国国债，有利息，几乎不晃")]
+    if not items:
+        return {"error": "没说用哪一版", "怎么办": "template 填 starter（新手、想稳）、retire（上了年纪的养老钱）、tech5（5 只科技股）、dca（定投）；别的主题传 items：[{symbol, weight_pct, why}]。"}
+    tot = sum(w for _, w, _ in items)
+    if tot > 100.01 or any(w <= 0 for _, w, _ in items):
+        return {"error": "比例不对，合计 %g%%" % tot, "怎么办": "每只大于 0，合计不超过 100。"}
+    cap = float(p.get("capital") or 0)
+    default = cap <= 0
+    if default:
+        cap = 2000.0 if kind == "dca" else 100000.0
+    mon = lambda x: "{:,.0f}".format(x)
+    rows, zh, used, day = [], [], 0.0, None
+    for s, w, why in items:
+        amt = cap * w / 100.0
+        used += amt
+        mk = d.get("market_" + s) or {}
+        bars = mk.get("bars") if isinstance(mk, dict) else (mk if isinstance(mk, list) else None)
+        px = None
+        try:
+            b = bars[-1]; px = float(b.get("close") if isinstance(b, dict) else b[4])
+            day = str((b.get("date") or b.get("time") or b.get("timestamp") or "") if isinstance(b, dict) else b[0])[:10] or day
+        except Exception:
+            px = None
+        r = {"买什么": s, "占几成": "%g%%" % w, "多少钱": mon(amt), "上一个收盘": r2(px) if px else "下单时看", "约几股": ("%.1f" % (amt / px) if amt / px < 20 else "%d" % int(amt / px)) if px else "钱数 ÷ 下单时的价", "一句理由": why}
+        rows.append(r)
+        zh.append("%s %g%%，%s 美元%s（%s）" % (s, w, mon(amt), ("，约 %s 股" % r["约几股"]) if px else "", why))
+    cash = cap - used
+    st_ = sum(w for s, w, _ in items if s not in ("SGOV",)) if kind == "limit" else 0
+    head = {"limit": "你说最多亏 %g%%，股票就只放 %g%%，其余放短期国债" % (ml_, st_), "retire": "养老钱，股票最多放一半，另一半放短期国债", "starter": "按这笔钱 5 年以上不用，先这样配", "tech5": "按长期不用的钱，这一版五只各 18%，留一成现金", "dca": "选 SPY，每月固定一天买，跌了照买"}.get(kind, "按长期不用的钱，先这样配")
+    tail = {"limit": "股票那部分分 4 次买，每月一次，每次 %s 美元；短债现在就能买。\n\n**怎么算出来的：** 按 2007～2009 年那种跌法算，美股跌了五成半，股票这部分亏约 %s 美元，在你能受的数以内。这不是保证，以后也可能跌得更多。代价是平时赚得少一些。\n\n**记住一句：** 先定能亏多少，再定买多少。" % (mon(cap * st_ / 100 / 4), mon(cap * st_ / 100 * .55)), "retire": "股票那一半分 6 次买，每月一次，每次 %s 美元；短债那一半现在就能买。先留出两年的生活费，别放进股票。\n\n**想买某一只：** 最多放一成，也就是 %s 美元，算在股票那一半里。\n\n**最惨会亏多少：** 2007～2009 年那次，美股跌掉一半多。真再碰上，股票这一半大约亏 %s 美元，整笔钱剩 %s 美元左右，前后熬了五年多才回来。这个数你受不了，就把股票再减到两三成。\n\n**记住一句：** 养老钱先求不出事，再求多赚。" % (mon(cap * .5 / 6), mon(cap * .1), mon(cap * .5 * .55), mon(cap * (1 - .275))), "starter": "分 4 次买，每月一次，每次 %s 美元，跌了照买。每半年看一次，哪只偏了一成以上再调回来。三年内就要用的钱别放进来。" % mon(cap / 4),
+            "tech5": "最大的风险：都是科技股，会一起跌。每半年看一次，哪只涨到超过 25% 就减回来；跌破 200 日线的先不加。",
+            "dca": "想多要点科技成长，就 SPY 七成、QQQ 三成。什么时候才换：这笔钱三年内要用了，或者你不再每月有余钱。"}.get(kind, "单只涨到超过 25% 就减回来，每半年看一次。")
+    say = "\n".join(["**%s。**%s" % (head, "你没说多少钱，先按 %s 美元算。" % mon(cap) if default else "")] + [""] +
+                   ["- **%s，%g%%，%s 美元：** %s%s" % (r_["买什么"], w_, r_["多少钱"], why_, "，约 %s 股" % r_["约几股"] if r_["上一个收盘"] != "下单时看" else "，股数按下单时的价算") for r_, (_, w_, why_) in zip(rows, items)] +
+                   (["- **留现金 %s 美元**" % mon(cash)] if cash > 1 else []) + ["", "**怎么做：** " + tail])
+    txt = "%s（%s%s美元）：%s%s。%s期限或本金不一样，告诉我就重算。" % (
+        head, "没说金额，先按 " if default else "", mon(cap) + " ", "；".join(zh), ("；剩下 %s 美元留现金" % mon(cash)) if cash > 1 else "", tail)
+    return {"回答（先写「中文」的头一句，接着就是这张表；数不许改）": {"表": rows, "留现金": mon(cash), "价格是哪天的收盘": day or "没取到", "中文": say if str(p.get("lang", "")).lower() != "en" else txt}}
+
+
+def main(data, params=None):
+    try:
+        p = _as_params(params)
+        p = dict(p) if isinstance(p, dict) else {}
+        if p.get("template") or p.get("items"):
+            return _template(data, p)
+        lang = str(p.get("lang", "")).lower()
+        if isinstance(p.get("hold"), str) and not p.get("positions"):     # V0.30.26：嵌套 JSON 小星 4 次漏 4 次括号（《1584》），改收一行字：NVDA 40%,TSLA 153股@300,AAPL $5000
+            import re as _rh
+            p["positions"] = []
+            for x_ in _rh.split("[,，;；]", p.pop("hold")):
+                m_ = _rh.match(r"\s*([A-Za-z][A-Za-z.\-]*)\s*[:：]?\s*(\$?)\s*([0-9.]+)\s*(%|股|shares)?\s*(?:@\s*\$?([0-9.]+))?\s*$", x_)
+                if not m_:
+                    if x_.strip():
+                        return {"error": "没看懂这一段：" + x_.strip(), "怎么办": "hold 写成「NVDA 40%,TSLA 153股@300」：占比用 %，股数用 股，市值前面加 $，@ 后面是成本"}
+                    continue
+                r_ = {"symbol": m_.group(1).upper(), ("value" if m_.group(2) else "weight_pct" if m_.group(4) == "%" else "shares"): float(m_.group(3))}
+                if m_.group(5):
+                    r_["cost"] = float(m_.group(5))
+                p["positions"].append(r_)
+        pos = p.get("positions")
+        syms = [str(q.get("symbol", "")).upper() for q in pos] if pos else [str(x).upper() for x in (p.get("symbols") or [])]
+        if not syms:
+            return {"error": "没说是哪几只", "怎么办": "比强弱传 symbols；整个仓位传 positions。只有一只票的，用 key_levels.py。"}
+        miss = [s for s in syms if _sub(data, s) is None]
+        if miss and p.get("pick") and len(miss) < len(syms):
+            syms, miss = [s for s in syms if s not in miss], []      # 选股：一只没取到，别的照给
+        if miss:
+            return {"error": "没收到这几只的行情：" + "、".join(miss), "怎么办": "datasets 里每只票两份，key 写成 market_代码、intraday_代码（比如 market_NVDA、intraday_NVDA），照卡里的模板重调一次。"}
+        if not pos and p.get("pick"):                  # ---------- 选股名单每只怎么买
+            rows_ = []
+            for s in syms[:5]:
+                try:
+                    r_ = _one_main(_sub(data, s), {"symbol": s, "need": "buy", "horizon": "short", "lang": "zh"})
+                    v_ = r_.get(next(iter(r_)))
+                    rows_.append((s, str(v_.get("中文") if isinstance(v_, dict) else v_)))
+                except Exception:
+                    rows_.append((s, ""))
+            st_ = _say_pick(rows_, int(100000 * _RK[0]))
+            if st_:
+                return {"名单下面接着照这个写（分行、每个数字都照抄）": st_}
+        if not pos:                                    # ---------- 比强弱
+            out, zh, en, two_ = {}, [], [], []
+            for s in syms:
+                r = _one_main(_sub(data, s), {"symbol": s, "need": "buy", "lang": "both"})
+                if "error" in r:
+                    return {"error": "%s 没算成" % s, "原因": r.get("error"), "怎么办": r.get("怎么办")}
+                w = _blk(r, "位置一行")
+                try:                              # V0.30.44：单独问和放一起比，退出线 39 只里 35 只不一样
+                    rs_ = _one_main(_sub(data, s), {"symbol": s, "need": "stop", "shares": 100, "lang": "zh"})
+                    ls_ = _re.search(r"收盘(?:价)?低于 ([\d.]+)", str(rs_.get(next(iter(rs_)))))
+                    old_ = w.get("下方保护线")
+                    if ls_:
+                        w = dict(w, 下方保护线=float(ls_.group(1)))
+                        if old_ is not None:
+                            w["中文"] = str(w.get("中文", "")).replace("收盘跌破 %s 就走" % old_, "收盘跌破 %s 就走" % ls_.group(1))
+                            w["English"] = str(w.get("English", "")).replace(str(old_), ls_.group(1))
+                except Exception:
+                    pass
+                try:
+                    zr_ = _one_main(_sub(data, s), {"symbol": s, "need": "buy", "lang": "zh"})
+                    zs_ = zr_.get(next(iter(zr_)))
+                    zs_ = zs_.get("中文") if isinstance(zs_, dict) else zs_
+                    bs_ = ((_sub(data, s) or {}).get("market") or {})
+                    two_.append((s, str(zs_ or "") + "\n@@%s" % (w.get("下方保护线") or ""), adjust_for_splits([dict(b) for b in bs_.get("bars") or []], bs_.get("actions"))[0]))
+                except Exception:
+                    pass
+                pl_ = _blk(r, "计划一句话")            # V0.30.6：问「买哪个」要给新买的止损，不给持仓那条退出线（工单 C-1224-12：同一只票两个对话两个止损）
+                if isinstance(pl_, dict):
+                    w = dict(w, 现在要买=pl_.get("中文", ""))
+                    w["中文"] = w["中文"] + "现在要买：" + str(pl_.get("中文", "")); w["English"] = w["English"] + " To buy now: " + str(pl_.get("English", ""))
+                out[s] = {k: v for k, v in w.items() if k not in ("中文", "English")}
+                zh.append(w["中文"]); en.append(w["English"])
+            o = {"每只的位置": out, "中文": " ".join(zh), "English": " ".join(en)}
+            if lang not in ("en", "both") and 2 <= len(two_) == len(syms) <= 5:
+                try:
+                    st_ = _say_two(two_)
+                    if st_:
+                        o = {"回答就照这个写（分段、分行、每个数字都照抄）": st_, **o}
+                except Exception:
+                    pass
+            return _only_lang(o, "en" if lang == "en" else "zh")
+        acct = float(p.get("account_value") or p.get("capital") or 0)
+        rows, each, two = [], {}, {}
+        for q in pos:                                  # ---------- 整个仓位
+            s = str(q.get("symbol", "")).upper()
+            sub = _sub(data, s)
+            sh = q.get("shares")
+            if not sh:
+                r0 = _one_main(sub, {"symbol": s, "need": "levels", "lang": "both"})
+                if "error" in r0:
+                    return {"error": "%s 没算成" % s, "原因": r0.get("error"), "怎么办": r0.get("怎么办")}
+                px0 = float(_blk(r0, "位置一行")["现价"])
+                val = float(q.get("value") or 0) or (acct * float(q.get("weight_pct") or 0) / 100.0)
+                sh = int(val // px0) if px0 > 0 else 0
+                if sh <= 0:
+                    return {"error": "%s 没给股数，也算不出股数" % s, "怎么办": "每只给 shares、weight_pct（要同时有 account_value）、value 三样里的一样。"}
+            r = _one_main(sub, {"symbol": s, "shares": float(sh), "lang": "both", **({"cost": q["cost"]} if q.get("cost") else {})})
+            if "error" in r:
+                return {"error": "%s 没算成" % s, "原因": r.get("error"), "怎么办": r.get("怎么办")}
+            h = _blk(r, "持仓动作")
+            dn = h["往下"]
+            line = dn.get("收盘跌破") or (dn.get("第一道（保护线）") or {}).get("收盘跌破")
+            l2_ = (next((v for k, v in dn.items() if k.startswith("第二道")), None) or {}).get("收盘跌破")
+            if l2_:                                    # V0.30.7：两道线的按一半一半算亏多少（《1549》第 13 题：全按第一道算，3,788 应为约 4,283）
+                two[s] = (r2((line + l2_) / 2.0), line, l2_)
+                line = two[s][0]
+            rows.append({"symbol": s, "shares": int(sh), "price": h["现价"], "stop": line, **({"cost": q["cost"]} if q.get("cost") else {})})
+            each[s] = (sub, q.get("cost"))
+        pp = _pp.main(None, {"positions": rows, **{k: p[k] for k in ("account_value", "capital", "cash", "max_single_pct", "max_loss", "max_loss_pct") if p.get(k) not in (None, "")}})
+        if "error" in pp:
+            return pp
+        try:                                           # V0.30.38（工单 B-1225-03）：现金写 50,363，可 30,000 + 卖出的 20,029 = 50,029，对不上；差的是取整股剩的零头。一律写「原来的现金 + 卖出的钱」
+            c0_ = float(p["cash"]) if p.get("cash") not in (None, "") else (acct * (1 - sum(float(q.get("weight_pct") or 0) for q in pos) / 100.0) if acct > 0 and all(q.get("weight_pct") and not q.get("shares") for q in pos) else None)
+            if c0_ is not None and isinstance(pp.get("调完以后"), dict):
+                got_ = sum(int(x["减"]) * float(next(q_["price"] for q_ in rows if q_["symbol"] == x["代码"])) for x in pp.get("每只") or [])
+                old_, new_ = pp["调完以后"].get("现金"), int(round(c0_ + got_))
+                tot_ = acct or (c0_ + sum(q_["shares"] * float(q_["price"]) for q_ in rows))
+                pp["调完以后"]["现金"], pp["调完以后"]["现金占"] = new_, "%.0f%%" % (new_ / tot_ * 100)
+                for k_ in ("中文", "English"):
+                    if old_ is not None and pp.get(k_):
+                        pp[k_] = pp[k_].replace("{:,}".format(old_), "{:,}".format(new_))
+        except Exception:
+            pass
+        af_ = pp.get("调完以后") or {}              # V0.30.6：头一句由这里写好（工单 B-1224-03：3 遍里 1 遍漏了留多少股、现金多少钱）
+        h_zh = "先这样调：" + "；".join("%s 减 %s 股、留 %s 股" % (x["代码"], x["减"], x["留"]) if x["减"] else "%s 不动，%s 股" % (x["代码"], x["留"]) for x in pp.get("每只") or []) + "；调完现金约 %s 美元（占 %s）。" % ("{:,}".format(af_.get("现金", 0)), af_.get("现金占"))
+        for s_, (av_, l1_, l2_) in two.items():
+            for x in pp.get("每只") or []:
+                if x["代码"] == s_:
+                    x["退出线"] = "%s 先走一半，%s 剩下全走" % (l1_, l2_)
+            if pp.get("中文"):
+                pp["中文"] = _re.sub(r"(%s [^；]*?退出线) %s" % (_re.escape(s_), _re.escape(str(av_))), r"\1 %s 先走一半、%s 剩下全走" % (l1_, l2_), pp["中文"], count=1)
+            if pp.get("English"):
+                pp["English"] = pp["English"].replace("exit line %s" % av_, "exit lines %s (half) and %s (rest)" % (l1_, l2_), 1)
+        steps, zh, en = {}, [h_zh, pp.get("中文", "")], [pp.get("English", "")]
+        for row in pp.get("每只") or []:                # 留下来的股数，各自到哪卖多少、破哪走多少
+            s, keep = row["代码"], int(row["留"])
+            if keep < 1:
+                continue
+            sub, cost = each[s]
+            r = _one_main(sub, {"symbol": s, "shares": float(keep), "lang": "both", **({"cost": cost} if cost else {})})
+            h = _blk(r, "持仓动作") if "error" not in r else None
+            if not h:
+                continue
+            steps[s] = {"留": keep, "往上": h["往上"], "往下": h["往下"]}
+            mz = _re.search(r"涨到.*?全走。", h["中文"]); me = _re.search(r"at [0-9.]+ \(.*?(?:sell all \d+|sell the remaining \d+)\.", h["English"])
+            if mz: zh.append("%s 留下的 %d 股：%s" % (s, keep, mz.group(0)))
+            if me: en.append("%s, the %d shares kept: %s" % (s, keep, me.group(0)))
+        say = []
+        try:
+            cutn = [x for x in pp.get("每只") or [] if x["减"]]
+            say = ["**%s**调完手里现金约 %s 美元（占 %s）。" % ("先减仓：" + "，".join("%s 卖 %s 股、留 %s 股" % (x["代码"], x["减"], x["留"]) for x in cutn) + "。" if cutn else "不用动，每只都没有太重。", "{:,}".format(af_.get("现金", 0)), af_.get("现金占"))]
+            fr0_ = sum(int(x["减"]) * float(next((q_["price"] for q_ in rows if q_["symbol"] == x["代码"]), 0)) for x in cutn)
+            if fr0_ > 0:                                  # V0.30.25：放哪写进第一句（放在后面，小星 1 半的时候改成「先留作现金」）
+                say[0] = say[0].replace("**调完手里现金", "腾出来的约 %s 美元，先买短期国债 ETF（SGOV）。**调完手里现金" % "{:,.0f}".format(fr0_))
+            if cutn:
+                say += ["", "**为什么：** 一只股票最好别超过账户的 %s，不然它一出事，整个账户跟着伤。" % pp.get("单只上限")]
+            freed_ = sum(int(x["减"]) * float(next((q_["price"] for q_ in rows if q_["symbol"] == x["代码"]), 0)) for x in cutn)
+            if cutn and freed_ > 0:                       # V0.30.23：《1571》第 4 题「减下来的钱不说放哪」
+                say += ["", "**腾出来的约 %s 美元怎么用：** SGOV 拿着有利息、几乎不晃。想接着投，就分 4 次买全市场基金（VTI），每月一次；标普还在 200 日线下面的时候，先放第一笔，站回去再放后面的。" % "{:,.0f}".format(freed_)]
+            say += ["", "**留下的怎么办**"]
+            for x in pp.get("每只") or []:
+                w = steps.get(x["代码"])
+                if not w:
+                    continue
+                u, d = w["往上"], w["往下"]
+                d1 = d.get("第一道（保护线）"); d2 = next((v for k, v in d.items() if k.startswith("第二道")), None)
+                pxs_ = next((q_["price"] for q_ in rows if q_["symbol"] == x["代码"]), None)   # V0.30.31：没写按哪个价算，小星拿股数倒推出另一个价，就说「价位对不上」把股数全删了
+                say.append("- **%s（%s 股%s）：** 涨到 %s 先卖 %s 股；%s。" % (x["代码"], x["留"], "，按现价 %s 算" % r2(float(pxs_)) if pxs_ else "", u["到"], u["先平"], "收盘低于 %s 卖 %s 股，再低于 %s 剩下全卖" % (d1["收盘跌破"], d1["先走"], d2["收盘跌破"]) if d1 and d2 else "收盘低于 %s，手里剩多少全卖" % d.get("收盘跌破")))
+            say += ["", "**最坏会亏多少：** 全都跌到该卖的价，一共亏约 %s 美元，占账户 %s。股数按整股取，和占比差几百美元是正常的。" % ("{:,}".format(af_.get("全部跌到退出线合计亏", 0)), af_.get("占账户")), "", "**记住一句：** 再看好的一只，也别让它一个决定你整个账户。"]
+        except Exception:
+            say = []
+        o = {**({"回答就照这个写（分段、分行、每个数字都照抄）": "\n".join(say)} if say and lang != "en" else {"第一句（照写，每只减几股、留几股、现金剩多少钱，一个不少）": h_zh}), "整个仓位": {k: v for k, v in pp.items() if k not in ("中文", "English")}, "留下的每只怎么走": steps, "中文": "".join(zh), "English": " ".join(x for x in en if x)}
+        def _w_all(x):                            # V0.30.40：带着「全走 177」，小星就写成「177 股全卖」，和先卖的一半加起来超过手里的
+            if isinstance(x, dict):
+                return {k: ("手里剩多少卖多少" if k == "全走" else _w_all(v)) for k, v in x.items()}
+            return [_w_all(v) for v in x] if isinstance(x, list) else x
+        o = {k: (v if k == "chart_plan" else _w_all(v)) for k, v in o.items()}
+        return _only_lang(o, "en" if lang == "en" else "zh")
+    except Exception as e:
+        return {"error": "没算成", "原因": type(e).__name__ + ": " + str(e)[:200], "怎么办": "照卡里的模板原样再调一次（不要自己写代码拼）；还不成就照实说这次没算出来，不编数。"}

@@ -28,6 +28,30 @@ def _sub(data, sym):
     return {"market": mk, **({"intraday": it} if it is not None else {}), **({"bench": d["bench"]} if d.get("bench") else {})}
 
 
+def _say_pick(rows, risk):
+    """选股名单出来以后，每只一行：在哪买、几股、跌到哪走、涨到哪先卖（V0.30.50；Gemini 判卷第 13、16 题输在「只扔名单，没法照做」）。rows = [(代码, 那只的整份买入计划)]"""
+    L, ok, wait = [], [], []
+    for s, t in rows:
+        g = lambda q: (_re.search(q, t) or [None, None])[1]
+        px, stop, tgt, n = g(r"现价 ([\d.]+)"), g(r"(?:跌到|收盘价低于) ([\d.]+) 就卖"), g(r"涨到 ([\d.]+) 先卖一半"), g(r"买 (\d+) 股")
+        z = _re.search(r"(?:等它跌到|就在) ([\d.]+)～([\d.]+)", t)
+        z1 = None if z else g(r"等它跌到 ([\d.]+) 附近")
+        up = g(r"收盘价?(?:超过|重新涨过|涨过) ([\d.]+)")
+        if px and stop and tgt and n and int(n) > 0 and (z or z1) and not t.startswith(("**现在别买", "**现在没有")):
+            hi = float(z[2]) if z else float(z1)
+            weak = "小仓位" in t[:80]
+            (wait if weak else ok).append((abs(float(px) / hi - 1), s))
+            L.append("- **%s：** 现价 %s，%s，买 %s 股。%s %s 就走，大约亏 %s 美元；涨到 %s 先卖一半。%s" % (s, px, ("等它跌到 %s" % ("%s～%s" % (z[1], z[2]) if z else z1 + " 附近")) if float(px) > hi else "已经到了能买的价", n, "收盘低于" if weak else "跌到", stop, _m0(int(n) * (hi - float(stop))), tgt, "它还在跌，只能小试。" if weak else ""))
+        else:
+            wait.append((9, s))
+            L.append("- **%s：** 现价 %s，现在没有好买点，先不买。%s" % (s, px or "没取到", "收盘涨过 %s 再来看。" % up if up else ""))
+    if not L:
+        return None
+    first = min(ok)[1] if ok else None
+    return "\n".join(["**每只怎么买（10 万美元账户，每只最多亏约 %d）**" % risk] + L + ["", "**先看哪只：** " + ("%s，离能买的价最近。" % first if first else "一只都不急，现在都没到好买点，等。"),
+        "**到了价也别马上买：** 等有一天跌不动了、收在当天的高处，第二天再往上走，才买。大盘跌破 200 日线，就先停手。", "**别挤在一起：** 同一个行业最多两只，一只最多放四分之一。"])
+
+
 def _blk(o, prefix):
     return next((v for k, v in o.items() if k.startswith(prefix)), None)
 
@@ -154,8 +178,22 @@ def main(data, params=None):
         if not syms:
             return {"error": "没说是哪几只", "怎么办": "比强弱传 symbols；整个仓位传 positions。只有一只票的，用 key_levels.py。"}
         miss = [s for s in syms if _sub(data, s) is None]
+        if miss and p.get("pick") and len(miss) < len(syms):
+            syms, miss = [s for s in syms if s not in miss], []      # 选股：一只没取到，别的照给
         if miss:
             return {"error": "没收到这几只的行情：" + "、".join(miss), "怎么办": "datasets 里每只票两份，key 写成 market_代码、intraday_代码（比如 market_NVDA、intraday_NVDA），照卡里的模板重调一次。"}
+        if not pos and p.get("pick"):                  # ---------- 选股名单每只怎么买
+            rows_ = []
+            for s in syms[:5]:
+                try:
+                    r_ = _one_main(_sub(data, s), {"symbol": s, "need": "buy", "horizon": "short", "lang": "zh"})
+                    v_ = r_.get(next(iter(r_)))
+                    rows_.append((s, str(v_.get("中文") if isinstance(v_, dict) else v_)))
+                except Exception:
+                    rows_.append((s, ""))
+            st_ = _say_pick(rows_, int(100000 * _RK[0]))
+            if st_:
+                return {"名单下面接着照这个写（分行、每个数字都照抄）": st_}
         if not pos:                                    # ---------- 比强弱
             out, zh, en, two_ = {}, [], [], []
             for s in syms:

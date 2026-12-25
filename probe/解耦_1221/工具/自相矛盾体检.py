@@ -40,6 +40,8 @@ for sd in range(1, N + 1):
         t, w = g(r"涨到 %s ?，?先卖" % num, h), g(r"往下：\*\* (?:收盘价低于|跌到) %s" % num, h)
         if t and w: chk("手里的：先卖价要高于退出线", t > w, sd, (cm, t, w))
         if t and "到目标了" not in h: chk("手里的：先卖价要高于现价", t > px, sd, (cm, t, px))
+        t2 = g(r"止损提到 %s" % num, h)
+        if t and t2 and "提到你的买入价" not in h: chk("手里的：卖一半以后的止损要低于目标价", t2 < t, sd, (cm, t, t2))
         if w and "该卖了" not in h[:40]: chk("手里的：退出线要低于现价", w < px, sd, (cm, w, px))
         chk("卖的股数不超过手里的", not re.search(r"300 ?股全", h), sd, cm)
         pl = g(r"现在(?:亏|赚)了? ?([\d,]+) 美元".replace("([\\d,]+)", "([\\d,]+)"), h.replace(",", ""))
