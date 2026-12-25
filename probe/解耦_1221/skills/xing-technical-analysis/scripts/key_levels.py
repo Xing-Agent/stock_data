@@ -1582,10 +1582,18 @@ def _say_who(who, full, p, plan):
         stop, tgt, n = g(r"(?:跌到|收盘价低于) ([\d.]+) 就卖"), g(r"涨到 ([\d.]+) 先卖一半"), g(r"买 (\d+) 股")
         if not (zone and stop and tgt and n) or int(n) < 1:
             return None
+        a_ = float(full.get("ATR14") or 0)
+        top = (max(float(zone[1]), float(zone[2])) if zone.re.groups == 2 else float(zone[1])) + a_   # 单子挂在昨天最高价，会比这一段高；按最高肯出的价算股数，亏的才不会超
+        if top <= float(stop) or top >= float(tgt):
+            return None
+        n = int(min(cap * _RK[0] / (top - float(stop)), cap * .25 / top))
+        if n < 1:
+            return None
         z = "%s～%s 这一段" % (zone[1], zone[2]) if zone.re.groups == 2 else "%s 附近" % zone[1]
         return "\n".join([k.split("\n")[0], "", "**给你的是不用盯盘的做法：每天收盘后看一眼，一分钟就够。**", "",
             "- **先等：** 收盘后看，当天跌到过 %s，而且收盘比开盘高、收在当天的高处，才算跌不动了。没有，就明天再看。" % z,
-            "- **再挂单：** 第二天开盘前，挂一张「涨过昨天最高价才买」的单子，%s 股。没涨过去，单子撤掉，接着等。" % n,
+            "- **再挂单：** 第二天开盘前，挂一张「涨过昨天最高价才买」的单子，%d 股。昨天最高价超过 %s，就不挂，太贵了。没涨过去，单子撤掉，接着等。" % (n, r2(top)),
+            "- **股数怎么来的：** 按最贵 %s 买到、%s 走算，最多亏约 %s 美元。" % (r2(top), stop, _m0(n * (top - float(stop)))),
             "- **买到以后，一次挂好两张：** 跌到 %s 全卖；涨到 %s 先卖一半（%d 股）。两张设成「成交一张，另一张自动改」。" % (stop, tgt, max(1, int(n) // 2)),
             "- **卖掉一半以后：** 剩下的把止损改到你的买入价。之后一周看一次就行。", "",
             "**我们试过：** 美股 2005～2014、2015～2021 两段，跌回来、当天收得好、第二天又往上冲了才买，两段都比随便挑一天买强。一碰到价就买，后一段反而更差，所以不叫你直接挂低价等。", "",
