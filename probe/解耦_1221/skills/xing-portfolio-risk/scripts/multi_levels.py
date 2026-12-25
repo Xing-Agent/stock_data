@@ -1690,7 +1690,7 @@ def _say_plan(full, six, sp, dead, p, times=None, watch=None):
             q = _q4(min(cap * _RK[0] / (m_ - stop), cap * 0.25 / m_)) if m_ > stop else 0
             o.append("- **买多少：** %s，买 %s 枚。" % (acc, q))
         elif q > 0:
-            o.append("- **买多少：** %s，买 %d 股。%s" % (acc, q, "大盘还没站稳，比平时少买。" if _RK[0] < .005 and hi > stop and q < int(min(cap * .005 / (hi - stop), cap * .25 / hi)) else ""))
+            o.append("- **买多少：** %s，买 %d 股。%s%s" % (acc, q, "大盘还没站稳，比平时少买，免得一起跌的时候亏太多。" if _RK[0] < .005 and hi > stop and q < int(min(cap * .005 / (hi - stop), cap * .25 / hi)) else "", "" if p.get("capital") else "你有多少本金、打算拿多久、最多能亏多少，告诉我，我按你的重算。"))
         elif hi > stop:                           # 小本金：别只说「买 0 股」（《1557》第 3 段）
             o.append("- **买多少：** %s，照每笔最多亏 %g%% 算，买不到 1 股。%s" % (acc, _RK[0] * 100, "真想试就买 1 股，最多亏约 %s 美元；不想担这个险，就先不买。" % _m0(hi - stop) if cap >= hi else "这笔钱也不够买 1 股，先不买。"))
         o.append("- **止损：** 跌到 %s 就卖%s。放在这一段下面一点，是留点余地，免得被小晃动甩出去。" % (r2(stop), "，大约亏 %s 美元" % _m0(q * (((hi + lo) / 2.0 if p.get("_coin") else hi) - stop)) if q > 0 else ""))
@@ -1702,13 +1702,13 @@ def _say_plan(full, six, sp, dead, p, times=None, watch=None):
             elif g_ < l_ * 1.5:
                 o += ["", "**为什么不现在买：** 现在买，往上到 %s 只有 %.1f%%，往下到止损要跌 %.1f%%，不划算。" % (r2(tgt), g_, l_)]
         if a0.get("价位") and b0.get("价位"):
-            o += ["", "**为什么等这个价：** 它这一波从 %s（%s）涨到 %s（%s）。跌回 %s～%s，等于把涨的吐回去%s，价格合适，这波涨势也还没坏。" % (r2(a0["价位"]), _md(a0.get("日期")), r2(b0["价位"]), _md(b0.get("日期")), r2(lo), r2(hi), half)]
+            o += ["", "**为什么等这个价：** 它这一波从 %s（%s）涨到 %s（%s）。跌回 %s～%s，等于把涨的吐回去%s，价格合适，这波涨势也还没坏。我们试过 2005 到 2021 年的美股：等跌回来再买，两段时间都比随便挑一天买强；冲过关口第二天就追，平均是小亏。" % (r2(a0["价位"]), _md(a0.get("日期")), r2(b0["价位"]), _md(b0.get("日期")), r2(lo), r2(hi), half)]
         if not p.get("_coin"):                    # V0.30.20：真测过的才写（《1116》《1601》：等回踩两段都过关，突破当场追两段都不过）
-            o += ["", "**我们试过：** 拿 2005 到 2021 年的美股一笔一笔算，等它跌回来再买，比随便挑一天买强，两段时间都是这样；冲过关口第二天就追，平均是小亏。"]
+            pass
         o += ["", "**什么时候放弃：** 还没买，收盘就跌破了 %s，那就不买了，这波涨势坏了。已经买了，就只看 %s 这一条止损。" % (r2(lo), r2(stop)),]
         if r2(lo) == r2(hi):
             o = [x.replace("%s～%s 这一段" % (r2(lo), r2(hi)), "%s 附近" % r2(lo)).replace("%s～%s" % (r2(lo), r2(hi)), str(r2(lo))) for x in o]
-        return "\n".join(o) + (up if watch and watch > tgt * 1.002 else "") + "\n\n**记住一句：** 先想好最多亏多少，再决定买多少。范·撒普教人管仓位，头一条就是这个。" + _ask_more(p)
+        return "\n".join(o) + (up if watch and watch > tgt * 1.002 else "") + "\n\n**记住一句：** 先想好最多亏多少，再决定买多少。范·撒普教人管仓位，头一条就是这个。"
     if sp:
         b, s, t = sp["买点"], sp["止损"], sp["第一目标"]
         q = min(cap * 0.0025 / (b - s), cap * 0.125 / b) if b > s else 0
@@ -3012,7 +3012,7 @@ def main(data, params=None):
                 vw_ = out.get(kw_)
                 sw_ = _say_who(who9_, full, p, vw_.get("中文") if isinstance(vw_, dict) else vw_)
                 if sw_:
-                    out = {"回答就照这个写（分段、分行、每个数字都照抄）": sw_, **{k: v for k, v in out.items() if k != kw_ and not (who9_ != "busy" and k == "chart_plan")}}
+                    out = {"回答就照这个写（分段、分行、每个数字都照抄；只写这一份，不再另加买入区、股数、目标价）": sw_, **{k: v for k, v in out.items() if k != kw_ and not (who9_ != "busy" and k == "chart_plan")}}
         except Exception:
             pass
         try:                                      # V0.30.40：问「走到哪一步」，最前面换成那一份
