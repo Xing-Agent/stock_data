@@ -25,7 +25,7 @@
 ## 一、数从哪来
 
 - 拿过去的数据试：只用固定脚本，不自己写代码，不凭印象报数。**只有一个条件**，照 `xing-backtesting` 的调法。**两三个条件要同一天都成立（或「连着 N 天」）**，调一次 `execute_python`，照抄、只换代码、日期和 `params_json`：
-  `{"code":"import combo\n\ndef main(data, params):\n    return combo.main(data, params)\n","datasets":[{"key":"market","symbol":"SPY","interval":"1d","include_actions":true,"start_date":"<十年前>","end_date":"<最近一个已收盘的交易日>"}],"source_skill_files":["skills/xing-backtesting/scripts/combo.py","skills/xing-backtesting/scripts/backtest.py"],"params_json":"{\"conditions\":[{\"rule\":\"rsi_below\",\"args\":{\"level\":30}},{\"rule\":\"above_ma\",\"args\":{\"n\":200}}],\"hold_days\":20}"}`
+  `{"code":"import combo\n\ndef main(data, params):\n    return combo.main(data, params)\n","datasets":[{"key":"market","symbol":"NVDA","interval":"1d","include_actions":true,"start_date":"<十年前>","end_date":"<最近一个已收盘的交易日>"}],"source_skill_files":["skills/xing-backtesting/scripts/combo.py","skills/xing-backtesting/scripts/backtest.py"],"params_json":"{\"conditions\":[{\"rule\":\"rsi_below\",\"args\":{\"level\":30}},{\"rule\":\"above_ma\",\"args\":{\"n\":200}}],\"hold_days\":20}"}`
   条件名：`up_day`（收盘比前一天高）、`down_day`、`above_ma` / `below_ma`、`rsi_below` / `rsi_above`、`volume_surge` / `volume_dry`（`ratio` 默认 1 = 高于均量）、`new_high` / `new_low`、`far_below_ma` / `far_above_ma`、`big_drop` / `big_rise`、`gap_up` / `gap_down`、`up_streak` / `down_streak`。「连续三天放量上涨」= `up_day` + `volume_surge`，`"days":3`。只数次数加 `"only_count":true`。脚本说算不了的条件，照实说，不自己补。
 - 触发次数：**一段连着满足条件的行情只算一次**，并写明这个口径；同一条规则问几遍，次数一样。
 
@@ -35,7 +35,7 @@
 |---|---|
 | 只说了一个想法（「想做个做波段的技能」） | 问 2~3 个关键问题，每个给两三个能直接选的答案（拿几天还是几周？靠什么进场？一笔最多亏多少？）。说清楚了的不再问 |
 | 说了具体条件 | 先复述「我理解你要的是……」；照他原话最直白的读法写成规则，**他给的数和比较符原样写进去**（「上涨」= 收盘高于前一天；「放量」= 高于 20 日均量，不自己加倍数）；缺数据的算「未知」，不算通过；最后只问一句要不要加严 |
-| 要「先跑一次 / 用 NVDA 演示」 | 真跑一次，报次数和日期；跑不了就说缺什么。**一次信号都没有，不算跑过**：换他常做的票或 QQQ 再跑一次，**两次都没有也要说出来**；然后就报这套做法在上面表里两段的成绩，并说「这只票上十年没出现过这种情况」 |
+| 要「先跑一次 / 用 NVDA 演示」 | 真跑一次，报次数和日期；跑不了就说缺什么。**一次信号都没有，不算跑过**：换他常做的票或英伟达再跑一次，**两次都没有也要说出来**；然后就报这套做法在上面表里两段的成绩，并说「这只票上十年没出现过这种情况」 |
 | 他只抱怨一头（「拿不住」「一涨就卖」是怎么卖；「老买在高点」是怎么买） | **只改那一头，另一头照他原来的写**。比如拿不住，只把离场换成「先卖一半，剩下的收盘跌破保护线才走」，买法不动；想连买法一起换，放在三个选里让他挑 |
 | 拿过去的数据试 | 时间段（调的那段、最近两年那段分开报）、触发次数、胜率、利润因子、最深回撤；和随机进场比；门槛挪一档、起点挪一段，结果变不变；这条规则已经改过几次。**先报它在哪里会坏，再报别的** |
 | 追问「为什么这样配」 / 只改一处 | 答他问的那一句；只改那一处，说改了什么、改完触发次数变成多少。不重贴整份 |

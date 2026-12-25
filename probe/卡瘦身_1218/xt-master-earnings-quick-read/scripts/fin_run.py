@@ -629,8 +629,10 @@ def main(data=None, params=None):
                 g_ = (p.get("guidance") or {}).get(s) or {}
                 def _web(x, *keys):               # V0.30.45：B-1225-23，没检索也写出了预期，4 遍数还不一样；光看有没有链接拦不住，要交网页原文，原文里得真有这个数
                     q_ = str(x.get("quote") or "")
-                    if not str(x.get("url") or "").startswith("http") or len(q_) < 12:
+                    if not str(x.get("url") or "").startswith("http") or 0 < len(q_) < 12:
                         return False
+                    if not q_:                    # V0.30.48：只有链接也收（测试-3 核过，数是对的，是模型自带搜索查到的），链接跟在数后面，用户点得开就能核
+                        return True
                     ns = [float(v.replace(",", "")) for v in _re9.findall(r"\d[\d,]*\.?\d*", q_) if v.replace(",", "").replace(".", "")]
                     for k_ in keys:
                         v_ = x.get(k_)
@@ -669,7 +671,7 @@ def main(data=None, params=None):
                 if g and not _web(g, "consensus_next_q_revenue"):   # 指引和预期常在两篇里：预期对不上原文，只去掉「比预期」那一截
                     g.pop("consensus_next_q_revenue", None)
                 if nosrc:
-                    res["这几样没采用"] = "、".join(nosrc) + "：没给网页链接和网页里的那句原文（quote），或者原文里没有这个数。先公开检索再填；搜不到就写没查到，不许凭印象写"
+                    res["这几样没采用"] = "、".join(nosrc) + "：没给网页链接，或者给的原文（quote）里没有这个数。先公开检索再填；搜不到就写没查到，不许凭印象写"
                 rng = g.get("next_q_revenue")
                 if isinstance(rng, (list, tuple)) and rng:
                     mid = sum(_f(x) for x in rng) / len(rng)
@@ -702,12 +704,12 @@ def main(data=None, params=None):
                 try:
                     has = isinstance(vs, dict) and (vs.get("营收比预期") or vs.get("每股收益比预期"))
                     yi = lambda x: "%.1f 亿美元" % (float(x) / 100.0) if x is not None else "—"
-                    L = ["**（一句话下结论：超没超预期、超了多少，这季好不好。没查到预期，就按同比和下季指引下结论，不写「无法判断」）**", "", "- **营收：** %s，同比 %s%s" % (yi(o.get("营收（百万美元）")), _s(o.get("营收同比")), "，比预期 %s" % vs["营收比预期"] if has and vs.get("营收比预期") else "，市场预期没查到"),
+                    L = ["**（一句话下结论：超没超预期、超了多少，这季好不好。没查到预期，就按同比和下季指引下结论，不写「无法判断」）**", "", "- **营收：** %s，同比 %s%s" % (yi(o.get("营收（百万美元）")), _s(o.get("营收同比")), "，比预期 %s（[%s](%s)）" % (vs["营收比预期"], vs["预期来源"], c.get("url")) if has and vs.get("营收比预期") else "，市场预期没查到"),
                          "- **每股收益：** %s%s%s" % (o.get("稀释每股收益", "（补查后写）"), "，去年同季 %s" % o["稀释每股收益去年同季"] if o.get("稀释每股收益去年同季") is not None else "", "，比预期 %s" % vs["每股收益比预期"] if has and vs.get("每股收益比预期") else "，市场预期没查到"),
                          "- **毛利率：** %s" % ("%s%%%s" % (o["毛利率"], "，去年同季 %s%%" % o["毛利率去年同季"] if o.get("毛利率去年同季") is not None else "") if o.get("毛利率") is not None else "没取到（补查后写；公司不单列就说不单列）"),
-                         "- **下一季怎么说：** " + ("（公司给的指引：营收增长多少、毛利率多少，比市场预期高还是低、比这季好还是差。只写查到的）" if o.get("指引") else "这次没查到公司的指引。"),
+                         "- **下一季怎么说：** " + ("公司给的营收指引是 %s，中间值 %s（[%s](%s)）。" % ("～".join(yi(x) for x in rng), ("比市场预期 " + o["指引"]["中值比市场预期"]) if o["指引"].get("中值比市场预期") else "和市场预期比没查到", g.get("source", "来源"), g.get("url")) if o.get("指引") else "这次没查到公司的指引。"),
                          "- **股价反应：** %s" % ("财报后 %s 收盘 %s" % (rr["看的交易日"], rr["涨跌"]) if rr and rr.get("涨跌") else "（没取到就写没取到）"),
-                         ] + (["- **数从哪来：** 营收和利润来自公司财报；市场预期来自 [%s](%s)%s。" % (vs["预期来源"], c.get("url"), ("；下季指引来自 [%s](%s)" % (g["source"], g.get("url"))) if g.get("source") else "")] if isinstance(vs, dict) and vs.get("预期来源") else ["- **数从哪来：** 营收和利润来自公司财报。市场预期这次没查到，所以不说超没超预期。"]) + [
+                         ] + (["- **数从哪来：** 营收和利润来自公司财报；市场预期来自 [%s](%s)%s。%s" % (vs["预期来源"], c.get("url"), ("；下季指引来自 [%s](%s)" % (g["source"], g.get("url"))) if g.get("source") else "", "" if c.get("quote") and (g.get("quote") or not g.get("source")) else "预期和指引是网上搜来的，我没逐字核对原文，要紧的请点开链接看一眼。")] if isinstance(vs, dict) and vs.get("预期来源") else ["- **数从哪来：** 营收和利润来自公司财报。市场预期这次没查到，所以不说超没超预期。"]) + [
                          "", "**拉动的是：** （哪块业务，一句话）", "**要小心的是：** （最大的疑点：下季毛利率往下、哪块业务放慢、利润里有没有一次性的钱，一句话）"]
                     o["回答就照这个写（分段、分行照抄；括号里的你来填，数字一个不改）"] = "\n".join(L)
                 except Exception:

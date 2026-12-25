@@ -189,7 +189,7 @@ def main(data, params=None):
                 out[s] = {k: v for k, v in w.items() if k not in ("中文", "English")}
                 zh.append(w["中文"]); en.append(w["English"])
             o = {"每只的位置": out, "中文": " ".join(zh), "English": " ".join(en)}
-            if lang not in ("en", "both") and 2 <= len(two_) == len(syms) <= 3:
+            if lang not in ("en", "both") and 2 <= len(two_) == len(syms) <= 5:
                 try:
                     st_ = _say_two(two_)
                     if st_:

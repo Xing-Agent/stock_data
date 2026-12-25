@@ -1655,6 +1655,21 @@ def _ask_more(p):
     return "\n\n**补上这几样，我给你重算一份更合适的：** 打算拿多久、%s最多能亏多少。" % ("" if p.get("capital") else "有多少本金、")
 
 
+def _if_up(full, p, lv):
+    """现在没买点，也先给一份有条件的（Lin 12-25 定；工单 C-1225-43、61）：站上去、跌回来站住了再买。买法是《650》测过的「冲过关口等跌回来」。"""
+    a = float(full.get("ATR14") or 0)
+    try:
+        cap = float(p.get("capital") or 100000)
+    except Exception:
+        cap = 100000.0
+    if not lv or a <= 0:
+        return ""
+    st = lv - a
+    q = int(min(cap * _RK[0] / a, cap * .25 / lv))
+    return "\n\n**要是真涨过去了，这么做**\n- **在哪买：** 当天别追，等它跌回 %s 附近、跌不动了再买。\n- **买多少：** %s，买 %d 股。\n- **止损：** 收盘低于 %s 就卖，大约亏 %s 美元。\n- **赚了怎么办：** 涨到 %s 先卖一半，剩下的把止损提到你的买入价。\n这是照现在的数先算的，到时候再问我一遍，按新的走势重算。" % (
+        r2(lv), "你的账户" if p.get("capital") else "10 万美元的账户", q, r2(st), _m0(q * a), r2(lv + 1.5 * a)) if q > 0 else ""
+
+
 def _say_plan(full, six, sp, dead, p, times=None, watch=None):
     """整份买入计划，分块写好：先说现在做什么，再说怎么买、为什么、什么时候放弃。只用算好的数。"""
     px = _px(full)
@@ -1729,8 +1744,8 @@ def _say_plan(full, six, sp, dead, p, times=None, watch=None):
             "\n\n**什么时候再看：** 收盘价超过 %s，说明它变强了，再来问我，我按新的走势给你算。" % watch if watch else "\n\n**什么时候再看：** 等它涨过 %s，再来问我。" % r2(t)) + "\n\n**记住一句：** 好价钱不光看便不便宜，还要看赚的够不够抵亏的。"
     if isinstance(dead, dict):
         m = _re.search(r"站回 ([0-9]+(?:\.[0-9]+)?) 上方", str(dead.get("中文", "")))
-        return "**现在没有合适的买点，先不买。**现价 %s。%s\n\n前面那波涨势断了，新的还没走出来。这时候买，等于猜底。\n\n**什么时候再看：** %s\n\n**记住一句：** 没有好位置的时候，不买也是一种操作。" % (
-            r2(px), tr, "收盘价重新涨过 %s，再来问我，我按新的走势给你算在哪买、止损放哪。" % r2(float(m.group(1))) if m else "等它重新走出一波像样的上涨，我再给你算。")
+        return ("**现在没有合适的买点，先不买。**现价 %s。%s\n\n前面那波涨势断了，新的还没走出来。这时候买，等于猜底。\n\n**什么时候再看：** %s@@UP@@\n\n**记住一句：** 没有好位置的时候，不买也是一种操作。" % (
+            r2(px), tr, "收盘价重新涨过 %s，再来问我，我按新的走势给你算在哪买、止损放哪。" % r2(float(m.group(1))) if m else "等它重新走出一波像样的上涨，我再给你算。")).replace("@@UP@@", _if_up(full, p, float(m.group(1)) if m else 0))
     return "**现在没有合适的买点，先等等。**现价 %s。%s" % (r2(px), tr) + (up or "")
 
 
@@ -2586,7 +2601,7 @@ def main(data, params=None):
             need = "buy"
         hz_ = str(p.pop("horizon", "")).lower()
         long_ = hz_ in ("long", "长期")
-        dy_ = _div_yield(data) if not hz_ and need == "buy" and not stage_ and not p.get("_raw") else 0
+        dy_ = _div_yield(data) if not hz_ and need in ("", "buy") and p.get("shares") in (None, "") and p.get("cost") in (None, "") and not stage_ and not p.get("_raw") else 0
         if dy_ >= 3:                              # V0.30.40：吃分红的票追问「第一只能买吗」，还给了短线那套（《1570附六》③）
             long_ = True
         who9_ = str(p.pop("who", "")).lower()
@@ -3036,6 +3051,20 @@ def main(data, params=None):
                     out["他说「我是长期拿的」「拿几年」「吃分红」「不想被洗出去」，就换成这份整份写（数字照抄），不用上面那份短线的"] = v9
         except Exception:
             pass
+        try:                                      # V0.30.48：「我照计划买了 100 股，止损放哪」次次只回两行，价没到过也不说（工单 C-1225-55、65）
+            if need == "buy" and lang not in ("en", "both") and not raw_ and not coin and not hold:
+                k5 = str(out.get(next(iter(out), "")) or "")
+                z5 = _re.search(r"(?:等它跌到|就在) ([\d.]+)～([\d.]+)", k5) or _re.search(r"等它跌到 ([\d.]+)()", k5)
+                s5, t5 = _re.search(r"(?:跌到|收盘价低于) ([\d.]+) 就卖", k5), _re.search(r"涨到 ([\d.]+) 先卖一半", k5)
+                if z5 and s5 and t5:
+                    p5, top5 = _px(full), max(float(x) for x in z5.groups() if x)
+                    far5 = p5 > top5 * 1.003
+                    out["他说「我照计划买了 × 股」，没说买价，就照这份写（× 换成他的股数，先卖一半的股数照除）"] = "\n".join([
+                        ("**先核一下你的买价：现价 %s，还没跌到计划里的 %s。你实际是多少钱买的？**" % (r2(p5), r2(top5))) if far5 else "**止损放在 %s，跌到就全卖。**现价 %s，按计划价 %s 算，现在每股%s %s。" % (s5.group(1), r2(p5), r2(top5), "赚" if p5 >= top5 else "亏", r2(abs(p5 - top5))), "",
+                        "- **止损：** 跌到 %s，手里剩多少全卖。" % s5.group(1), "- **往上：** 涨到 %s 先卖一半，剩下的把止损提到你的买入价。" % t5.group(1), "",
+                        "**告诉我买价，** 我给你算准现在赚亏多少、这条止损还合不合适。" if far5 else "**告诉我实际买价，** 我把赚亏算准。"])
+        except Exception:
+            pass
         try:                                      # V0.30.43：他顶两句，止损线和占比提醒不能跟着没了
             if hold and lang not in ("en", "both") and not raw_ and not coin:
                 k_a, k_b = _say_keep(hold)
@@ -3280,7 +3309,7 @@ def main(data, params=None):
                 out[s] = {k: v for k, v in w.items() if k not in ("中文", "English")}
                 zh.append(w["中文"]); en.append(w["English"])
             o = {"每只的位置": out, "中文": " ".join(zh), "English": " ".join(en)}
-            if lang not in ("en", "both") and 2 <= len(two_) == len(syms) <= 3:
+            if lang not in ("en", "both") and 2 <= len(two_) == len(syms) <= 5:
                 try:
                     st_ = _say_two(two_)
                     if st_:

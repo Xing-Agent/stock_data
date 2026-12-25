@@ -15,7 +15,10 @@ def chk(name, ok, sd, how):
 for sd in range(1, N + 1):
     d = series(sd, random.Random(sd).uniform(-.002, .003), 300); px = d[-1]["close"]
     D = {"market": {"symbol": "N", "bars": d}, "intraday": {"symbol": "N", "bars": m5(d)}}
-    run = lambda **p: one(RAW(json.loads(json.dumps(D, default=str)), dict(p, symbol="N", lang="zh")))
+    def run(**p):                                 # 12-25 晚：一处括号写错，33/59 整份回答没了，程序只是悄悄退回一堆原始数，体检照样报全过
+        r = RAW(json.loads(json.dumps(D, default=str)), dict(p, symbol="N", lang="zh")); k = str(next(iter(r)))
+        chk("整份回答在，没掉", "照这个写" in k or "照抄" in k, sd, (p, k[:12])); chk("没有漏填的记号", "@@" not in json.dumps(r, ensure_ascii=False), sd, p)
+        return one(r)
     b = run(need="buy"); L = run(need="buy", horizon="long"); st = run(need="stage")
     m = re.search(r"等它跌到 %s～%s" % (num, num), b); lo, hi = (float(m[1]), float(m[2])) if m else (g(r"等它跌到 %s 附近" % num, b),) * 2
     stop, tgt = g(r"止损：\*\* (?:跌到|收盘价低于) %s 就卖" % num, b), g(r"涨到 %s 先卖一半" % num, b)
