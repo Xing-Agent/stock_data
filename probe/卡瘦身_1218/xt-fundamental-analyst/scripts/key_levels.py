@@ -2499,3 +2499,26 @@ def main(data, params=None):
         return out
     except Exception as e:
         return {"error": "没算成", "原因": type(e).__name__ + ": " + str(e)[:200], "怎么办": "原样再调一次；还不成就照实告诉用户这次价位没算出来，只讲方向，不要自己编价位。"}
+
+
+# V0.30.32（《1591》新测试-1）：结果里夹了一个函数，平台转不成文字就整个报错；报了成本没写 need 的每次都中
+def _drop_fn(o):
+    if isinstance(o, dict):
+        return {k: _drop_fn(v) for k, v in o.items() if not callable(v)}
+    if isinstance(o, (list, tuple)):
+        return [_drop_fn(v) for v in o if not callable(v)]
+    return o
+
+
+_main_v31 = main
+
+
+def main(data, params=None):
+    p = params
+    try:
+        q = _as_params(params)
+        if isinstance(q, dict) and not q.get("need") and (q.get("cost") or 0) and str(q.get("lang", "")).lower() != "both":
+            p = dict(q, need="stop")              # 只说「我 120 买的」，前面没有计划，就当他问「现在怎么办」
+    except Exception:
+        p = params
+    return _drop_fn(_main_v31(data, p))
