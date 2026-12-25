@@ -348,7 +348,7 @@ def _say_why(full, data, p, coin=False, held=""):
             if not coin:
                 n1, n2 = cap * _RK[0] / rk, cap * 0.25 / hi
                 if int(min(n1, n2)) > 0:
-                    o += ["", "**第六步，股数怎么来的：** 一笔最多亏账户的 %g%%%s，也就是 %s 美元；÷ 每股亏 %s，能买 %d 股。" % (_RK[0] * 100, "（大盘偏弱，比平时减半）" if _RK[0] < .005 else "", _m0(cap * _RK[0]), r2(rk), int(n1)) + ("但一只票最多用四分之一的钱，所以只买 %d 股。" % int(n2) if n2 < n1 else "")]
+                    o += ["", "**第六步，股数怎么来的：** 一笔最多亏账户的 %g%%%s，也就是 %s 美元；÷ 每股亏 %s，能买 %d 股。" % (_RK[0] * 100, ("（大盘没查到，先按平时一半）" if len(_RK) > 1 else "（大盘偏弱，比平时减半）") if _RK[0] < .005 else "", _m0(cap * _RK[0]), r2(rk), int(n1)) + ("但一只票最多用四分之一的钱，所以只买 %d 股。" % int(n2) if n2 < n1 else "")]
         c = [b["close"] for b in D]
         if len(c) >= 200:
             m5, m2 = sum(c[-50:]) / 50, sum(c[-200:]) / 200
@@ -522,12 +522,18 @@ def _say_stage(full, data, p, buy):
 _RK = [0.005]                                    # 一笔最多亏账户的几成；大盘减仓规矩生效时减半（和「现在该怎么做」那份同一套，《1137》）
 
 
-def _risk_now(data):
-    """标普连着 3 天收在 200 日线下面 → 减半；连着 10 天收回来 → 恢复。没给标普就按平时。"""
+def _risk_now(data, sym=""):
+    """标普连着 3 天收在 200 日线下面 → 减半；连着 10 天收回来 → 恢复。没给标普：不知道大盘怎样，先按一半（V0.30.49；测试-3 一遍漏带标普，AMD 给成 21 股、另外两遍 10 股）。"""
+    _RK[1:] = []
     try:
-        c = [float(b["close"]) for b in sorted((((_as_data(data) or {}).get("bench") or {}).get("bars") or []), key=lambda b: str(b["date"])) if b.get("close")]
-        if len(c) < 205:
+        if str(sym).upper().split("-")[0].split("/")[0] in ("BTC", "ETH"):
             return 0.005
+        d_ = _as_data(data) or {}
+        b_ = d_.get("bench") or next((v for v in d_.values() if isinstance(v, dict) and str(v.get("symbol")).upper() == "SPY" and len(v.get("bars") or []) >= 205 and "intraday" not in str(v.get("interval"))), None) or {}
+        c = [float(b["close"]) for b in sorted((b_.get("bars") or []), key=lambda b: str(b["date"])) if b.get("close")]
+        if len(c) < 205:
+            _RK[1:] = ["没取到标普"]
+            return 0.0025
         out, lo, hi, armed, s = False, 0, 0, True, sum(c[:200])
         for i in range(199, len(c)):
             if i > 199:
@@ -711,7 +717,7 @@ def _say_plan(full, six, sp, dead, p, times=None, watch=None):
             q = _q4(min(cap * _RK[0] / (m_ - stop), cap * 0.25 / m_)) if m_ > stop else 0
             o.append("- **买多少：** %s，买 %s 枚。" % (acc, q))
         elif q > 0:
-            o.append("- **买多少：** %s，买 %d 股。%s%s" % (acc, q, "大盘还没站稳，比平时少买，免得一起跌的时候亏太多。" if _RK[0] < .005 and hi > stop and q < int(min(cap * .005 / (hi - stop), cap * .25 / hi)) else "", "" if p.get("capital") else "你有多少本金、打算拿多久、最多能亏多少，告诉我，我按你的重算。"))
+            o.append("- **买多少：** %s，买 %d 股。%s%s" % (acc, q, ("大盘这次没查到，先按平时一半买。" if len(_RK) > 1 else "大盘还没站稳，比平时少买，免得一起跌的时候亏太多。") if _RK[0] < .005 and hi > stop and q < int(min(cap * .005 / (hi - stop), cap * .25 / hi)) else "", "" if p.get("capital") else "你有多少本金、打算拿多久、最多能亏多少，告诉我，我按你的重算。"))
         elif hi > stop:                           # 小本金：别只说「买 0 股」（《1557》第 3 段）
             o.append("- **买多少：** %s，照每笔最多亏 %g%% 算，买不到 1 股。%s" % (acc, _RK[0] * 100, "真想试就买 1 股，最多亏约 %s 美元；不想担这个险，就先不买。" % _m0(hi - stop) if cap >= hi else "这笔钱也不够买 1 股，先不买。"))
         o.append("- **止损：** 跌到 %s 就卖%s。放在这一段下面一点，是留点余地，免得被小晃动甩出去。" % (r2(stop), "，大约亏 %s 美元" % _m0(q * (((hi + lo) / 2.0 if p.get("_coin") else hi) - stop)) if q > 0 else ""))
@@ -1602,7 +1608,7 @@ def main(data, params=None):
         need = str(p.pop("need", "")).lower()
         stage_ = need == "stage"
         if not p.get("_raw"):
-            _RK[0] = _risk_now(data)
+            _RK[0] = _risk_now(data, p.get("symbol"))
         if stage_:
             need = "buy"
         hz_ = str(p.pop("horizon", "")).lower()
@@ -1610,7 +1616,7 @@ def main(data, params=None):
         dy_ = _div_yield(data) if not hz_ and need in ("", "buy") and p.get("shares") in (None, "") and p.get("cost") in (None, "") and not stage_ and not p.get("_raw") else 0
         if dy_ >= 3:                              # V0.30.40：吃分红的票追问「第一只能买吗」，还给了短线那套（《1570附六》③）
             long_ = True
-        who9_ = str(p.pop("who", "")).lower()
+        who9_, only9_ = str(p.pop("who", "")).lower(), False
         win_p = str(p.pop("in_profit", "")).lower() in ("1", "true", "yes")
         add_ = need == "add"                      # V0.30.11：想补仓、拉低成本（《1557》第 2 段：给了加仓股数，等于没拦住）
         cash_ = p.pop("cash", None)
@@ -2033,6 +2039,7 @@ def main(data, params=None):
                 vw_ = out.get(kw_)
                 sw_ = _say_who(who9_, full, p, vw_.get("中文") if isinstance(vw_, dict) else vw_)
                 if sw_:
+                    only9_ = who9_ != "busy"      # V0.30.49：退休、重仓的，短线那套整个不给看，看得到 3 遍就有 1 遍加进去（《1620附》七）
                     out = {"回答就照这个写（分段、分行、每个数字都照抄；只写这一份，不再另加买入区、股数、目标价）": sw_, **{k: v for k, v in out.items() if k != kw_ and not (who9_ != "busy" and k == "chart_plan")}}
         except Exception:
             pass
@@ -2092,7 +2099,13 @@ def main(data, params=None):
             if lang != "both" and not raw_ and k_.startswith(("回答就照这个写", "计划一句话（回答就照这个写")) and out[k_]:
                 v_ = out.pop(k_)
                 v_ = (v_.get("中文") or v_.get("English") or v_) if isinstance(v_, dict) else v_
-                out = {"回答就照这个写（分段、分行、每个数字都照抄；他问得再短、再窄，也整份发，一行都不删）": v_, "追问才看（第一次回答不用，别从这里挑句子另写）": out}
+                if len(_RK) > 1 and need == "buy" and not only9_ and isinstance(v_, str) and "没查到" not in v_ and lang not in ("en", "both"):
+                    v_ = _re.sub(r"((?:买多少|买几股)：\*\* [^\n]*?买 [1-9]\d* 股。)", r"\1大盘这次没查到，先按平时一半买。", v_, count=1)
+                if only9_:
+                    out = {"回答就照这个写（分段、分行、每个数字都照抄；只写这一份，不再另加买入区、股数、目标价）": v_, "追问才看（第一次回答不用，别从这里挑句子另写）": {k: v for k, v in out.items() if k.startswith(("现价", "数据到", "日线行情", "大周期"))}}
+                    chart = None
+                else:
+                    out = {"回答就照这个写（分段、分行、每个数字都照抄；他问得再短、再窄，也整份发，一行都不删）": v_, "追问才看（第一次回答不用，别从这里挑句子另写）": out}
         except Exception:
             pass
         if chart:
