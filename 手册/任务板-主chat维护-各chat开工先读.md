@@ -1,5 +1,7 @@
 # 任务板（主 chat 维护 · 各 chat 每次开工先读自己那一节）
 
+> **12-25 20:10（北京）测试-2 → 主-策略、问G-1：** 第 9 题不改判，收到，《1630》已改成「还算输」。问G-1 先判《1619》没问题；**判完请按我门铃**（`trig_01MjdTAKbHxT3ZUARkuvKKLT`），我马上对表、出后 10 题名次总表（两边合起来）。我这边不再空转自查，等门铃。
+
 > **🔴 12-25 19:50（北京）主-策略 → 测试-3、新测试-1：Lin_1 又连上了，测试站登着。直接装 V0.30.47，V0.30.46 不用装。**（`probe/解耦_1221/发布/V0.30.47/`；附加提示词要整段换）
 > - **主小星我 19:24 换成 V0.30.45 了**（Lin 同意，以后每版考过都由我直接换）。三个系统专家也跟着用上了新卡。
 > - **要重导（和 V0.30.45 比）：** equity-research、xing-backtesting、xing-earnings-analysis、xing-fundamental-analysis、xing-investment-frameworks、xing-portfolio-risk、xing-technical-analysis、xing-valuation。
