@@ -23,7 +23,8 @@ display_description: 整个持仓怎么调、每只留多少、最多亏多少
  "datasets":[{"key":"market_NVDA","symbol":"NVDA","interval":"1d","include_actions":true,"include_quote":true,"start_date":"<一年前>","end_date":"<美东今天>"},
              {"key":"intraday_NVDA","symbol":"NVDA","interval":"5min","include_actions":true,"start_date":"<三个月前>","end_date":"<最近一个已收盘的交易日>"},
              {"key":"market_TSLA","symbol":"TSLA","interval":"1d","include_actions":true,"include_quote":true,"start_date":"<一年前>","end_date":"<美东今天>"},
-             {"key":"intraday_TSLA","symbol":"TSLA","interval":"5min","include_actions":true,"start_date":"<三个月前>","end_date":"<最近一个已收盘的交易日>"}],
+             {"key":"intraday_TSLA","symbol":"TSLA","interval":"5min","include_actions":true,"start_date":"<三个月前>","end_date":"<最近一个已收盘的交易日>"},
+             {"key":"bench","symbol":"SPY","interval":"1d","start_date":"<一年前>","end_date":"<最近一个已收盘的交易日>"}],
  "source_skill_files":["skills/xing-portfolio-risk/scripts/multi_levels.py"],
  "params_json":"<见下>"}
 ```

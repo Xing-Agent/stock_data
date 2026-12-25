@@ -33,6 +33,14 @@ ALIAS = {"EarningsPerShareDiluted": ("DilutedEPS", "EarningsPerShareDiluted"), "
 ALLOWED = {"searched", "target", "mode", "symbols", "consensus", "actual_eps", "guidance", "release", "market_cap", "lang"}
 
 
+import re as _re9
+
+
+def _pct_words(q):
+    """指引常写成「增长 8% 到 11%」，那种区间是算出来的，原文里没有现成的钱数。"""
+    return bool(_re9.search(r"%|percent|％", q))
+
+
 def _f(x):
     try:
         return float(x)
@@ -619,13 +627,26 @@ def main(data=None, params=None):
             if mode == "earnings":
                 c = (p.get("consensus") or {}).get(s) or {}
                 g_ = (p.get("guidance") or {}).get(s) or {}
-                _web = lambda x: str(x.get("url") or "").startswith("http")
-                nosrc = [n_ for n_, x_ in (("市场预期", c), ("下季指引", g_)) if x_ and not _web(x_)]   # V0.30.25：小星没检索就自己填了预期（《1580》）；没有网页链接的一律不收
-                if not _web(c):
+                def _web(x, *keys):               # V0.30.45：B-1225-23，没检索也写出了预期，4 遍数还不一样；光看有没有链接拦不住，要交网页原文，原文里得真有这个数
+                    q_ = str(x.get("quote") or "")
+                    if not str(x.get("url") or "").startswith("http") or len(q_) < 12:
+                        return False
+                    ns = [float(v.replace(",", "")) for v in _re9.findall(r"\d[\d,]*\.?\d*", q_) if v.replace(",", "").replace(".", "")]
+                    for k_ in keys:
+                        v_ = x.get(k_)
+                        for w_ in (v_ if isinstance(v_, (list, tuple)) else [v_]):
+                            w_ = _f(w_)
+                            if w_ is None or k_ == "next_q_revenue" and _pct_words(q_):
+                                continue
+                            if not any(abs(n_ * m_ - w_) <= abs(w_) * .006 for n_ in ns for m_ in (1, 100, 1000, .001, 1e-6)):
+                                return False
+                    return True
+                nosrc = [n_ for n_, x_ in (("市场预期", c), ("下季指引", g_)) if x_ and not _web(x_, *(("revenue", "eps") if x_ is c else ("next_q_revenue",)))]   # V0.30.25：小星没检索就自己填了预期（《1580》）；没有网页链接的一律不收
+                if not _web(c, "revenue", "eps"):
                     c = {}
                 if not c and p.get("searched") not in (True, "true", 1) and not en and len(syms) == 1:   # V0.30.25：先出整份，它就不去检索了（V0.30.19～24 财报题次次没有预期）
                     return {"还差一步，先别回答": "超没超预期、下季指引，只能靠公开检索，程序里没有。现在调两次 平台的联网检索（类型 news），这一步只检索、不跑程序：①「%s latest quarter earnings beat estimates EPS revenue consensus」②「%s earnings guidance next quarter revenue gross margin」。" % (s, s),
-                            "检索完再调一次这个程序": "同样的 datasets；params_json 里把查到的填进 actual_eps（这季实际每股收益）、consensus 和 guidance，每个都带网页链接 url，再加 \"searched\":true。真的一样都没搜到，就只加 \"searched\":true，程序给整份",
+                            "检索完再调一次这个程序": "同样的 datasets；params_json 里把查到的填进 actual_eps（这季实际每股收益）、consensus 和 guidance，每个都带网页链接 url 和网页里写这个数的那句原文 quote（原文里没有这个数，程序不收），再加 \"searched\":true。真的一样都没搜到，就只加 \"searched\":true，程序给整份",
                             "已经取到": "营收 %s 百万美元、每股收益 %s（数是好的，整份等下一次调用给）" % (o.get("营收（百万美元）"), o.get("稀释每股收益"))}
                 ae = _f((p.get("actual_eps") or {}).get(s))
                 if ae is None:
@@ -640,13 +661,15 @@ def main(data=None, params=None):
                 else:
                     o["缺"].append("市场预期（没传 consensus）")
                     # V0.30.3：苹果那题两版都答「没核实到预期，不能判断超没超」（《1518》《1540》第 11 题）
-                    res["写之前先补一次（只补这一次）"] = "公开检索「%s 最近这季 earnings beat estimates EPS revenue consensus」，发布当天的新闻里就有实际和预期；拿到后第一句直接写超没超预期、营收和每股收益各超多少，不用重跑程序" % s
+                    res["写之前先补一次（只补这一次）"] = "公开检索「%s 最近这季 earnings beat estimates EPS revenue consensus」，发布当天的新闻里就有实际和预期；拿到后带上链接和原文（quote）再调一次程序，由程序算超了多少；没查到就照实写没查到，不许自己写一个数" % s
                 if ae is not None:
                     o["稀释每股收益"] = ae
                 o["和预期比"] = vs or "没传预期，不能说超没超预期"
-                g = g_ if _web(g_) else {}
+                g = dict(g_) if _web(g_, "next_q_revenue") else {}
+                if g and not _web(g, "consensus_next_q_revenue"):   # 指引和预期常在两篇里：预期对不上原文，只去掉「比预期」那一截
+                    g.pop("consensus_next_q_revenue", None)
                 if nosrc:
-                    res["这几样没给网页链接，没采用"] = "、".join(nosrc) + "：先公开检索，拿检索结果里的数写进回答并注明来源；搜不到就写没查到，不许凭印象填"
+                    res["这几样没采用"] = "、".join(nosrc) + "：没给网页链接和网页里的那句原文（quote），或者原文里没有这个数。先公开检索再填；搜不到就写没查到，不许凭印象写"
                 rng = g.get("next_q_revenue")
                 if isinstance(rng, (list, tuple)) and rng:
                     mid = sum(_f(x) for x in rng) / len(rng)
@@ -679,12 +702,12 @@ def main(data=None, params=None):
                 try:
                     has = isinstance(vs, dict) and (vs.get("营收比预期") or vs.get("每股收益比预期"))
                     yi = lambda x: "%.1f 亿美元" % (float(x) / 100.0) if x is not None else "—"
-                    L = ["**（一句话下结论：超没超预期、超了多少，这季好不好。没查到预期，就按同比和下季指引下结论，不写「无法判断」）**", "", "- **营收：** %s，同比 %s%s" % (yi(o.get("营收（百万美元）")), _s(o.get("营收同比")), "，比预期 %s" % vs["营收比预期"] if has and vs.get("营收比预期") else "，预期（补查后写）"),
-                         "- **每股收益：** %s%s%s" % (o.get("稀释每股收益", "（补查后写）"), "，去年同季 %s" % o["稀释每股收益去年同季"] if o.get("稀释每股收益去年同季") is not None else "", "，比预期 %s" % vs["每股收益比预期"] if has and vs.get("每股收益比预期") else "，预期（补查后写）"),
+                    L = ["**（一句话下结论：超没超预期、超了多少，这季好不好。没查到预期，就按同比和下季指引下结论，不写「无法判断」）**", "", "- **营收：** %s，同比 %s%s" % (yi(o.get("营收（百万美元）")), _s(o.get("营收同比")), "，比预期 %s" % vs["营收比预期"] if has and vs.get("营收比预期") else "，市场预期没查到"),
+                         "- **每股收益：** %s%s%s" % (o.get("稀释每股收益", "（补查后写）"), "，去年同季 %s" % o["稀释每股收益去年同季"] if o.get("稀释每股收益去年同季") is not None else "", "，比预期 %s" % vs["每股收益比预期"] if has and vs.get("每股收益比预期") else "，市场预期没查到"),
                          "- **毛利率：** %s" % ("%s%%%s" % (o["毛利率"], "，去年同季 %s%%" % o["毛利率去年同季"] if o.get("毛利率去年同季") is not None else "") if o.get("毛利率") is not None else "没取到（补查后写；公司不单列就说不单列）"),
-                         "- **下一季怎么说：** （公司给的指引：营收增长多少、毛利率多少，比市场预期高还是低、比这季好还是差。这一条常常比当季数更要紧）",
+                         "- **下一季怎么说：** " + ("（公司给的指引：营收增长多少、毛利率多少，比市场预期高还是低、比这季好还是差。只写查到的）" if o.get("指引") else "这次没查到公司的指引。"),
                          "- **股价反应：** %s" % ("财报后 %s 收盘 %s" % (rr["看的交易日"], rr["涨跌"]) if rr and rr.get("涨跌") else "（没取到就写没取到）"),
-                         ] + (["- **数从哪来：** 市场预期来自%s%s。" % (vs["预期来源"], ("；下季指引来自" + str(g["source"])) if g.get("source") else "")] if isinstance(vs, dict) and vs.get("预期来源") else []) + [
+                         ] + (["- **数从哪来：** 营收和利润来自公司财报；市场预期来自 [%s](%s)%s。" % (vs["预期来源"], c.get("url"), ("；下季指引来自 [%s](%s)" % (g["source"], g.get("url"))) if g.get("source") else "")] if isinstance(vs, dict) and vs.get("预期来源") else ["- **数从哪来：** 营收和利润来自公司财报。市场预期这次没查到，所以不说超没超预期。"]) + [
                          "", "**拉动的是：** （哪块业务，一句话）", "**要小心的是：** （最大的疑点：下季毛利率往下、哪块业务放慢、利润里有没有一次性的钱，一句话）"]
                     o["回答就照这个写（分段、分行照抄；括号里的你来填，数字一个不改）"] = "\n".join(L)
                 except Exception:

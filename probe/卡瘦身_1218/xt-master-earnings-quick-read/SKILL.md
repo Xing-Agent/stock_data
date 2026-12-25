@@ -17,7 +17,7 @@ description: 财报速读。用户问「这季财报到底好不好」「是真�
 **第 1 轮（调 平台的联网检索，类型 news，2 次一起发）**：搜「公司名 最新季度 earnings results guidance」和「公司名 季度 revenue EPS consensus estimates」，从发布前后的报道和公司公告里取 4 样：**发布日期和盘前 / 盘后**、**发布前的一致预期**（营收、每股收益）、**下季营收指引区间**、**下季营收的市场预期**。每样记来源和日期；**「实际多少、预期多少」发布当天的新闻里几乎都有（搜「公司名 earnings beat estimates EPS revenue」），第一轮没有就换这句再搜一次**；还取不到的才不传，程序会说缺什么。平台给的预期要是发布后的快照，以检索到的发布前数为准。
 
 🔴 **「比预期高多少」只认一套预期：财报发布当天的报道里写的那个，写明是谁的数。** 平台的一致预期工具给的是现在对以后的预测，不拿来比已经发的这一季；换一套，同一季两次会答出两个数。
-🔴 **预期和指引只能填这次检索到的数，`url` 填那个网页的链接。没检索就不许填，凭印象写的数程序不收。**
+🔴 **预期和指引只能填这次检索到的数，`url` 填那个网页的链接。`quote` 抄网页里写这个数的那句原文。没检索就不许填；原文里没有这个数，程序不收。没查到就写「这次没查到市场预期」，不说超没超。**
 
 **第 2 轮：只调一次 `execute_python`**，`code` 永远是这三行：
 ```
@@ -25,16 +25,16 @@ description: 财报速读。用户问「这季财报到底好不好」「是真�
  "datasets":[{"key":"fin_<代码>","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"NetIncome","basis":"ttm"},{"metric":"OperatingCashFlow","basis":"ttm"},{"metric":"CapitalExpenditures","basis":"ttm"}]},
              {"key":"finq_<代码>","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"quarterly","period_count":5},{"metric":"NetIncome","basis":"quarterly","period_count":5},{"metric":"GrossProfit","basis":"quarterly","period_count":5},{"metric":"OperatingIncome","basis":"quarterly","period_count":5},{"metric":"ShareBasedCompensation","basis":"quarterly","period_count":5}]},
              {"key":"market_<代码>","symbol":"<代码>","interval":"1d","include_actions":true,"start_date":"<半年前>","end_date":"<最近一个已收盘的交易日>"}],
- "params_json":"{\"actual_eps\":{\"<代码>\":<美元>},\"consensus\":{\"<代码>\":{\"revenue\":<百万美元>,\"eps\":<美元>,\"source\":\"…\",\"url\":\"<检索结果里的网页链接>\",\"date\":\"…\"}},\"guidance\":{\"<代码>\":{\"next_q_revenue\":[<低>,<高>],\"consensus_next_q_revenue\":<百万美元>,\"source\":\"…\",\"url\":\"<检索结果里的网页链接>\"}},\"release\":{\"<代码>\":{\"date\":\"<发布日>\",\"timing\":\"盘后\"}},\"lang\":\"zh\"}",
+ "params_json":"{\"actual_eps\":{\"<代码>\":<美元>},\"consensus\":{\"<代码>\":{\"revenue\":<百万美元>,\"eps\":<美元>,\"source\":\"…\",\"url\":\"<检索结果里的网页链接>\",\"quote\":\"<网页里写这些数的原文>\",\"date\":\"…\"}},\"guidance\":{\"<代码>\":{\"next_q_revenue\":[<低>,<高>],\"consensus_next_q_revenue\":<百万美元>,\"source\":\"…\",\"url\":\"<检索结果里的网页链接>\",\"quote\":\"<原文>\"}},\"release\":{\"<代码>\":{\"date\":\"<发布日>\",\"timing\":\"盘后\"}},\"lang\":\"zh\"}",
  "source_skill_files":["skills/xt-master-earnings-quick-read/scripts/fin_run.py"]}
 ```
 - **平台说参数不合格（is not valid under any of the given schemas）：多半是抄漏了一个字段（最常漏 `"type":"financial"`），对着上面补齐、原样再发一次**，不改指标、不换别的工具。毛利没取到的公司（比如亚马逊）写「这家公司不单列毛利」，看营业利润率。
 - 🔴 **每股收益用检索到的公司公告数**，填进 `actual_eps`：`{\"<代码>\":<美元>}`，写明来源；去年同季的也在同一篇公告里。报 `data_unavailable` 就去掉 `finq_` 里的 `ShareBasedCompensation`，原样再发一次。
-- 🔴 **每股收益的预期、营收的预期、下季指引，本来就只能靠检索，程序里没有。** 所以第 1 轮的两次检索一定要做；发布已经过去几周，新闻里一定有，没搜到就换公司英文名加「Q4 results EPS estimate guidance gross margin」再搜一次。**不许以「没核实到预期、每股收益、指引」收尾。**
+- 🔴 **每股收益的预期、营收的预期、下季指引，本来就只能靠检索，程序里没有。** 所以第 1 轮的两次检索一定要做；发布已经过去几周，新闻里一定有，没搜到就换公司英文名加「Q4 results EPS estimate guidance gross margin」再搜一次。
 - 🔴 **一次最多要 6 期，再多整单退回；每股收益叫 `DilutedEPS`，只能按年要，按季平台不给。** 程序会用净利润除以股数补出最近四季的每股收益。单独用财务工具取数时，不要按最近四季（ttm）要，它只认 ROIC；要最近一期就按季取。
 - 🔴 按季的（`finq_`）必须单放一份，和按年放一起平台会整单退。行情这份不带 `include_quote`。
 - 营收、净利润、同比、环比、净利率、超没超预期、指引中值比预期、财报后股价涨跌，**全照程序给的数写，一个不改**；程序没给的（毛利率、分业务）用检索到的公司公告数，写来源。
-- 程序说缺什么，就照实说缺什么；**不拿「比去年好」冒充「超预期」**。同一段对话后面查到了，要明说前面说错了。
+- 「数从哪来」那行照抄，链接留着。程序说缺什么，就照实说缺什么；**不拿「比去年好」冒充「超预期」**。同一段对话后面查到了，要明说前面说错了。
 - 追问（「指引呢」「股价怎么反应」）用已经取到的，不重取。
 - 🔴 **整题只有这两轮。** 不调电话会文字稿、文档库、取证、单项财务工具、一致预期工具，不重跑程序——营收、净利、毛利率、营业利润率、每股收益、同比环比程序都给了。用户追问管理层原话、分业务细节，才再查一次。
 

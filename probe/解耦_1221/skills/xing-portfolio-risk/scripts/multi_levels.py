@@ -1055,12 +1055,12 @@ def _coin_block(full, out, capital, coins, cost):
             if len(zone) == 2 and st:
                 mid, stop = sum(zone) / 2.0, float(st[0])
                 if mid > stop:
-                    q = min(cap * 0.005 / (mid - stop), cap * 0.25 / mid)
+                    q = min(cap * _RK[0] / (mid - stop), cap * 0.25 / mid)
                     o["等回踩那套"] = {"按区间中间价": r2(mid), "止损": r2(stop), "数量": _q4(q)}
                     zh.append("等回踩那套：按区间中间价 %s 进、止损 %s，这笔最多亏本金的 0.5%%、单只不超过 25%%，约 %s 枚。" % (r2(mid), r2(stop), _q4(q)))
                     en.append("Pullback plan: entering near %s with the stop at %s, at 0.5%% risk and a 25%% cap, about %s coins." % (r2(mid), r2(stop), _q4(q)))
         if isinstance(bo, dict) and bo.get("突破位") and bo.get("止损") and bo["突破位"] > bo["止损"]:
-            q = min(cap * 0.005 / (bo["突破位"] - bo["止损"]), cap * 0.25 / bo["突破位"])
+            q = min(cap * _RK[0] / (bo["突破位"] - bo["止损"]), cap * 0.25 / bo["突破位"])
             o["突破那套"] = {"满的": _q4(q), "先上": _q4(q / 2), "回踩不破再加": _q4(q / 2)}
             zh.append("突破那套：收盘站上 %s 才算，满的约 %s 枚，先上 %s 枚，回踩不破再加 %s 枚。" % (bo["突破位"], _q4(q), _q4(q / 2), _q4(q / 2)))
             en.append("Breakout plan: only on a close above %s; full size about %s coins, %s first and %s on a retest that holds." % (bo["突破位"], _q4(q), _q4(q / 2), _q4(q / 2)))
@@ -1189,13 +1189,13 @@ def _plan_full(full, six, p):
         cap = float(p.get("capital") or 100000)
     except Exception:
         cap = 100000.0
-    q = int(min(cap * 0.005 / (hi - stop), cap * 0.25 / hi)) if hi > stop else 0
+    q = int(min(cap * _RK[0] / (hi - stop), cap * 0.25 / hi)) if hi > stop else 0
     mid = [r2(x[0]) for x in sorted(_first(full, "上方阻力") or [], key=lambda v: v[0]) if hi + (hi - stop) < x[0] < tgt - 0.5 * float(full.get("ATR14") or 0)]
     zh = "等回踩：等 %s 到 %s 一带，1 小时线跌不动了、开始往上走再进。为什么等这里：从%s低点 %s 涨到%s高点 %s，这一带是涨幅%s的位置，回得够、又没走坏。" % (
         r2(hi), r2(lo), _md(a0.get("日期")), r2(a0["价位"]), _md(b0.get("日期")), r2(b0["价位"]), how)
     zh += "止损 %s，在这一带下面再留点余地，免得被小晃动扫掉。" % r2(stop)
     if q > 0:
-        zh += "按 %s美元本金、这笔最多亏 0.5%%，买 %d 股，错了亏约 %d 美元。" % (("%g 万" % (cap / 10000.0)), q, round(q * (hi - stop)))
+        zh += "按 %s美元本金、这笔最多亏 %g%%，买 %d 股，错了亏约 %d 美元。" % (("%g 万" % (cap / 10000.0)), _RK[0] * 100, q, round(q * (hi - stop)))
     zh += "第一目标 %s（前面那个高点），到了先卖一半，剩下的止损挪到买入价。" % r2(tgt)
     if mid:
         zh += "中途 %s 有压力，冲不过去可以先收三分之一。" % mid[0]
@@ -1340,9 +1340,9 @@ def _say_why(full, data, p, coin=False, held=""):
             except Exception:
                 cap = 100000.0
             if not coin:
-                n1, n2 = cap * 0.005 / rk, cap * 0.25 / hi
+                n1, n2 = cap * _RK[0] / rk, cap * 0.25 / hi
                 if int(min(n1, n2)) > 0:
-                    o += ["", "**第六步，股数怎么来的：** 一笔最多亏账户的 0.5%%，也就是 %s 美元；÷ 每股亏 %s，能买 %d 股。" % (_m0(cap * 0.005), r2(rk), int(n1)) + ("但一只票最多用四分之一的钱，所以只买 %d 股。" % int(n2) if n2 < n1 else "")]
+                    o += ["", "**第六步，股数怎么来的：** 一笔最多亏账户的 %g%%%s，也就是 %s 美元；÷ 每股亏 %s，能买 %d 股。" % (_RK[0] * 100, "（大盘偏弱，比平时减半）" if _RK[0] < .005 else "", _m0(cap * _RK[0]), r2(rk), int(n1)) + ("但一只票最多用四分之一的钱，所以只买 %d 股。" % int(n2) if n2 < n1 else "")]
         c = [b["close"] for b in D]
         if len(c) >= 200:
             m5, m2 = sum(c[-50:]) / 50, sum(c[-200:]) / 200
@@ -1513,6 +1513,32 @@ def _say_stage(full, data, p, buy):
     return "\n".join(o + ["", "**记住一句：** 大方向决定敢不敢买，小方向决定哪天买。"])
 
 
+_RK = [0.005]                                    # 一笔最多亏账户的几成；大盘减仓规矩生效时减半（和「现在该怎么做」那份同一套，《1137》）
+
+
+def _risk_now(data):
+    """标普连着 3 天收在 200 日线下面 → 减半；连着 10 天收回来 → 恢复。没给标普就按平时。"""
+    try:
+        c = [float(b["close"]) for b in sorted((((_as_data(data) or {}).get("bench") or {}).get("bars") or []), key=lambda b: str(b["date"])) if b.get("close")]
+        if len(c) < 205:
+            return 0.005
+        out, lo, hi, armed, s = False, 0, 0, True, sum(c[:200])
+        for i in range(199, len(c)):
+            if i > 199:
+                s += c[i] - c[i - 200]
+            m = s / 200.0
+            lo, hi = (lo + 1 if c[i] < m else 0), (hi + 1 if c[i] > m else 0)
+            if hi and not out:
+                armed = True
+            if not out and armed and lo >= 3:
+                out = True
+            elif out and hi >= 10:
+                out, armed = False, True
+        return 0.0025 if out else 0.005
+    except Exception:
+        return 0.005
+
+
 def _say_who(who, full, p, plan):
     """问同一只票，四种人不能拿同一张单子（V0.30.44，《1620附》五：退休的拿到短线单，没空的还叫他看 1 小时图）。Lin 12-25：养老钱单只最多一成。"""
     px = _px(full)
@@ -1644,7 +1670,7 @@ def _say_plan(full, six, sp, dead, p, times=None, watch=None):
         if len(z) != 2 or not s or not t:
             return None
         hi, lo, stop, tgt = max(z), min(z), s[0], t[0]
-        q = int(min(cap * 0.005 / (hi - stop), cap * 0.25 / hi)) if hi > stop else 0
+        q = int(min(cap * _RK[0] / (hi - stop), cap * 0.25 / hi)) if hi > stop else 0
         a_ = float(full.get("ATR14") or 0)
         mid = [r2(x[0]) for x in sorted(_first(full, "上方阻力") or [], key=lambda v: v[0]) if hi + (hi - stop) < x[0] < tgt - 0.5 * a_]
         half = {0.382: "四成到六成", 0.5: "一半多一点", 0.618: "六成"}.get(lp.get("从哪一档起等"), "一半左右")
@@ -1653,12 +1679,12 @@ def _say_plan(full, six, sp, dead, p, times=None, watch=None):
              ("- **在哪买：** 等它跌到 %s～%s 这一段。到了也先看 1 小时图，跌不动了、开始往上走，再买。" % (r2(lo), r2(hi))) if px > hi else ("- **在哪买：** 就在 %s～%s 这一段。先看 1 小时图，跌不动了、开始往上走，再买。" % (r2(lo), r2(hi)))]
         if p.get("_coin"):
             m_ = (hi + lo) / 2.0
-            q = _q4(min(cap * 0.005 / (m_ - stop), cap * 0.25 / m_)) if m_ > stop else 0
+            q = _q4(min(cap * _RK[0] / (m_ - stop), cap * 0.25 / m_)) if m_ > stop else 0
             o.append("- **买多少：** %s，买 %s 枚。" % (acc, q))
         elif q > 0:
-            o.append("- **买多少：** %s，买 %d 股。" % (acc, q))
+            o.append("- **买多少：** %s，买 %d 股。%s" % (acc, q, "大盘还没站稳，比平时少买。" if _RK[0] < .005 and hi > stop and q < int(min(cap * .005 / (hi - stop), cap * .25 / hi)) else ""))
         elif hi > stop:                           # 小本金：别只说「买 0 股」（《1557》第 3 段）
-            o.append("- **买多少：** %s，照每笔最多亏 0.5%% 算，买不到 1 股。%s" % (acc, "真想试就买 1 股，最多亏约 %s 美元；不想担这个险，就先不买。" % _m0(hi - stop) if cap >= hi else "这笔钱也不够买 1 股，先不买。"))
+            o.append("- **买多少：** %s，照每笔最多亏 %g%% 算，买不到 1 股。%s" % (acc, _RK[0] * 100, "真想试就买 1 股，最多亏约 %s 美元；不想担这个险，就先不买。" % _m0(hi - stop) if cap >= hi else "这笔钱也不够买 1 股，先不买。"))
         o.append("- **止损：** 跌到 %s 就卖%s。放在这一段下面一点，是留点余地，免得被小晃动甩出去。" % (r2(stop), "，大约亏 %s 美元" % _m0(q * (((hi + lo) / 2.0 if p.get("_coin") else hi) - stop)) if q > 0 else ""))
         o.append("- **赚了怎么办：** 涨到 %s 先卖一半，剩下的把止损提到你的买入价。%s" % (r2(tgt), "中间 %s 附近可能会卡一下，过不去可以先收三分之一。" % mid[0] if mid else ""))
         if px > hi and tgt > 0 and stop < px:
@@ -1725,7 +1751,7 @@ def _say_plan_en(full, six, sp, dead, p, times=None, watch=None):
         if len(z) != 2 or not s or not t:
             return None
         hi, lo, stop, tgt = max(z), min(z), s[0], t[0]
-        q = int(min(cap * 0.005 / (hi - stop), cap * 0.25 / hi)) if hi > stop else 0
+        q = int(min(cap * _RK[0] / (hi - stop), cap * 0.25 / hi)) if hi > stop else 0
         o = [("**Don't buy yet. Let it come down a bit.** Price now: %s." if px > hi else "**It's in the buy area, but wait until it stops falling.** Price now: %s.") % r2(px) + tr, "", "**How to buy**",
              "- **Where:** %s–%s. Once it's there, check the 1-hour chart and buy only after it stops falling and turns up." % (r2(lo), r2(hi))]
         if q > 0:
@@ -1993,7 +2019,7 @@ def _say_add(full, shares, cost, cash, capital, asm):
                 hi, lo = max(z), min(z)
                 L.append("- **在哪加：** %s %s～%s 这一段。先看 1 小时图，跌不动了、开始往上走，再加。" % ("等它跌到" if px > hi else "就在", r2(lo), r2(hi)))
                 base = tot or 100000.0
-                q = int(min(base * .005 / (hi - s[0]), max(0.0, base * .25 - n * px) / max(hi, px), (cash if cash is not None else 1e18) / hi))
+                q = int(min(base * _RK[0] / (hi - s[0]), max(0.0, base * .25 - n * px) / max(hi, px), (cash if cash is not None else 1e18) / hi))
                 if q > 0:
                     L.append("- **加多少：** 最多 %d 股（%s）。加完这一只占 %.0f%%，不超过四分之一。" % (q, "按你的 %s美元算" % ("%g 万" % round(base / 1e4, 2)) if tot else "按 10 万美元的账户算", (n + q) * px / base * 100))
                 L.append("- **加的这笔止损：** 跌到 %s 就卖掉加的这部分。" % r2(s[0]))
@@ -2436,7 +2462,7 @@ def _breakout(full, cap):
         zh += "举个例子：每 10 万本金、这笔最多亏 0.5%%、单只不超过 25%%，满的约 %d 股：先上 %d 股，回踩不破再加 %d 股。" % (ex_n, ex_n // 2, ex_n - ex_n // 2)
         en += " For scale: per $100,000 of capital at 0.5%% risk and a 25%% cap, the full size is about %d shares: %d first, %d on the retest." % (ex_n, ex_n // 2, ex_n - ex_n // 2)
     if cap and cap > 0:
-        full_n = int(cap * 0.005 // a) if a > 0 else 0
+        full_n = int(cap * _RK[0] // a) if a > 0 else 0
         full_n = min(full_n, int(cap * 0.25 // lvl))          # 单只最多占账户 25%（Lin 定的默认上限）
         o["按本金算的股数"] = {"满的": full_n, "先上": full_n // 2, "回踩不破再加": full_n - full_n // 2}
         zh += "按你的本金 %s、这笔最多亏 0.5%%、单只不超过账户 25%% 算，满的是约 %d 股：先上 %d 股，回踩不破再加 %d 股。" % (_money(cap), full_n, full_n // 2, full_n - full_n // 2)
@@ -2546,6 +2572,8 @@ def main(data, params=None):
         p = dict(p) if isinstance(p, dict) else {}
         need = str(p.pop("need", "")).lower()
         stage_ = need == "stage"
+        if not p.get("_raw"):
+            _RK[0] = _risk_now(data)
         if stage_:
             need = "buy"
         hz_ = str(p.pop("horizon", "")).lower()
@@ -3080,7 +3108,7 @@ def _sub(data, sym):
     mk, it = g("market"), g("intraday")
     if mk is None:
         return None
-    return {"market": mk, **({"intraday": it} if it is not None else {})}
+    return {"market": mk, **({"intraday": it} if it is not None else {}), **({"bench": d["bench"]} if d.get("bench") else {})}
 
 
 def _blk(o, prefix):

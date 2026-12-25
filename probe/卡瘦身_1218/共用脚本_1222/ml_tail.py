@@ -25,7 +25,7 @@ def _sub(data, sym):
     mk, it = g("market"), g("intraday")
     if mk is None:
         return None
-    return {"market": mk, **({"intraday": it} if it is not None else {})}
+    return {"market": mk, **({"intraday": it} if it is not None else {}), **({"bench": d["bench"]} if d.get("bench") else {})}
 
 
 def _blk(o, prefix):
