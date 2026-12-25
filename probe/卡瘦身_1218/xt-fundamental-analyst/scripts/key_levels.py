@@ -1084,7 +1084,7 @@ def _coin_block(full, out, capital, coins, cost):
                 pnl = (px - c_) * coins
                 t += "、成本 %s，现价 %s，浮动%s约 %s（%+.1f%%）" % (r2(c_), r2(px), "盈利" if pnl >= 0 else "亏损", "{:,.0f}".format(abs(pnl)), (px / c_ - 1) * 100)
             t += "%s：涨到 %s 先卖 %s 枚，剩下 %s 枚的止损挪到 %s；" % ("，是照计划买的，止损沿用计划那一条" if plan_ else "", up, half, half, trail)
-            t += ("收盘跌破 %s 先走 %s 枚，再跌破 %s 剩下的全走。" % (line, half, void)) if void else (("收盘跌破 %s，%s 枚全走。" if by_close else "盘中跌到 %s，%s 枚全走。") % (line, coins))
+            t += ("收盘跌破 %s 先走 %s 枚，再跌破 %s 剩下的全走。" % (line, half, void)) if void else (("收盘跌破 %s，手里剩多少全走。" if by_close else "盘中跌到 %s，手里剩多少全走。") % line)
             if plan_ and px <= line:
                 t += "现价 %s 已经在这条止损下面，按计划这笔该走了。" % r2(px)
             zh.append(t)
@@ -2169,7 +2169,7 @@ def _holding(full, shares, cost, capital=0):
         exit_px = void
     else:
         o["往下"] = {"收盘跌破": line, "全走": n, "想分两步": "先走 %d 股；之后反抽站不回 %s，再走剩下 %d 股" % (half, sup1 if sup1 is not None else line, rest)}
-        dn_zh = "收盘跌破 %s%s，%d 股全走。" % (line, "（最近的支撑 %s 再往下让一点）" % sup1 if isinstance(sup1, (int, float)) and sup1 > line else "", n)
+        dn_zh = "收盘跌破 %s%s，手里剩多少全走。" % (line, "（最近的支撑 %s 再往下让一点）" % sup1 if isinstance(sup1, (int, float)) and sup1 > line else "")
         dn_en = "on a daily close below %s, sell all %d." % (line, n)
         exit_px = line
     sp_ = (_first(full, "下方支撑") or [])
