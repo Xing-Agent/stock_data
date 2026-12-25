@@ -277,6 +277,11 @@ def main(data, params=None):
         except Exception:
             say = []
         o = {**({"回答就照这个写（分段、分行、每个数字都照抄）": "\n".join(say)} if say and lang != "en" else {"第一句（照写，每只减几股、留几股、现金剩多少钱，一个不少）": h_zh}), "整个仓位": {k: v for k, v in pp.items() if k not in ("中文", "English")}, "留下的每只怎么走": steps, "中文": "".join(zh), "English": " ".join(x for x in en if x)}
+        def _w_all(x):                            # V0.30.40：带着「全走 177」，小星就写成「177 股全卖」，和先卖的一半加起来超过手里的
+            if isinstance(x, dict):
+                return {k: ("手里剩多少卖多少" if k == "全走" else _w_all(v)) for k, v in x.items()}
+            return [_w_all(v) for v in x] if isinstance(x, list) else x
+        o = {k: (v if k == "chart_plan" else _w_all(v)) for k, v in o.items()}
         return _only_lang(o, "en" if lang == "en" else "zh")
     except Exception as e:
         return {"error": "没算成", "原因": type(e).__name__ + ": " + str(e)[:200], "怎么办": "照卡里的模板原样再调一次（不要自己写代码拼）；还不成就照实说这次没算出来，不编数。"}

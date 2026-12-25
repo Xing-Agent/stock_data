@@ -435,6 +435,27 @@ def _firm_line(data, sym, px):
         return ""
 
 
+def _div_yield(data):
+    """最近一年每股分红 ÷ 现价（%）。行情里没带分红就是 0，照原来的走。"""
+    try:
+        mk = (_as_data(data) or {}).get("market") or {}
+        bars = sorted((b for b in mk.get("bars") or [] if b.get("close")), key=lambda b: str(b["date"]))
+        px, last = float(bars[-1]["close"]), str(bars[-1]["date"])[:10]
+        lo = "%d%s" % (int(last[:4]) - 1, last[4:])
+        s = 0.0
+        for e in mk.get("actions") or []:
+            if "dividend" not in str(e.get("action_type", "")).lower():
+                continue
+            day = str(e.get("ex_date") or e.get("effective_date") or e.get("date") or "")[:10]
+            am = next((e[k] for k in ("cash_amount", "dividend_amount", "amount", "cash_dividend", "dividend", "value") if e.get(k)), 0)
+            if lo < day <= last:
+                s += float(am)
+        y = s / px * 100
+        return y if y < 15 else 0
+    except Exception:
+        return 0
+
+
 def _say_stage(full, data, p, buy):
     """「走到哪一步了」「日线和周线听谁的」：整份写好（V0.30.40，《1630》：小星只答了一两百字，停在道理上，没给转强线、看错线、现在怎么做）。"""
     D, px = _dbars(data), _px(full)
@@ -600,7 +621,7 @@ def _say_plan(full, six, sp, dead, p, times=None, watch=None):
         h = full["_thin"]
         b, s, t = float(h["买点"]), float(h["止损"]), float(h["第一目标"])
         return ("**现在别买，这笔不划算。**现价 %s。" % r2(px)) + ("\n\n**大方向：** " + tr if tr else "") + (
-            "\n\n**为什么不划算：** 下面能等的地方在 %s。就算等到了再买，涨到最近的压力 %s，每股只赚 %s；错了要到 %s 才走，每股得亏 %s。赚的抵不过冒的险，不做。" % (r2(b), r2(t), r2(t - b), r2(s), r2(b - s))) + (
+            "\n\n**为什么不划算：** 下面能等的地方在 %s。就算等到了再买，涨到最近的压力 %s，每股%s赚 %s；错了要到 %s 才走，每股得亏 %s。%s" % (r2(b), r2(t), "只" if t - b < b - s else "能", r2(t - b), r2(s), r2(b - s), "赚的还没亏的多，不做。" if t - b < b - s else "赚的只有亏的 %.1f 倍，它又还在跌，这点赚头太薄，不做。" % ((t - b) / (b - s)))) + (
             "\n\n**什么时候再看：** 收盘价超过 %s，说明它变强了，再来问我，我按新的走势给你算。" % watch if watch else "\n\n**什么时候再看：** 等它涨过 %s，再来问我。" % r2(t)) + "\n\n**记住一句：** 好价钱不光看便不便宜，还要看赚的够不够抵亏的。"
     if isinstance(dead, dict):
         m = _re.search(r"站回 ([0-9]+(?:\.[0-9]+)?) 上方", str(dead.get("中文", "")))
@@ -1196,8 +1217,8 @@ def _holding(full, shares, cost, capital=0):
         "默认": [{"单": "限价卖单", "价位": up, "股数": half, "怎么成交": "涨到这个价自动卖出"}],
         "保护线为什么不挂": "保护线 %s 看的是日线收盘，盘中刺破又收回来不算；挂成止损单，夜里一根针就会被扫掉。所以默认不挂，第二天看收盘再决定。" % line,
         "想睡踏实的另一种": {"单": "止损卖单", "触发价": exit_px, "股数": n, "代价": "跳空低开会按更低的价成交；盘中扫一下又涨回去的话，仓位就没了。"},
-        "中文": "挂单清单：① 限价卖单，%s，卖 %d 股（涨到自动成交）。② 保护线 %s 不挂单：它看的是日线收盘，盘中刺破又收回不算，挂了容易夜里被扫掉；明天看收盘再定。想睡得踏实的另一种：再挂一张止损卖单，触发价 %s，%d 股全卖；代价是跳空会按更低的价成交，被扫掉又涨回去也回不来。" % (up, half, line, exit_px, n),
-        "English": "Orders to leave: (1) limit sell %d shares at %s. (2) No resting order at the protective line %s: it is judged on the daily close, and an intraday spike through it does not count. If you would rather sleep easy, add a stop sell for all %d shares at %s; the cost is a worse fill on a gap and being shaken out before a rebound." % (half, up, line, n, exit_px),
+        "中文": "挂单清单：① 限价卖单，%s，卖 %d 股（涨到自动成交）。② 保护线 %s 不挂单：它看的是日线收盘，盘中刺破又收回不算，挂了容易夜里被扫掉；明天看收盘再定。想睡得踏实的另一种：再挂一张止损卖单，触发价 %s，%d 股。①和它最好设成「成交一张、另一张自动改」；券商没这功能，①成交以后马上把它改成 %d 股，不然会多卖。代价是跳空会按更低的价成交，被扫掉又涨回去也回不来。" % (up, half, line, exit_px, n, rest),
+        "English": "Orders to leave: (1) limit sell %d shares at %s. (2) No resting order at the protective line %s: it is judged on the daily close, and an intraday spike through it does not count. If you would rather sleep easy, add a stop sell for %d shares at %s, and cut it to %d as soon as (1) fills so you never oversell; the cost is a worse fill on a gap and being shaken out before a rebound." % (half, up, line, n, exit_px, rest),
     }
     try:                                          # v0.4：说了账户有多少钱，而且这一只超过单只 25%：顺手说减到多少
         cap = float(capital or 0)
@@ -1455,7 +1476,11 @@ def main(data, params=None):
         stage_ = need == "stage"
         if stage_:
             need = "buy"
-        long_ = str(p.pop("horizon", "")).lower() in ("long", "长期")
+        hz_ = str(p.pop("horizon", "")).lower()
+        long_ = hz_ in ("long", "长期")
+        dy_ = _div_yield(data) if not hz_ and need == "buy" and not stage_ and not p.get("_raw") else 0
+        if dy_ >= 3:                              # V0.30.40：吃分红的票追问「第一只能买吗」，还给了短线那套（《1570附六》③）
+            long_ = True
         win_p = str(p.pop("in_profit", "")).lower() in ("1", "true", "yes")
         add_ = need == "add"                      # V0.30.11：想补仓、拉低成本（《1557》第 2 段：给了加仓股数，等于没拦住）
         cash_ = p.pop("cash", None)
@@ -1680,7 +1705,7 @@ def main(data, params=None):
                 full["_six"], full["_sp"] = six, sp
                 zs, es = [], []
                 if th_:
-                    zs.append("现在别买，不划算：它还在跌，就算等到下面的 %s 再买，涨到 %s 每股只赚 %s，错了每股要亏 %s。" % (th_["买点"], th_["第一目标"], r2(th_["第一目标"] - th_["买点"]), r2(th_["买点"] - th_["止损"])))
+                    zs.append("现在别买，不划算：它还在跌，就算等到下面的 %s 再买，涨到 %s 每股%s赚 %s，错了每股要亏 %s，赚头太薄。" % (th_["买点"], th_["第一目标"], "只" if th_["第一目标"] - th_["买点"] < th_["买点"] - th_["止损"] else "能", r2(th_["第一目标"] - th_["买点"]), r2(th_["买点"] - th_["止损"])))
                     es.append("Do not buy now: even waiting for %s, the first target %s pays only %s a share against %s at risk." % (th_["买点"], th_["第一目标"], r2(th_["第一目标"] - th_["买点"]), r2(th_["买点"] - th_["止损"])))
                     if isinstance(out.get("计划"), dict):
                         out["计划"] = {k: v for k, v in out["计划"].items() if k != "long"}
@@ -1844,6 +1869,19 @@ def main(data, params=None):
             pass
         if lang != "both":                        # v0.16：没说语言就只留中文（返回的东西短一半）；要英文传 lang=en；多只脚本内部用 both
             out = _only_lang(out, "en" if lang == "en" else "zh")
+        try:                                      # V0.30.40：数字留着，小星会自己写成「300 股全卖」，跟先卖的那一半加起来超过手里的
+            def _w_all(x):
+                if isinstance(x, dict):
+                    return {k: ("手里剩多少卖多少" if k == "全走" else _w_all(v)) for k, v in x.items()}
+                return [_w_all(v) for v in x] if isinstance(x, list) else x
+            if not raw_:
+                out = {k: (v if k == "chart_plan" else _w_all(v)) for k, v in out.items()}
+            if dy_ >= 3 and not raw_ and lang not in ("en", "both"):
+                k7 = next(iter(out), "")
+                if isinstance(out.get(k7), str) and "长期" in out[k7][:400]:
+                    out[k7] += "\n\n这只一年分红约 %.1f%%，我按长期拿给你算的。只想做几天到几周，说一声，我换一套。" % dy_
+        except Exception:
+            pass
         try:                                      # V0.30.40：问「走到哪一步」，最前面换成那一份
             if stage_ and lang not in ("en", "both") and not raw_:
                 k8 = next(iter(out), "")
