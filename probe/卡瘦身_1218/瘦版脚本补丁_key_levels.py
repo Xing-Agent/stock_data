@@ -421,7 +421,7 @@ def _firm_line(data, sym, px):
         L = []
         g, n = q.get("营收同比"), q.get("净利润同比")
         if g is not None:
-            L.append("最近一季营收比去年同期%s %.0f%%" % ("多" if g >= 0 else "少", abs(g)))
+            L.append("最近一季营收和去年同期差不多" if abs(g) < 1 else "最近一季营收比去年同期%s %.0f%%" % ("多" if g >= 0 else "少", abs(g)))      # V0.30.60：「少 0%，生意在变差」（《1620附》十四）
         eps, pe = q.get("每股收益"), q.get("市盈率")
         if isinstance(eps, (int, float)) and eps > 0 and px:
             L.append("市盈率约 %.0f 倍" % (px / eps))
@@ -429,7 +429,7 @@ def _firm_line(data, sym, px):
             L.append("最近一年还在亏钱")
         if not L:
             return ""
-        w = "生意在往上走" if g is not None and g >= 10 else "生意在变差，买它要更小心" if g is not None and g < 0 else "生意平平，没有大涨也没有变差" if g is not None else ""
+        w = "生意在往上走" if g is not None and g >= 10 else "生意在变差，买它要更小心" if g is not None and g <= -1 else "生意平平，没有大涨也没有变差" if g is not None else ""
         return "，".join(L) + "。" + (w + "。" if w else "")
     except Exception:
         return ""
