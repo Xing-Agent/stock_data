@@ -3173,7 +3173,7 @@ def main(data, params=None):
                     e5 = top5 - float(s5.group(1))
                     out[_BY5] = "\n".join([
                         ("**止损放在 %s，跌到就全卖。先核一下买价：现价 %s，还没跌到计划里的 %s，你实际是多少钱买的？**" % (s5.group(1), r2(p5), r2(top5))) if far5 else "**止损放在 %s，跌到就全卖。**现价 %s，按计划价 %s 算，现在每股%s %s。" % (s5.group(1), r2(p5), r2(top5), "赚" if p5 >= top5 else "亏", r2(abs(p5 - top5))), "",
-                        "- **止损：** 跌到 %s，手里剩多少全卖。" % s5.group(1), "- **往上：** 涨到 %s 先卖一半，剩下的把止损提到你的买入价。" % t5.group(1)] + (["- **买了多少：** 计划是 %s 股。按计划价买、跌到止损，每股亏约 %s 美元，100 股约亏 %s 美元。比计划多的，减回 %s 股。" % (n5.group(1), r2(e5), "{:,}".format(int(round(e5 * 100))), n5.group(1))] if n5 and e5 > 0 else []) + ["",
+                        "- **止损：** 跌到 %s，手里剩多少全卖。" % s5.group(1), "- **往上：** 涨到 %s，手里的先卖一半，剩下的把止损提到你的买入价。" % t5.group(1)] + (["- **买了多少：** 计划是 %s 股。按计划价买、跌到止损，每股亏约 %s 美元，100 股约亏 %s 美元。比计划多的，现在就减回 %s 股，后面都按减完的算。" % (n5.group(1), r2(e5), "{:,}".format(int(round(e5 * 100))), n5.group(1))] if n5 and e5 > 0 else []) + ["",
                         "**告诉我买价，** 我给你算准现在赚亏多少、这条止损还合不合适。" if far5 else "**告诉我实际买价，** 我把赚亏算准。"])
         except Exception:
             pass
@@ -3341,6 +3341,14 @@ _TPL = {
 }
 
 
+def _weak30(c):
+    """在往下走的 30 周线下面 = 弱（V0.30.63：谷歌自己有买点，原来只看有没有买点，还是叫人换过去买弱的）。"""
+    if len(c) < 170:
+        return False
+    a, b = sum(c[-150:]) / 150.0, sum(c[-170:-20]) / 150.0
+    return c[-1] < a and a < b
+
+
 def _say_two(L):
     """两三只放一起问（买哪个、打法一样吗）：每只多会晃、大方向、现在怎么做，整份写好（V0.30.40，《1630》第 20 题只答了两百字，停在道理上）。"""
     R = []
@@ -3365,9 +3373,9 @@ def _say_two(L):
         nb = _re.search(r"- \*\*还没买的：\*\* [^\n]*", plan)
         if nb and not blk:
             blk = [nb.group(0)]
-        R.append(dict(ln=plan.split("@@")[-1].strip() if "@@" in plan else "", ok0=i >= 0, s=s, a=a_, head=_re.sub(r"我们试过[^。]*。", "", plan.split("现价")[0].replace("**", "")).strip(), px=px, tr=(tr.group(1) if tr else ""), blk=blk, up=(c[-1] / c[-61] - 1) * 100 if len(c) > 61 else 0, off=(1 - px / hi) * 100, ok=i >= 0 and "小仓位" not in plan[:60]))
+        R.append(dict(ln=plan.split("@@")[-1].strip() if "@@" in plan else "", ok0=i >= 0, s=s, a=a_, head=_re.sub(r"我们试过[^。]*。", "", plan.split("现价")[0].replace("**", "")).strip(), px=px, tr=(tr.group(1) if tr else ""), blk=blk, up=(c[-1] / c[-61] - 1) * 100 if len(c) > 61 else 0, off=(1 - px / hi) * 100, ok=i >= 0 and "小仓位" not in plan[:60], weak=_weak30(c)))
     kind = lambda a: ("晃得厉害", "止损要放宽，股数就得少") if a >= 3 else ("走得慢", "止损可以放近，股数能多一点；涨得也慢，别指望赚快钱") if a < 1.6 else ("不快不慢", "照平常的办法来")
-    b = sorted(R, key=lambda x: (x["ok"], x["up"]), reverse=True)[0]
+    b = sorted(R, key=lambda x: (x["ok"] and not x["weak"], x["ok"], x["up"]), reverse=True)[0]
     diff = max(x["a"] for x in R) / max(0.01, min(x["a"] for x in R)) >= 1.5
     o = ["**打法%s。真要先挑一只，先看 %s。**" % ("不一样：一只晃得多，一只晃得少" if diff else "差不多，但买的价和股数各算各的", b["s"]) if any(x["ok"] for x in R) else "**打法%s。不过现在哪只都没到好买点，先别急。**" % ("不一样" if diff else "差不多，价位各算各的"), "",
          "**先看它们多会晃**"]
@@ -3380,8 +3388,8 @@ def _say_two(L):
     if len(R) == 2 and any(x["ok"] for x in R):
         z_ = [x for x in R if x["s"] != b["s"]][0]
         # V0.30.62：Gemini 判第 6 题「等不到好的，就降格去买偏弱的那只」（《1639》）
-        o += ["", ("**什么时候改看 %s：** %s 收盘跌破自己的等待价，或者 %s 先跌到能买的价、跌不动了，就换过去。" % (z_["s"], b["s"], z_["s"])) if z_["ok"] else
-              "**等不到 %s 怎么办：** 就空着手等。别因为等不到，就去买 %s，它现在更弱。等它自己转强了再说。" % (b["s"], z_["s"])]
+        o += ["", ("**什么时候改看 %s：** %s 收盘跌破自己的等待价，或者 %s 先跌到能买的价、跌不动了，就换过去。" % (z_["s"], b["s"], z_["s"])) if z_["ok"] and (not z_["weak"] or b["weak"]) else
+              "**等不到 %s 怎么办：** 就空着手等。别因为等不到，就去买 %s，它%s。等它自己转强了再说。" % (b["s"], z_["s"], "还在往下走的 30 周线下面" if z_["weak"] else "现在更弱")]
     return "\n".join(o + ["", "**记住一句：** 先看它平常晃多大，再决定买多少。"])
 
 
