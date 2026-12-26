@@ -1227,6 +1227,34 @@ def _say_trend(full):
         return ""
 
 
+_adj66 = adjust_for_splits
+
+
+def adjust_for_splits(bars, actions):
+    """V0.30.66：小星有时漏带拆股信息，现价 11.53、买点却给 35（《1651》S8，NVDL 一拆三）。相邻两天的价正好差 2、3、4、5…倍，就当拆股补上。"""
+    out, sp = _adj66(bars, actions)
+    try:
+        for i in range(len(out) - 1, 0, -1):
+            a, b = out[i - 1]["close"], out[i]["close"]
+            if a <= 0 or b <= 0 or 0.6 < b / a < 1.7:
+                continue
+            for n in (2, 3, 4, 5, 6, 7, 8, 10, 15, 20, 25, 30, 50):
+                for q in (float(n), 1.0 / n):
+                    if abs(a / b / q - 1) < .06 and abs(a / (out[i].get("open") or b) / q - 1) < .06:
+                        for x in out[:i]:
+                            for k in ("open", "high", "low", "close"):
+                                x[k] = x[k] / q
+                            x["volume"] = float(x.get("volume") or 0) * q
+                        sp = list(sp) + [{"date": out[i]["date"], "ratio": q, "补的": True}]
+                        break
+                else:
+                    continue
+                break
+    except Exception:
+        pass
+    return out, sp
+
+
 def _dbars(data):
     """拆过股的换算好以后的日线（V0.30.35：均线、前高前低都从这里取，拆股前的老价不能直接拿来平均）。"""
     mk = ((_as_data(data) or {}).get("market") or {})
