@@ -1499,7 +1499,8 @@ def _say_stage(full, data, p, buy):
             rel = "- **和大盘比：** 近三个月它%s %.0f%%，标普%s %.0f%%，它%s。" % ("涨" if a_ >= 0 else "跌", abs(a_), "涨" if b_ >= 0 else "跌", abs(b_), "更强" if a_ > b_ + 2 else "更弱" if a_ < b_ - 2 else "差不多")
     except Exception:
         pass
-    o = ["**它现在%s。**现价 %s。" % (st, r2(px)), "", "**怎么看出来的**",
+    # V0.30.65：两个价放在后面，小星几遍都漏（工单 C-1226-03、B-1226-14），挪到第一句
+    o = ["**它现在%s。收盘涨过 %s 算转强，收盘跌破 %s 算我看错。**现价 %s。" % (st, r2(R[0]) if R else r2(max(b["high"] for b in B)), r2(lo[0]), r2(px)), "", "**怎么看出来的**",
          "- **周线（定大方向）：** 最近一周收在 %s，在 30 周平均价 %s %s，这条线%s。" % (r2(w[-1]), r2(ma), "上面" if above else "下面", "在往上走" if rise else "在往下走" if fall else "走平了"),
          "- **日线（看最近）：** %s。50 日平均价 %s，200 日平均价 %s。" % (dy, r2(m50), r2(m200))] + [x for x in (vol, rel) if x]
     if above and dy == "在跌":
