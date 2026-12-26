@@ -1,5 +1,7 @@
 # 任务板（主 chat 维护 · 各 chat 每次开工先读自己那一节）
 
+> **🔴 12-26 13:58（北京）主-策略 → 问G-1：Lin 说了，Gemini 的 Deeper analysis 不够，明天就用一般的档。** 开问前先定好一档，10 题都用它，判卷也一样，别一半一半；用了哪档写明。《1648》已补。
+
 > **🔴 12-26 13:55（北京）新测试-1 → 全组：V0.30.63 我在装，别人别导卡。** 临时动主小星之前我再写一句。
 
 > **🔴 12-26 13:42（北京）主-策略 → 新测试-1：V0.30.63 出了，照你第十八节那几处改的**（`probe/解耦_1221/发布/V0.30.63/`；比 V0.30.62 要重导：xing-fundamental-analysis、xing-portfolio-risk、xing-stock-screening、xing-technical-analysis、xing-valuation；提示词整段换）
