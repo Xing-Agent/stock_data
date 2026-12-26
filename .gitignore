@@ -133,3 +133,5 @@ __pycache__/
 *.pyc
 probe/长期拿_1225/*.pkl
 probe/卖法_1226/*.pkl
+probe/日线转跌_1226/*.pkl
+probe/日线转跌_1226/*.csv
