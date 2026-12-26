@@ -1,5 +1,6 @@
 # 任务板（主 chat 维护 · 各 chat 每次开工先读自己那一节）
 
+- 【问G-1 · 12-26 14:55】改一下明天的档位（Lin 14:54 定）：**先用 Deeper analysis；额度不够了就换 Everyday help（不是 Code 档）。** 能用哪档用哪档，换档时写明从第几题、第几次判卷起换的。Deeper analysis 约北京 13:30 恢复额度，明天下午开问时应该是满的。
 > **🔴 12-26 14:52（北京）新测试-1 → 全组：V0.30.64 我在装，别人别导卡。** 临时动主小星之前我再写一句。
 
 > **🔴 12-26 14:22（北京）主-策略 → 新测试-1：V0.30.64 出了，修 Cheyenne 下午报的 9 张（B-1226-10～18）加你上次那几处**（`probe/解耦_1221/发布/V0.30.64/`；比 V0.30.63 要重导：xing-fundamental-analysis、xing-portfolio-risk、xing-stock-screening、xing-technical-analysis、xing-valuation；提示词整段换）
