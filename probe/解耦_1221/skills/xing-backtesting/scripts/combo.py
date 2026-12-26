@@ -149,3 +149,27 @@ def main(data, params=None):
         return out
     except Exception as e:
         return {"error": "%s: %s" % (type(e).__name__, e), "怎么办": "检查 conditions 的写法；日线要有 date、open、high、low、close、volume。"}
+
+# V0.30.59：小星把结束日填成两年前（2024-12-26），漏了最近两年，同一条规则一遍赚 171%、一遍亏 4.2%（《1620附》十三）。数据停在很久以前就先叫它重跑。
+def _stale(data, today=None):
+    try:
+        import datetime as D
+        d = data
+        if isinstance(d, dict) and not d.get("bars"):
+            d = d.get("market") or next((v for v in d.values() if isinstance(v, dict) and v.get("bars")), None)
+        last = max(str(b.get("date"))[:10] for b in d["bars"])
+        today = today or D.date.today()
+        if today.year >= 2026 and (today - D.date.fromisoformat(last)).days > 15:
+            return "日线只到 %s，今天是 %s。end_date 填错了：改成 %s，start_date 往前推十年，再跑一次，用新结果答。他点名就要看那段日子的，才不用重跑，但要说清试的是哪几年。" % (last, today, today)
+    except Exception:
+        pass
+    return None
+
+
+_main_59 = main
+
+
+def main(data, params=None):
+    out = _main_59(data, params)
+    s_ = _stale(data) if isinstance(out, dict) and "error" not in out else None
+    return {"🔴 先别回答，日期填错了": s_, **{k: v for k, v in out.items() if not str(k).startswith("算完了")}} if s_ else out
