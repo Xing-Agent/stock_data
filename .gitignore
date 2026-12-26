@@ -132,3 +132,4 @@ dist/
 __pycache__/
 *.pyc
 probe/长期拿_1225/*.pkl
+probe/卖法_1226/*.pkl
