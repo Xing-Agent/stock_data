@@ -739,6 +739,7 @@ def _if_up(full, p, lv):
         cap = 100000.0
     if not lv or a <= 0:
         return ""
+    a = 2 * a                                     # V0.30.56：只让 1 倍日常波动，苹果的止损离买价才 1.1%（工单 C-1225-70）；改成海龟原书的 2 倍
     st = lv - a
     q = int(min(cap * _RK[0] / a, cap * .25 / lv))
     return "\n\n**要是真涨过去了，这么做**\n- **在哪买：** 当天别追，等它跌回 %s 附近、跌不动了再买。\n- **买多少：** %s，买 %d 股。\n- **止损：** 收盘低于 %s 就卖，大约亏 %s 美元。\n- **赚了怎么办：** 涨到 %s 先卖一半，剩下的把止损提到你的买入价。\n这是照现在的数先算的，到时候再问我一遍，按新的走势重算。" % (
@@ -2193,6 +2194,15 @@ def main(data, params=None):
                 v_ = (v_.get("中文") or v_.get("English") or v_) if isinstance(v_, dict) else v_
                 if len(_RK) > 1 and need == "buy" and not only9_ and isinstance(v_, str) and "没查到" not in v_ and lang not in ("en", "both"):
                     v_ = _re.sub(r"((?:买多少|买几股)：\*\* [^\n]*?买 [1-9]\d* 股。)", r"\1大盘这次没查到，先按平时一半买。", v_, count=1)
+                try:                              # V0.30.56：没买点的也写手里有的跌破哪走（工单 C-1225-61、70）
+                    if need == "buy" and not only9_ and not stage_ and not coin and not hold and lang not in ("en", "both") and isinstance(v_, str) and v_.startswith(("**现在没有", "**现在先别买", "**现在别买")) and "已经拿着" not in v_:
+                        rh9_ = _MAIN9(data, {"symbol": p.get("symbol"), "need": "stop", "shares": 100, "lang": "zh"})
+                        mh9_ = _re.search(r"收盘(?:价)?低于 (\d+(?:\.\d+)?)", str(rh9_.get(next(iter(rh9_)))))
+                        if mh9_:
+                            ln9_ = "**已经拿着的：** 收盘低于 %s，手里剩多少全卖。没破就先拿着。\n\n" % mh9_.group(1)
+                            v_ = v_.replace("**记住一句：**", ln9_ + "**记住一句：**", 1) if "**记住一句：**" in v_ else v_ + "\n\n" + ln9_.strip()
+                except Exception:
+                    pass
                 if only9_:
                     out = {"回答就照这个写（分段、分行、每个数字都照抄；只写这一份，不再另加买入区、股数、目标价）": v_, "追问才看（第一次回答不用，别从这里挑句子另写）": {k: v for k, v in out.items() if k.startswith(("现价", "数据到", "日线行情", "大周期"))}}
                     chart = None
