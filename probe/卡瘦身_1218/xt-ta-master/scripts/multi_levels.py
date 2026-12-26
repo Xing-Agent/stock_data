@@ -1942,7 +1942,7 @@ def _say_hold(o):
                 g_ = (px - cost) * n                  # V0.30.37：照计划买的也说现在赚亏多少（工单 C-1225-13）
                 head = "**先拿着，止损还是原来那条：%s。**你 %s 买的，现价 %s，现在%s %s 美元。" % (stop, cost, px, "赚" if g_ >= 0 else "亏", _m0(abs(g_)))
             if o.get("_没到过"):                  # V0.30.44：工单 C-1225-55，现价还没跌到那一段就说「照计划买了」
-                head += "\n\n**先核一下你的买价：** 最近几天最低只到 %s，还没跌到 %s。你实际是多少钱买的？告诉我，我按那个价重算。" % (o["_没到过"], cost)
+                head += "**先核一下买价：**最近三天最低只到 %s，没跌到过 %s。你实际是多少钱买的？告诉我，我按那个价重算。" % (o["_没到过"], cost)
             L = [head, "", "- **往下：** %s %s，手里剩多少全卖（还是 %d 股的话，大约亏 %s 美元）。" % ("收盘价低于" if close else "跌到", stop, n, _m0(abs(stop - cost) * n)),
                  "- **往上：** 涨到 %s，先卖 %d 股，大约赚 %s 美元；剩下 %d 股，止损提到你的买入价 %s。" % (tgt, up["先平"], _m0((tgt - cost) * up["先平"]), up["剩下"], cost)]
             return "\n".join(L)
@@ -2787,7 +2787,7 @@ def main(data, params=None):
         if hold and lang not in ("both", "en"):
             try:
                 if hold.get("按哪一套") and hold.get("买入价"):
-                    lo9_ = min(b["low"] for b in _dbars(data)[-10:])
+                    lo9_ = min(b["low"] for b in _dbars(data)[-3:])      # V0.30.62：小星替他填了计划价重跑，这句就没了（《1620附》十七）
                     if lo9_ > float(hold["买入价"]) * 1.003:
                         hold["_没到过"] = r2(lo9_)
             except Exception:
@@ -3379,7 +3379,9 @@ def _say_two(L):
     o += ["", "**为什么先看 %s：** %s近三个月%s %.0f%%，离一年高点低 %.0f%%。" % (b["s"], "它现在有能等的买点。" if b["ok"] else "", "涨" if b["up"] >= 0 else "跌", abs(b["up"]), b["off"])] if any(x["ok"] for x in R) else []
     if len(R) == 2 and any(x["ok"] for x in R):
         z_ = [x for x in R if x["s"] != b["s"]][0]
-        o += ["", "**什么时候改看 %s：** %s 收盘跌破自己的等待价，或者 %s 先跌到能买的价、跌不动了，就换过去。" % (z_["s"], b["s"], z_["s"])]
+        # V0.30.62：Gemini 判第 6 题「等不到好的，就降格去买偏弱的那只」（《1639》）
+        o += ["", ("**什么时候改看 %s：** %s 收盘跌破自己的等待价，或者 %s 先跌到能买的价、跌不动了，就换过去。" % (z_["s"], b["s"], z_["s"])) if z_["ok"] else
+              "**等不到 %s 怎么办：** 就空着手等。别因为等不到，就去买 %s，它现在更弱。等它自己转强了再说。" % (b["s"], z_["s"])]
     return "\n".join(o + ["", "**记住一句：** 先看它平常晃多大，再决定买多少。"])
 
 
