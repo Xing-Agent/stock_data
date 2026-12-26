@@ -1233,6 +1233,8 @@ _adj66 = adjust_for_splits
 def adjust_for_splits(bars, actions):
     """V0.30.66：小星有时漏带拆股信息，现价 11.53、买点却给 35（《1651》S8，NVDL 一拆三）。相邻两天的价正好差 2、3、4、5…倍，就当拆股补上。"""
     out, sp = _adj66(bars, actions)
+    if actions is not None:                       # V0.30.68：平台给了拆股信息（哪怕是空的）就不猜；真的一夜跌一半，不能当成拆股抹掉（《1620附》二十二，新测试-1 查出）
+        return out, sp
     try:
         for i in range(len(out) - 1, 0, -1):
             a, b = out[i - 1]["close"], out[i]["close"]
