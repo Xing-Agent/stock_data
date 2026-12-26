@@ -1366,6 +1366,16 @@ def _say_why(full, data, p, coin=False, held=""):
     return "**这几个价都是从图上量出来的，不是估的。**\n\n" + "\n\n".join(o) + end if o else None
 
 
+def _wk_open(d, today=None):
+    """这一周走完没有。V0.30.64：12-25 休市，周四就是这周最后一天，原来当成没走完，拿上上周的收盘说「最近一周收在 512.84」（工单 B-1226-14）。"""
+    import datetime as D
+    if d.weekday() >= 4:
+        return False
+    today = today or (D.datetime.utcnow() - D.timedelta(hours=5)).date()
+    left = [d + D.timedelta(days=i) for i in range(1, 5 - d.weekday())]
+    return any(x.isoformat() not in _NY_OFF for x in left) and today <= left[-1]
+
+
 def _week_line(data):
     """周线大方向一句（V0.30.33，《1589》对出来的抄漏：买入计划只看日线和 1 小时）。温斯坦的老办法：30 周平均价，看收盘在上面还是下面、线往哪走。只用走完的周。"""
     try:
@@ -1375,7 +1385,7 @@ def _week_line(data):
         import datetime as _dw
         wk = _weekly([dict(b, date=str(b.get("date"))[:10]) for b in bars])
         y, m, d = [int(x) for x in str(bars[-1]["date"])[:10].split("-")]
-        if _dw.date(y, m, d).weekday() < 4:       # 这一周还没走完，不算
+        if _wk_open(_dw.date(y, m, d)):       # 这一周还没走完，不算
             wk = wk[:-1]
         c = [float(b["close"]) for b in wk]
         if len(c) < 34:
@@ -1460,7 +1470,7 @@ def _say_stage(full, data, p, buy):
     y, mo, d = [int(x) for x in str(D[-1]["date"])[:10].split("-")]
     import datetime as _ds
     wk = _weekly(D)
-    if _ds.date(y, mo, d).weekday() < 4:
+    if _wk_open(_ds.date(y, mo, d)):
         wk = wk[:-1]
     w = [b["close"] for b in wk]
     if len(w) < 34:
@@ -1782,7 +1792,9 @@ def _say_plan(full, six, sp, dead, p, times=None, watch=None):
         o.append("- **赚了怎么办：** 涨到 %s 先卖一半，剩下的把止损提到你的买入价。%s" % (r2(tgt), "中间 %s 附近可能会卡一下，过不去可以先收三分之一。" % mid[0] if mid else ""))
         if px > hi and tgt > 0 and stop < px:
             g_, l_ = (tgt / px - 1) * 100, (1 - stop / px) * 100
-            if g_ <= 0:
+            if 0 < g_ < 2:                        # V0.30.64：目标和现价几乎一样，用户看不懂（工单 B-1226-12、18）
+                o += ["", "**为什么不现在买：** 第一个目标 %s 就在现价旁边，现在追，几乎没得赚，往下到止损却要跌 %.1f%%。等它先跌到 %s 再买，涨回 %s 能赚约 %.0f%%。" % (r2(tgt), l_, r2(hi), r2(tgt), (tgt / hi - 1) * 100)]
+            elif g_ <= 0:
                 o += ["", "**为什么不现在买：** 现价已经在第一个目标 %s 上面了，现在追，往下到止损要跌 %.1f%%。" % (r2(tgt), l_)]
             elif g_ < l_ * 1.5:
                 o += ["", "**为什么不现在买：** 现在买，往上到 %s 只有 %.1f%%，往下到止损要跌 %.1f%%，不划算。" % (r2(tgt), g_, l_)]
@@ -3320,6 +3332,10 @@ def _say_pick(rows, risk):
             L.append("- **%s：** 不买。它看着像正在被收购，价格钉住了，涨幅是过去的。先查一下有没有这回事。" % s)
         else:
             wait.append((9, s))
+            nb_ = _re.search(r"\*\*还没买的：\*\* 先不买。(收盘涨过 [\d.]+)，也别当天追；等它跌回 ([\d.]+) 附近、跌不动了，再买 (\d+) 股.*?收盘低于 ([\d.]+) 就卖，大约亏 ([\d,]+) 美元；涨到 ([\d.]+) 先卖一半", t)
+            if nb_:                                # V0.30.64：苹果、好市多只说「再重新看」，没给价和股数（工单 B-1226-12）
+                L.append("- **%s：** 现价 %s，现在先不买。%s 以后，等它跌回 %s 附近、跌不动了，买 %s 股。收盘低于 %s 就走，大约亏 %s 美元；涨到 %s 先卖一半。" % ((s, px or "没取到") + nb_.groups()))
+                continue
             L.append("- **%s：** 现价 %s，现在没有好买点，先不买。%s" % (s, px or "没取到", "收盘涨过 %s 再来看。" % up if up else ""))
     if not L:
         return None
