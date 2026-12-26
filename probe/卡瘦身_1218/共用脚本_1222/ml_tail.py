@@ -50,7 +50,7 @@ def _say_pick(rows, risk):
             if nb_:                                # V0.30.64：苹果、好市多只说「再重新看」，没给价和股数（工单 B-1226-12）
                 L.append("- **%s：** 现价 %s，现在先不买。%s 以后，等它跌回 %s 附近、跌不动了，买 %s 股。收盘低于 %s 就走，大约亏 %s 美元；涨到 %s 先卖一半。" % ((s, px or "没取到") + nb_.groups()))
                 continue
-            L.append("- **%s：** 现价 %s，现在没有好买点，先不买。%s" % (s, px or "没取到", "收盘涨过 %s 再来看。" % up if up else ""))
+            L.append("- **%s：** 现价 %s，现在没有好买点，先不买。%s" % (s, px or "没取到", "收盘涨过 %s 再来看。" % (up or g(r"三个月最高 (\d+(?:\.\d+)?)")) if (up or "三个月最高" in t) else ""))
     if not L:
         return None
     first = min(ok)[1] if ok else None
@@ -103,7 +103,12 @@ def _say_two(L):
         nb = _re.search(r"- \*\*还没买的：\*\* [^\n]*", plan)
         if nb and not blk:
             blk = [nb.group(0)]
-        R.append(dict(ln=plan.split("@@")[-1].strip() if "@@" in plan else "", ok0=i >= 0, s=s, a=a_, head=_re.sub(r"我们试过[^。]*。", "", plan.split("现价")[0].replace("**", "")).strip(), px=px, tr=(tr.group(1) if tr else ""), blk=blk, up=(c[-1] / c[-61] - 1) * 100 if len(c) > 61 else 0, off=(1 - px / hi) * 100, ok=i >= 0 and "小仓位" not in plan[:60], weak=_weak30(c)))
+        R.append(dict(ln=plan.split("@@")[-1].strip() if "@@" in plan else "", ok0=i >= 0, s=s, a=a_, head=_re.sub(r"我们试过[^。]*。", "", plan.split("现价")[0].replace("**", "")).strip(), px=px, tr=(tr.group(1) if tr else ""), blk=blk, up=(c[-1] / c[-61] - 1) * 100 if len(c) > 61 else 0, off=(1 - px / hi) * 100, ok=i >= 0 and "小仓位" not in plan[:60], weak=_weak30(c), m30=sum(c[-150:]) / 150.0 if len(c) >= 150 else 0))
+    if len(R) == 2 and sum(x["weak"] for x in R) == 1:      # V0.30.67：叫人空手等，却又给弱的那只整份买入计划，自己打架（工单 C-1226-08）
+        for x in R:
+            if x["weak"]:
+                x["head"], x["ok"] = "先不买，空手等。", False
+                x["blk"] = ["- **什么时候再看：** 收盘站回 %s（30 周平均价）上面，再来问我。" % r2(x["m30"])]
     kind = lambda a: ("晃得厉害", "止损要放宽，股数就得少") if a >= 3 else ("走得慢", "止损可以放近，股数能多一点；涨得也慢，别指望赚快钱") if a < 1.6 else ("不快不慢", "照平常的办法来")
     b = sorted(R, key=lambda x: (x["ok"] and not x["weak"], x["ok"], x["up"]), reverse=True)[0]
     diff = max(x["a"] for x in R) / max(0.01, min(x["a"] for x in R)) >= 1.5
@@ -212,7 +217,14 @@ def main(data, params=None):
                 try:
                     r_ = _one_main(_sub(data, s), {"symbol": s, "need": "buy", "horizon": "short", "lang": "zh"})
                     v_ = r_.get(next(iter(r_)))
-                    rows_.append((s, str(v_.get("中文") if isinstance(v_, dict) else v_)))
+                    t_ = str(v_.get("中文") if isinstance(v_, dict) else v_)
+                    try:                          # V0.30.67：没买点又没给「涨过哪再看」的，用最近三个月的最高价补上（工单 C-1226-09）
+                        b_ = (_sub(data, s) or {}).get("market") or {}
+                        D_ = adjust_for_splits([dict(x) for x in b_.get("bars") or []], b_.get("actions"))[0][-60:]
+                        t_ += "\n@@三个月最高 %s" % r2(max(x["high"] for x in D_))
+                    except Exception:
+                        pass
+                    rows_.append((s, t_))
                 except Exception:
                     rows_.append((s, ""))
             st_ = _say_pick(rows_, int(100000 * _RK[0]))
