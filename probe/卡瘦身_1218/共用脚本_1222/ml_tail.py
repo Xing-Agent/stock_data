@@ -86,6 +86,9 @@ def _say_two(L):
         ag = _re.search(r"\*\*什么时候再看：\*\* (.*?)(?:\n|$)", plan)
         if ag and not blk:
             blk = ["- **什么时候再看：** " + ag.group(1)]
+        nb = _re.search(r"- \*\*还没买的：\*\* [^\n]*", plan)
+        if nb and not blk:
+            blk = [nb.group(0)]
         R.append(dict(ln=plan.split("@@")[-1].strip() if "@@" in plan else "", ok0=i >= 0, s=s, a=a_, head=_re.sub(r"我们试过[^。]*。", "", plan.split("现价")[0].replace("**", "")).strip(), px=px, tr=(tr.group(1) if tr else ""), blk=blk, up=(c[-1] / c[-61] - 1) * 100 if len(c) > 61 else 0, off=(1 - px / hi) * 100, ok=i >= 0 and "小仓位" not in plan[:60]))
     kind = lambda a: ("晃得厉害", "止损要放宽，股数就得少") if a >= 3 else ("走得慢", "止损可以放近，股数能多一点；涨得也慢，别指望赚快钱") if a < 1.6 else ("不快不慢", "照平常的办法来")
     b = sorted(R, key=lambda x: (x["ok"], x["up"]), reverse=True)[0]

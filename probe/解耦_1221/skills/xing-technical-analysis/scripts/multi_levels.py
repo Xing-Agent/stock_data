@@ -3197,6 +3197,22 @@ def main(data, params=None):
                             v_ = v_.replace("**记住一句：**", ln9_ + "**记住一句：**", 1) if "**记住一句：**" in v_ else v_ + "\n\n" + ln9_.strip()
                 except Exception:
                     pass
+                try:                              # V0.30.57：没买点的，两样并成挨着的两行、放最前面（《1620附》十二：放在后面 5 遍里 3 遍被小星删掉）
+                    if isinstance(v_, str) and need == "buy" and "**要是真涨过去了，这么做**" in v_:
+                        n_ = r"(\d+(?:\.\d+)?)"
+                        u_ = _re.search(r"等它跌回 %s 附近.*?\*\*买多少：\*\* (.*?)，买 (\d+) 股.*?收盘低于 %s 就卖，大约亏 ([\d,]+) 美元.*?涨到 %s 先卖一半" % (n_, n_, n_), v_, _re.S)
+                        h_ = _re.search(r"\*\*已经拿着的：\*\* (.*?)(?:\n|$)", v_)
+                        if u_:
+                            two_ = "**怎么做**\n- **还没买的：** 先不买。收盘涨过 %s，也别当天追；等它跌回 %s 附近、跌不动了，再买 %s 股（%s）。收盘低于 %s 就卖，大约亏 %s 美元；涨到 %s 先卖一半。" % (u_[1], u_[1], u_[3], u_[2], u_[4], u_[5], u_[6])
+                            if h_:
+                                two_ += "\n- **已经拿着的：** " + h_[1]
+                            w_ = _re.sub(r"\n\n\*\*要是真涨过去了，这么做\*\*.*?按新的走势重算。", "", v_, flags=_re.S)
+                            w_ = _re.sub(r"\n\n\*\*什么时候再看：\*\* [^\n]*", "", w_)
+                            w_ = _re.sub(r"\n\n\*\*已经拿着的：\*\* [^\n]*", "", w_)
+                            a_, _, b_ = w_.partition("\n\n")
+                            v_ = a_ + "\n\n" + two_ + "\n\n" + b_
+                except Exception:
+                    pass
                 if only9_:
                     out = {"回答就照这个写（分段、分行、每个数字都照抄；只写这一份，不再另加买入区、股数、目标价）": v_, "追问才看（第一次回答不用，别从这里挑句子另写）": {k: v for k, v in out.items() if k.startswith(("现价", "数据到", "日线行情", "大周期"))}}
                     chart = None
@@ -3323,6 +3339,9 @@ def _say_two(L):
         ag = _re.search(r"\*\*什么时候再看：\*\* (.*?)(?:\n|$)", plan)
         if ag and not blk:
             blk = ["- **什么时候再看：** " + ag.group(1)]
+        nb = _re.search(r"- \*\*还没买的：\*\* [^\n]*", plan)
+        if nb and not blk:
+            blk = [nb.group(0)]
         R.append(dict(ln=plan.split("@@")[-1].strip() if "@@" in plan else "", ok0=i >= 0, s=s, a=a_, head=_re.sub(r"我们试过[^。]*。", "", plan.split("现价")[0].replace("**", "")).strip(), px=px, tr=(tr.group(1) if tr else ""), blk=blk, up=(c[-1] / c[-61] - 1) * 100 if len(c) > 61 else 0, off=(1 - px / hi) * 100, ok=i >= 0 and "小仓位" not in plan[:60]))
     kind = lambda a: ("晃得厉害", "止损要放宽，股数就得少") if a >= 3 else ("走得慢", "止损可以放近，股数能多一点；涨得也慢，别指望赚快钱") if a < 1.6 else ("不快不慢", "照平常的办法来")
     b = sorted(R, key=lambda x: (x["ok"], x["up"]), reverse=True)[0]
