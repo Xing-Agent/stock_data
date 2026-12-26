@@ -74,6 +74,8 @@ def _say_two(L):
         if len(D) < 60:
             return None
         px = D[-1]["close"]
+        pq_ = _re.search(r"现价 (\d+(?:\.\d+)?)", plan)
+        px = float(pq_.group(1)) if pq_ else px      # V0.30.58：一边是最新报价、一边是收盘，小星说「有两个不一致的现价」（工单 B-1226-09）
         c = [b["close"] for b in D]
         hi = max(b["high"] for b in D[-240:])
         a_ = atr(D[-60:]) / px * 100
