@@ -50,6 +50,12 @@ def _say_pick(rows, risk):
             if nb_:                                # V0.30.64：苹果、好市多只说「再重新看」，没给价和股数（工单 B-1226-12）
                 L.append("- **%s：** 现价 %s，现在先不买。%s 以后，等它跌回 %s 附近、跌不动了，买 %s 股。收盘低于 %s 就走，大约亏 %s 美元；涨到 %s 先卖一半。" % ((s, px or "没取到") + nb_.groups()))
                 continue
+            try:                                   # V0.30.73：STRL 现价 292.79 写「涨过 574.9 再来看」（《1661》第 7 题），太远，等于没说
+                if up and px and float(up) > 1.25 * float(px):
+                    L.append("- **%s：** 现价 %s，跌得太深，要再涨 %.0f%% 才算转强。先不等它，换一只看。" % (s, px, (float(up) / float(px) - 1) * 100))
+                    continue
+            except Exception:
+                pass
             L.append("- **%s：** 现价 %s，现在没有好买点，先不买。%s" % (s, px or "没取到", "收盘涨过 %s 再来看。" % (up or g(r"三个月最高 (\d+(?:\.\d+)?)")) if (up or "三个月最高" in t) else ""))
     if not L:
         return None
