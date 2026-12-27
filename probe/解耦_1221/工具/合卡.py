@@ -14,7 +14,7 @@ NEW = {
     desc="一只美股、ETF 或 BTC、ETH 现在能不能做、在哪做：能不能买、值多少钱贵不贵（第一次问估值也用这张）、能不能空、在哪进、止损放哪、目标在哪、到了平不平、拿着的这只割不割、睡前怎么挂单、两只谁走势强、看 K 线截图、大盘和板块在什么阶段、是不是见顶见底、现在该留多少现金、大环境下仓位该多大、降息以后大盘怎么走、像不像 2000 年。用户说「能买吗」「在哪进」「止损」「支撑压力」「抄底」「破位」「突破」，或英文 can I buy / entry / stop loss / support / resistance / chart 时使用。只问现价、问历史回测、问整个持仓怎么分配时不用（整个持仓用 xing-portfolio-risk）。"),
  "xing-backtesting": dict(main="xt-strategy-catalog", refs={"user-rules":"xt-skill-builder"},
     scripts=["backtest.py","combo.py"],
-    desc="用户用自己的话说想怎么做股票（「想做震荡」「想抓突破」「想抄底」「高抛低吸」「跟着趋势走」「老拿不住」「公司被收购赚差价」「懒人怎么投」「又便宜又在涨的」「好公司但想躲大跌」），就替他对上一套做法；也拿过去的数据试一条交易规则或一种有名的打法（海龟、温斯坦、欧奈尔、跌 X% 就买、金叉死叉、均线、连跌几天就买等），报笔数、胜率、最大回撤和与随机进出比的结果；也讲各种打法是谁的、怎么做、什么时候不灵；还按这个人的情况替他选打法（「哪种打法适合我」「受不了连着亏」「没空盯盘怎么做」「我性子急适合长线吗」）。用户说「你们有哪些策略」「过去十年这样做结果怎样」「回测」「这个办法管不管用」，或英文 backtest / historically / does this strategy work 时使用。问现在能不能买不用。"),
+    desc="用户用自己的话说想怎么做股票（「想做震荡」「想抓突破」「想抄底」「高抛低吸」「跟着趋势走」「老拿不住」「一赚就卖、亏了死扛」「总是赚小钱亏大钱」「财报前埋伏一把」「公司被收购赚差价」「懒人怎么投」「又便宜又在涨的」「好公司但想躲大跌」），就替他对上一套做法；也拿过去的数据试一条交易规则或一种有名的打法（海龟、温斯坦、欧奈尔、跌 X% 就买、金叉死叉、均线、连跌几天就买等），报笔数、胜率、最大回撤和与随机进出比的结果；也讲各种打法是谁的、怎么做、什么时候不灵；还按这个人的情况替他选打法（「哪种打法适合我」「受不了连着亏」「没空盯盘怎么做」「我性子急适合长线吗」）。用户说「你们有哪些策略」「过去十年这样做结果怎样」「回测」「这个办法管不管用」，或英文 backtest / historically / does this strategy work 时使用。问现在能不能买不用。"),
  "xing-fundamental-analysis": dict(main="xt-fundamental-analyst",
     refs={"preferences-and-thesis":"xt-fa-master","growth-quality":"xt-master-growth-quality","piotroski":"xt-master-piotroski-f-score",
           "supply-chain":"xt-master-supply-chain-transmission"},
@@ -40,9 +40,9 @@ NEW = {
  "equity-research": dict(main="xt-equity-research", refs={}, scripts=["calc_valuation.py","valuation_run.py"],
     desc="写一份成文的美股研究报告：一页版公司深度、财报复盘、事件影响，带估值和风险。用户明确要「研报」「报告」「写一份」「research report」时使用；随口问一句公司怎么样、财报好不好、值多少钱不用（分别用 xing-fundamental-analysis、xing-earnings-analysis、xing-valuation）。"),
  "xing-portfolio-risk": dict(main="xt-risk-dashboard", refs={}, scripts=["multi_levels.py"],
-    desc="看整个持仓：仓位是不是太集中、每只留多少减多少、现金放多少、全部跌到退出线最多亏多少、要不要放点比特币、一家公司最大的风险是什么。用户报了好几只持仓或说「我的仓位」「整个组合」「怎么配」「帮我配一个组合」「每只放多少」，或英文 my portfolio / allocation / position sizing 时使用。只问一只票在哪买卖用 xing-technical-analysis。"),
+    desc="看整个持仓：仓位是不是太集中、每只留多少减多少、现金放多少、全部跌到退出线最多亏多少、要不要放点比特币、一家公司最大的风险是什么。用户报了好几只持仓或说「我的仓位」「整个组合」「怎么配」「帮我配一个组合」「每只放多少」，或问生意、公司、开店、进货的周转钱能不能买股票，或英文 my portfolio / allocation / position sizing 时使用。只问一只票在哪买卖用 xing-technical-analysis。"),
  "xing-trading-review": dict(main="xt-review", refs={"discipline":"xt-discipline-coach"}, scripts=[],
-    desc="交易前后的纪律和复盘：下单前过一遍计划、写好什么时候认错和卖、复盘上一笔哪里做得好不好、有没有照计划做、当初买的理由还在不在、老是拿不住或割不了肉怎么办。用户说「复盘」「帮我检查计划」「我又追高了」，或英文 review my trade / trading journal 时使用。"),
+    desc="交易前后的纪律和复盘：下单前过一遍计划、写好什么时候认错和卖、复盘上一笔哪里做得好不好、有没有照计划做、当初买的理由还在不在。「一赚就卖、一亏就扛」怎么改，用 xing-backtesting。用户说「复盘」「帮我检查计划」「我又追高了」，或英文 review my trade / trading journal 时使用。"),
 }
 DISPLAY = {  # 用户端展示名称和简介（平台 12-22 新增字段；不影响模型挑卡）
  "xing-technical-analysis": ("技术分析", "看走势和关键价位，给带条件的进场、止损和目标"),
