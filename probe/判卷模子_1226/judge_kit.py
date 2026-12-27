@@ -91,6 +91,7 @@ def clean_xing(b):
     b = re.sub(r'`?cite`?[^\n]*?(turn\d+\w+\d+⟦PUA⟧|turn\d+\w+\d+`)+', '', b)
     b = b.replace('cite⟦PUA⟧', '').replace('⟦PUA⟧', '')
     b = re.sub(r'[\ue000-\uf8ff]', '', b)
+    b = re.sub(r'[ \t]*→ [^\n]*', '', b)          # 行尾连着的追问建议
     return b
 
 def extract(path, who):
