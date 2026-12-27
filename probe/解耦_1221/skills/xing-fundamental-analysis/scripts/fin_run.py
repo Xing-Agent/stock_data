@@ -710,14 +710,21 @@ def main(data=None, params=None):
                 try:
                     has = isinstance(vs, dict) and (vs.get("营收比预期") or vs.get("每股收益比预期"))
                     yi = lambda x: "%.1f 亿美元" % (float(x) / 100.0) if x is not None else "—"
-                    L = ["**（一句话下结论：超没超预期、超了多少，这季好不好。没查到预期，就按同比和下季指引下结论，不写「无法判断」）**", "", "- **营收：** %s，同比 %s%s" % (yi(o.get("营收（百万美元）")), _s(o.get("营收同比")), "，比预期 %s（[%s](%s)）" % (vs["营收比预期"], vs["预期来源"], c.get("url")) if has and vs.get("营收比预期") else "，市场预期没查到"),
+                    hd_ = "**（一句话下结论：这季好不好。没查到预期，就按同比和下季指引下结论，不写「无法判断」）**"
+                    if has:                       # V0.30.75：预期明明查到了，小星 3 遍都扔掉、改说「没有可靠核实」（12-27 新测试-1）；第一句由程序写死
+                        a_, b_ = str(vs.get("营收比预期") or ""), str(vs.get("每股收益比预期") or "")
+                        lo_ = [x for x in (a_, b_) if x.startswith("-") or x.startswith("预期为负")]
+                        hd_ = "**这季%s：%s。**（后面接一句：这季好不好、为什么）" % ("超过市场预期" if not lo_ else "没到市场预期" if len(lo_) == len([x for x in (a_, b_) if x]) else "一半超、一半没到市场预期", "，".join(x for x in ("营收比预期 " + a_ if a_ else "", "每股收益比预期 " + b_ if b_ else "") if x))
+                    L = [hd_, "", "- **营收：** %s，同比 %s%s" % (yi(o.get("营收（百万美元）")), _s(o.get("营收同比")), "，比预期 %s（[%s](%s)）" % (vs["营收比预期"], vs["预期来源"], c.get("url")) if has and vs.get("营收比预期") else "，市场预期没查到"),
                          "- **每股收益：** %s%s%s" % (o.get("稀释每股收益", "（补查后写）"), "，去年同季 %s" % o["稀释每股收益去年同季"] if o.get("稀释每股收益去年同季") is not None else "", "，比预期 %s" % vs["每股收益比预期"] if has and vs.get("每股收益比预期") else "，市场预期没查到"),
                          "- **毛利率：** %s" % ("%s%%%s" % (o["毛利率"], "，去年同季 %s%%" % o["毛利率去年同季"] if o.get("毛利率去年同季") is not None else "") if o.get("毛利率") is not None else "没取到（补查后写；公司不单列就说不单列）"),
                          "- **下一季怎么说：** " + ("公司给的营收指引是 %s，中间值 %s（[%s](%s)）。" % ("～".join(yi(x) for x in rng), ("比市场预期 " + o["指引"]["中值比市场预期"]) if o["指引"].get("中值比市场预期") else "和市场预期比没查到", g.get("source", "来源"), g.get("url")) if o.get("指引") else "这次没查到公司的指引。"),
                          "- **股价反应：** %s" % ("财报后 %s 收盘 %s" % (rr["看的交易日"], rr["涨跌"]) if rr and rr.get("涨跌") else "（没取到就写没取到）"),
-                         ] + (["- **数从哪来：** 营收和利润来自公司财报；市场预期来自 [%s](%s)%s。%s" % (vs["预期来源"], c.get("url"), ("；下季指引来自 [%s](%s)" % (g["source"], g.get("url"))) if g.get("source") else "", "" if c.get("quote") and (g.get("quote") or not g.get("source")) else "预期和指引是网上搜来的，我没逐字核对原文，要紧的请点开链接看一眼。")] if isinstance(vs, dict) and vs.get("预期来源") else ["- **数从哪来：** 营收和利润来自公司财报。市场预期这次没查到，所以不说超没超预期。"]) + [
+                         ] + (["- **数从哪来：** 营收和利润来自公司财报；市场预期来自 [%s](%s)%s。%s" % (vs["预期来源"], c.get("url"), ("；下季指引来自 [%s](%s)" % (g["source"], g.get("url"))) if g.get("source") else "", "" if c.get("quote") and (g.get("quote") or not g.get("source")) else "预期和指引来自网页，要紧的请点开链接看一眼。")] if isinstance(vs, dict) and vs.get("预期来源") else ["- **数从哪来：** 营收和利润来自公司财报。市场预期这次没查到，所以不说超没超预期。"]) + [
                          "", "**拉动的是：** （哪块业务，一句话）", "**要小心的是：** （最大的疑点：下季毛利率往下、哪块业务放慢、利润里有没有一次性的钱，一句话）"]
                     o["回答就照这个写（分段、分行照抄；括号里的你来填，数字一个不改）"] = "\n".join(L)
+                    if has or o.get("指引"):
+                        o["这几个数已经查到了"] = "带网页链接的市场预期、下季指引就是查到的，照写、带上链接；不许再说「没核实」「没有可靠来源」"
                 except Exception:
                     pass
                 zh.append(t + "。")
