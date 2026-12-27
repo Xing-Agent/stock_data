@@ -1,0 +1,69 @@
+--- "\345\215\241\347\230\246\350\272\253_1218/xt-master-damodaran-valuation/scripts/valuation_run.py"	2026-12-27 19:07:00.892388028 +0800
++++ "\346\226\260\346\265\213\350\257\2251_\350\241\245\344\270\201_1228/valuation_run.py"	2026-12-28 07:48:45.961625398 +0800
+@@ -34,7 +34,7 @@
+ 
+ import re
+ 
+-ALLOWED = {"with_plan", "detail", "items", "revenue_hist", "revenue_hist_unit", "eps_hist", "splits", "as_of", "deduct_sbc", "rf_pct", "erp_pct",
++ALLOWED = {"with_plan", "detail", "items", "revenue_hist", "revenue_hist_unit", "eps_hist", "splits", "as_of", "deduct_sbc", "rf_pct", "erp_pct", "eps_next", "eps_next_note", "pe_exit",
+            "growth_pct", "terminal_pct", "discount_pct", "lang"}
+ 
+ 
+@@ -373,6 +373,47 @@
+         return None
+ 
+ 
++def _no_cash(out, data, p, c, miss):
++    """V0.30.79（《1685》新测试-1）：现金流没取到时，原来只回一句「没算」，连现价和市盈率都不给，小星就答「没能量化」（礼来）。
++    这里不折现，改成倒推：五年后按 pe_exit 倍（默认 20）卖出、每年要赚 9%，现价要求每股收益每年长多少；再给几档增长各值多少。"""
++    try:
++        bars = _bars(data.get("market"))
++        if "shares" not in c or not bars:
++            return None
++        px, day = float(bars[-1]["close"]), str(bars[-1].get("date"))[:10]
++        sym = str((data.get("market") or {}).get("symbol") or "这只").upper()
++        fwd = float(p.get("eps_next") or 0)
++        eps = fwd if fwd > 0 else (float(c.get("net_income") or 0) / float(c["shares"]))
++        if eps <= 0:
++            return None
++        src = ("分析师预期的每股收益 %.2f（%s）" % (eps, p.get("eps_next_note") or "下一财年")) if fwd > 0 else ("最近一个财年的每股收益 %.2f（净利润 ÷ 现在的股数）" % eps)
++        ex, r = float(p.get("pe_exit") or 20), 1.09 ** 5
++        need_g = ((px * r) / (ex * eps)) ** .2 - 1
++        val = lambda g: ex * eps * (1 + g) ** 5 / r
++        gs = [.10, .15, .20, .25, .30]
++        m = lambda x: "{:,.0f}".format(x) if x >= 20 else "%.2f" % x
++        now = next((i for i, g in enumerate(gs) if px <= val(g)), None)
++        rows = ["- **每年长 %d%%：** 值 %s%s" % (g * 100, m(val(g)), "（现价要它长到这一档左右）" if i == now else "") for i, g in enumerate(gs)]
++        rv = c.get("revenue_hist") or []
++        past = ((rv[-1] / rv[0]) ** (1.0 / (len(rv) - 1)) - 1) * 100 if len(rv) >= 3 and rv[0] > 0 else None
++        L = ["**（一句话判断：主要在给增长付钱，还是主要在给情绪付钱；贵不贵）**现价 %.2f（%s 收盘），是%s的 %.1f 倍。" % (px, day, src, px / eps),
++             "**增长从哪来：** （最近一季营收增速，主要靠哪个产品，带日期，检索到的才写）" + ("过去三年营收平均每年长 %.0f%%。" % past if past is not None else ""),
++             "**什么在往下压：** （降价、竞争、花钱太多里最要紧的一个，带一个数）",
++             "**现价已经算进去多少：** 要它往后五年每股收益每年长约 %.0f%%，你才能一年赚 9%%。这是按五年后市盈率回到 %d 倍倒推的。" % (need_g * 100, ex),
++             "**不同增长，各值多少**\n" + "\n".join(rows),
++             "**怎么做：** 你信它能长到哪一档，就等跌到那一档的价再分三次买；已经拿着的不因为贵就全卖，先别加。",
++             "**什么数出来，就说明看错了：** （一件查得到的事，比如哪个产品的增速掉到多少）",
++             "**分析师平均目标价：** （查到就写数、来源、日期；真查过没有，就写「没查到」）",
++             "→ 那我现在能不能买、在哪买、哪里止损？"]
++        o = {"回答就照这个写（分段、分行、每个数字都照抄；括号里的由你填）": "\n\n".join(L),
++             "说明": "这次平台没给齐现金流（%s），没做现金流折现，用上面这份倒推代替。**不用重调。**最后点一句「现金流这次没取到，所以没用现金流折现」。" % "、".join(miss)}
++        if fwd <= 0:
++            o["想更准（只补这一次）"] = "用 get_consensus_estimates 取 %s 下一财年的每股收益平均预期，params_json 里加 \"eps_next\":数、\"eps_next_note\":\"FY20XX\" 再调一次；取不到就用上面这份" % sym
++        return o
++    except Exception:
++        return None
++
++
+ def main(data=None, params=None):
+     try:
+         p = dict(params or {})
+@@ -432,6 +473,9 @@
+                 fix.append("datasets 里 financials 那份照卡第一节整段抄：要有 {\"metric\":\"OperatingCashFlow\",\"basis\":\"ttm\"}、{\"metric\":\"CapitalExpenditures\",\"basis\":\"ttm\"}；别的指标不加 ttm")
+             if "shares" in miss:
+                 fix.append("items 里加 shares（稀释股数，单位写「股」或「百万股」）")
++            alt = _no_cash(out, data, p, c, miss)
++            if alt:
++                return alt
+             out["没算"] = "缺 " + "、".join(miss) + "，现金流折现没算。**先补齐重调一次（只重调这一次）**：" + "；".join(fix) + "。补了还不行，才改用倍数法"
+             out["怎么补（照做，重调一次）"] = fix
+             out["中文"] = chk["中文"] + "缺 " + "、".join(miss) + "，现金流折现没算。"
