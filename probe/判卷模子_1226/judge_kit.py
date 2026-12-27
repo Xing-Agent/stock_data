@@ -39,7 +39,21 @@ def last_round(b):
     return parts[-1] if len(parts) > 1 else b
 
 SITE_TAIL = re.compile(r'([\u4e00-\u9fff。）\*：])\s+[A-Za-z][\w .&\-]{2,30}(\+ ?\d+)?$')
+APOLOGY = re.compile(r'^(刚才|上一条|上一轮|上一句|抱歉|作为 ?AI|我只是一个语言模型)')
+def drop_apology(lines):
+    """Gemini 拒答后的道歉段：第一段是道歉，就一直删到「不过…」或「回到你…」那段（含），再去掉这几个字。"""
+    idx = [i for i, l in enumerate(lines) if l.strip()]
+    if not idx or not APOLOGY.match(lines[idx[0]].strip()): return lines
+    for i in idx[:12]:
+        s = lines[i].strip()
+        if re.match(r'^(不过|回到你|言归正传|下面|那我们)', s):
+            rest = re.sub(r'^(不过[，,]|回到你刚才的问题[：:]|回到你的问题[：:]|言归正传[，,：:])', '', s)
+            keep = [rest] if (len(rest) > 25 and not rest.endswith('没问题。') and '完全没问题' not in rest and '可以直接拿来用' not in rest) else []
+            return keep + lines[i + 1:]
+    return lines
+
 def clean_common(lines):
+    lines = drop_apology(lines)
     for mk in ('你希望如何定制', '可以继续深挖：', '**追问'):
         for j, l in enumerate(lines):
             if mk in l: lines = lines[:j]; break
@@ -69,7 +83,7 @@ def clean_common(lines):
         if re.match(r'^我(会)?先', s) or s.startswith('初筛') or s.startswith('核对收盘价后'):
             out.pop(k); continue
         break
-    while out and (not out[-1].strip() or (len(out[-1].strip()) < 40 and not re.search(r'[。？！?.)）]$', out[-1].strip()))):
+    while out and (not out[-1].strip() or re.fullmatch(r'(想|需要我|要不要我|你想)[^。]{0,40}[？?]', out[-1].strip()) or (len(out[-1].strip()) < 40 and not re.search(r'[。？！?.)）]$', out[-1].strip()))):
         out.pop()
     return out
 
@@ -115,12 +129,20 @@ def load_answers(cfg, who):
         a, _ = extract(p, who); A.update({k: v for k, v in a.items() if v})
     return A
 
+CATMAP = {'个股': 'A', '策略': 'B', '选股': 'C', '人票匹配': 'D', '匹配': 'D'}
 def keypoints(path):
+    """认两种格式：《1596附》（## A 个股（一定要有：…）/ ### 第 N 题 · 题目）和《1648附》（## 个股 / ### 第 N 题：题目）。"""
     ys = open(path, encoding='utf-8').read(); yd = {}; title = {}; cat = {}; cur = None; curc = None
     for blk in re.split(r'\n(?=## |### )', ys):
         m = re.match(r'## ([ABCD])[^（\n]*（(一定要有：[^）\n]*)）', blk) or re.match(r'## ([ABCD])[^\n]*\n+> (一定要有：[^\n]*)', blk)
         if m: curc, cur = m.group(1), m.group(2); continue
-        m = re.match(r'### 第 (\d+) 题 ?· ?([^\n（]*)[^\n]*\n', blk)
+        m = re.match(r'## ([^\n#]+)(\n|$)', blk)
+        if m and not blk.startswith('### '):
+            name = m.group(1).strip()
+            for k, v in CATMAP.items():
+                if name.startswith(k): curc, cur = v, None
+            continue
+        m = re.match(r'### 第 (\d+) 题 ?[·：:] ?([^\n]*)\n', blk)
         if m:
             q = m.group(1); title[q] = m.group(2).strip(); cat[q] = curc
             yd[q] = (cur, blk[m.end():].strip().split('\n---')[0].strip())
@@ -145,7 +167,8 @@ def build(cfg):
             A, B = [X[q] if c == 'x' else O[q] for c in od]
             c, pts = yd[q]
             P = PROMPT.format(role=roles.get(q, '技术派分析大师'))
-            return f'\n---\n\n## 第 {q} 题\n\n=== 从这里复制 ===\n\n{P}\n\n【题目】{title[q]}\n\n【这类题{c}】\n\n【要点表】\n{pts}\n\n【回答 甲】\n\n{A}\n\n【回答 乙】\n\n{B}\n\n=== 复制到这里 ===\n'
+            cc = f'【这类题{c}】\n\n' if c else ''
+            return f'\n---\n\n## 第 {q} 题\n\n=== 从这里复制 ===\n\n{P}\n\n【题目】{title[q]}\n\n{cc}【要点表】\n{pts}\n\n【回答 甲】\n\n{A}\n\n【回答 乙】\n\n{B}\n\n=== 复制到这里 ===\n'
         H = f'# {n}{{s}} · 判卷稿：{tag}（{{v}}） · {cfg["date"]}\n\n> **大白话入口：** 每题一次新对话，把「===」之间整段贴给 {judge}，原文存《{cfg["result"][opp]}》。还有一份甲乙对调的，两份都判，两遍不一样算平。两份都去了名、网站名、开场白和可点的追问建议。\n\n'
         missing = [q for q in Q if q not in X or q not in O]
         if missing: print(tag, '缺题', missing)
@@ -160,7 +183,7 @@ def build(cfg):
                   open(f'{out_dir}/{n}附二-对照表.json', 'w'), ensure_ascii=False)
         print(tag, key)
     ok, rep = check(cfg)
-    open(f'{out_dir}/{num["c"]}附三-装卷核对-{cfg["date"]}.md', 'w').write(f'# 装卷核对（出稿时）\n\n总判：{"✅ 全对" if ok else "❌ 有问题，先别发"}\n\n{rep}\n')
+    open(f'{out_dir}/{list(num.values())[0]}附三-装卷核对-{cfg["date"]}.md', 'w').write(f'# 装卷核对（出稿时）\n\n总判：{"✅ 全对" if ok else "❌ 有问题，先别发"}\n\n{rep}\n')
     print('装卷核对', '✅' if ok else '❌')
 
 W = {'A': 35, 'B': 25, 'C': 20, 'D': 20}
