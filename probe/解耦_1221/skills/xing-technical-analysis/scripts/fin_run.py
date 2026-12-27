@@ -649,10 +649,13 @@ def main(data=None, params=None):
                 nosrc = [n_ for n_, x_ in (("市场预期", c), ("下季指引", g_)) if x_ and not _web(x_, *(("revenue", "eps") if x_ is c else ("next_q_revenue",)))]   # V0.30.25：小星没检索就自己填了预期（《1580》）；没有网页链接的一律不收
                 if not _web(c, "revenue", "eps"):
                     c = {}
-                if not c and p.get("searched") not in (True, "true", 1) and not en and len(syms) == 1:   # V0.30.25：先出整份，它就不去检索了（V0.30.19～24 财报题次次没有预期）
+                if not c and str(p.get("searched")).lower() not in ("true", "1", "2") and not en and len(syms) == 1:   # V0.30.25：先出整份，它就不去检索了（V0.30.19～24 财报题次次没有预期）
                     return {"还差一步，先别回答": "超没超预期、下季指引，只能靠公开检索，程序里没有。现在调两次 平台的联网检索（类型 news），这一步只检索、不跑程序：①「%s latest quarter earnings beat estimates EPS revenue consensus」②「%s earnings guidance next quarter revenue gross margin」。" % (s, s),
                             "检索完再调一次这个程序": "同样的 datasets；params_json 里把查到的填进 actual_eps（这季实际每股收益）、consensus 和 guidance，每个都带网页链接 url 和网页里写这个数的那句原文 quote（原文里没有这个数，程序不收），再加 \"searched\":true。真的一样都没搜到，就只加 \"searched\":true，程序给整份",
                             "已经取到": "营收 %s 百万美元、每股收益 %s（数是好的，整份等下一次调用给）" % (o.get("营收（百万美元）"), o.get("稀释每股收益"))}
+                if not c and str(p.get("searched")) != "2" and not en and len(syms) == 1:   # V0.30.74：苹果 3 遍里 2 遍只写「没有可核实的来源」，第 3 遍却查得到（《1663》第七节）；没查到的，换个问法再查一次
+                    return {"还差一步，先别回答": ("你填的市场预期没收：网页原文（quote）里要有这个数，还要有网页链接。" if nosrc else "") + "市场预期和下季指引多半查得到，换个问法再查一次（平台的联网检索，两句一起发）：①「%s quarterly results revenue EPS topped analysts estimates LSEG FactSet」②「%s CFO guidance next quarter revenue growth outlook」。" % (s, s),
+                            "检索完再调一次这个程序": "同样的 datasets；查到的填进 consensus 和 guidance（带 url 和 quote），\"searched\" 填 2。这回真没查到，也填 \"searched\":2，程序给整份；那时才许写「这次没查到市场预期」"}
                 ae = _f((p.get("actual_eps") or {}).get(s))
                 if ae is None:
                     ae = o.get("稀释每股收益")

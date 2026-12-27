@@ -1725,7 +1725,7 @@ def _pinned(full, p):
         if len(D) < 60 or infer_kind(p) != "stock" or _sym9(p) in _BROAD9 | _BOND9:
             return False
         L = D[-20:]
-        return (max(b["high"] for b in L) - min(b["low"] for b in L)) < .03 * px and float(full.get("ATR14") or 9e9) < .008 * px and any(b["close"] > a["close"] * 1.12 for a, b in zip(D[-251:-20], D[-250:-19]))
+        return (max(b["high"] for b in L) - min(b["low"] for b in L)) < .03 * px and float(full.get("ATR14") or 9e9) < .008 * px and any(b["close"] > a["close"] * 1.12 for a, b in zip(D[-251:-19], D[-251:-19][1:]))
     except Exception:
         return False
 
@@ -3268,6 +3268,8 @@ def main(data, params=None):
                             v_ = a_ + "\n\n" + two_ + "\n\n" + b_
                 except Exception:
                     pass
+                if need == "buy" and not hold and _sym9(p) in _BOND9 and isinstance(v_, str) and v_.startswith("**可以拿，但它是放钱"):
+                    only9_ = True                 # V0.30.74：SGOV 写好的那份是对的，小星却从后面的数里另拼了买点止损（《1663》C 段第 21 句）
                 if only9_:
                     out = {"回答就照这个写（分段、分行、每个数字都照抄；只写这一份，不再另加买入区、股数、目标价）": v_, "追问才看（第一次回答不用，别从这里挑句子另写）": {k: v for k, v in out.items() if k.startswith(("现价", "数据到", "日线行情", "大周期"))}}
                     chart = None
