@@ -3270,6 +3270,8 @@ def main(data, params=None):
                     pass
                 if need == "buy" and not hold and _sym9(p) in _BOND9 and isinstance(v_, str) and v_.startswith("**可以拿，但它是放钱"):
                     only9_ = True                 # V0.30.74：SGOV 写好的那份是对的，小星却从后面的数里另拼了买点止损（《1663》C 段第 21 句）
+                if long_ and need == "buy" and not hold and not stage_ and not coin and isinstance(v_, str) and v_.startswith("**长期拿，就分三次买"):
+                    only9_ = True                 # V0.30.80（《1685》新测试-1）：长期那份旁边还带着「下跌行情里问能不能买……第一句放最前面」，台积电两套拼在一起：等 317.89 买，跌破 318.01 又要卖
                 if only9_:
                     out = {"回答就照这个写（分段、分行、每个数字都照抄；只写这一份，不再另加买入区、股数、目标价）": v_, "追问才看（第一次回答不用，别从这里挑句子另写）": {k: v for k, v in out.items() if k.startswith(("现价", "数据到", "日线行情", "大周期"))}}
                     chart = None
