@@ -1241,7 +1241,7 @@ def _plan_buy(full, n, cost, last, by_plan=False):
         _b0 = _first(full, "第二种走法：突破") or _breakout(full, 0) or {}
         _bp = _b0.get("突破位") if isinstance(_b0.get("突破位"), (int, float)) else None
         sp_ = _bounce_plan(full)                   # V0.30.2：下跌行情里先认逆势单，它代替做多计划（卡里就是这么说的）
-        if sp_ and sp_["买点"] * 0.997 <= cost <= sp_["买点"] + tol:
+        if sp_ and (by_plan or _bounce_ok(dict(full))) and sp_["买点"] * 0.997 <= cost <= sp_["买点"] + tol:   # V0.30.72：刚说过「这笔不划算」的，没明说照计划买，就不认（产品-1《1622》）
             which = ("支撑位抢反弹", "the bounce plan at support", sp_["止损"], sp_["第一目标"])
         if which is None and not sp_ and str(lp.get("这一段的状态", "")).startswith("有效"):
             wz = lp.get("等待区") or {}
