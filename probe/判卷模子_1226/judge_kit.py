@@ -54,6 +54,9 @@ def drop_apology(lines):
 
 def clean_common(lines):
     lines = drop_apology(lines)
+    nz = [i for i, l in enumerate(lines) if l.strip()]
+    if nz and re.search(r'完全可以聊|完全没问题|这个可以聊|换个方式', lines[nz[0]]) and len(lines[nz[0]]) < 90:
+        lines = lines[nz[0] + 1:]                       # 拒答后「换个说法也可以聊」那句
     for mk in ('你希望如何定制', '可以继续深挖：', '**追问'):
         for j, l in enumerate(lines):
             if mk in l: lines = lines[:j]; break
@@ -72,7 +75,7 @@ def clean_common(lines):
         if s.startswith('|'):
             if re.match(r'^\|[-| :]+\|$', s): continue
             l = '；'.join(c.strip() for c in s.strip('|').split('|'))
-        l = re.sub(r'^(直接回答你刚才的核心问题：|直接回到你的问题。|直接切回你刚才的问题，)', '', l)
+        l = re.sub(r'^(直接回答你刚才的核心问题：|直接回答你刚才的问题：|直接回到你的问题。|直接切回你刚才的问题，)', '', l)
         l = SITE_TAIL.sub(r'\1', l)
         out.append(l)
     # 开头的进度句（我先核对……）
