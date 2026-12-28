@@ -1674,6 +1674,86 @@ def _say_who(who, full, p, plan):
     return None
 
 
+def _pro(v, data, full, n, coin):
+    """V0.32.0（Lin 12-28：学 ChatGPT 的长处，再比它好）：图上的证据、几种走法一张表、平常一天晃多少钱。全部用日线算，不另取数。"""
+    bs = [b for b in ((_as_data(data).get("market") or {}).get("bars") or []) if b.get("close")]
+    if len(bs) < 60 or not isinstance(v, str):
+        return v
+    c = [float(b["close"]) for b in bs]
+    ma = lambda k: sum(c[-k:]) / float(k) if len(c) >= k else None
+    # 一、图上几样
+    up_, dn_ = [], []
+    for k in (20, 50, 200):
+        m = ma(k)
+        if m:
+            (up_ if c[-1] >= m else dn_).append("%d 日线 %s" % (k, r2(m)))
+    g = l = 0.0
+    for i in range(1, len(c)):
+        d = c[i] - c[i - 1]
+        if i <= 14:
+            g += max(d, 0) / 14.0; l += max(-d, 0) / 14.0
+        else:
+            g, l = (g * 13 + max(d, 0)) / 14.0, (l * 13 + max(-d, 0)) / 14.0
+    rsi = 100.0 if l == 0 else 100 - 100 / (1 + g / l)
+    st = 1
+    while st < len(c) - 1 and (c[-st] - c[-st - 1]) * (c[-1] - c[-2]) > 0:
+        st += 1
+    st -= 1
+    ev = "上一个收盘" + ("在 " + "、".join(up_) + " 上面" if up_ else "") + ("，" if up_ and dn_ else "") + ("在 " + "、".join(dn_) + " 下面" if dn_ else "") + "。"
+    ev += "RSI %d，%s。" % (round(rsi), "偏热，追进去容易买在高处" if rsi >= 70 else "跌得急，但急不等于到底" if rsi <= 30 else "不热也不冷")
+    if st >= 4:
+        ev += "已经连%s %d 天，%s。" % ("涨" if c[-1] > c[-2] else "跌", st, "随时可能歇一歇" if c[-1] > c[-2] else "先等它停下来")
+    try:
+        lv = float(min((x for x in (_first(full, "上方阻力") or []) if float(x[0]) > c[-1] * 1.002), key=lambda x: x[0])[0])
+        t_ = [b for b in bs[-65:] if abs(float(b["high"]) / lv - 1) <= .008 and float(b["close"]) < lv]
+        if len(t_) >= 2 and lv < c[-1] * 1.15:
+            ev += "上面 %s 附近，最近三个月有 %d 天碰到，收盘都没站上去，是道坎。" % (r2(lv), len(t_))
+    except Exception:
+        pass
+    ev = "**图上几样：** " + ev
+    pa = v.split("\n\n")
+    k = next((i for i, x in enumerate(pa) if x.startswith("**大方向：**")), 0)
+    pa.insert(k + 1, ev)
+    # 二、一天晃多少钱
+    if n and not coin:
+        r = [abs(c[i] / c[i - 1] - 1) for i in range(len(c) - 20, len(c))]
+        w = min(c[i] / c[i - 1] - 1 for i in range(len(c) - 63, len(c)) if i > 0)
+        a_ = sum(r) / len(r)
+        sw = "**它平常有多晃：** 最近 20 天，平均一天涨跌 %.1f%%，%d 股就是约 %s 美元。最近三个月最差一天跌 %.1f%%，那天会少约 %s 美元。" % (a_ * 100, n, _m0(a_ * n * c[-1]), -w * 100, _m0(-w * n * c[-1]))
+        k = next((i for i, x in enumerate(pa) if x.startswith(("**为什么", "**什么时候放弃", "**我们试过", "**记住一句", "**实话先说"))), len(pa))
+        pa.insert(k, sw)
+    # 三、几种走法收成一张表
+    rows, keep = [], []
+    for x in pa:
+        if x.startswith("**什么时候放弃：**"):
+            m = _re.search(r"收盘就跌破了 ([\d.]+).*?只看 ([\d.]+) 这一条止损", x)
+            if m:
+                rows.append(("还没买，收盘跌破 %s" % m[1], "不买了，这波涨势坏了")); continue
+        elif x.startswith("**要是直接涨上去：**"):
+            m = _re.search(r"收盘价超过 ([\d.]+)", x)
+            if m:
+                rows.insert(0, ("没跌回来，收盘直接涨过 %s" % m[1], "它变强了，当天不追，跌回来站住再问我要新的价")); continue
+        elif x.startswith("**已经拿着的：**"):
+            m = _re.search(r"收盘低于 ([\d.]+)", x)
+            if m:
+                rows.append(("你早就拿着", "收盘低于 %s 全卖，没破先拿着" % m[1])); continue
+        keep.append(x)
+    if len(rows) >= 2:
+        k = next((i for i, x in enumerate(keep) if x.startswith("**记住一句")), len(keep))
+        keep.insert(k, "**别的情况怎么办**\n\n| 要是 | 就 |\n|---|---|\n" + "\n".join("| %s | %s |" % z for z in rows))
+        pa = keep
+    # 四、第一句就把价说全，「我们试过」挪到为什么里
+    h_ = "我们试过 2005 到 2021 年的美股：等跌回来再买，比随便挑一天买强；冲过去就追，平均小亏。"
+    t_ = "\n\n".join(pa)
+    z_, n_, s_, g_ = _re.search(r"\*\*在哪买：\*\* 等它跌到 ([\d.]+)～([\d.]+)", t_), _re.search(r"\*\*买多少：\*\* [^\n]*?买 (\d+) 股", t_), _re.search(r"\*\*止损：\*\* 跌到 ([\d.]+) 就卖", t_), _re.search(r"涨到 ([\d.]+) 先卖一半", t_)
+    if h_ in pa[0] and z_ and n_ and s_ and g_ and int(n_[1]) > 0:
+        pa[0] = pa[0].replace(h_, "到 %s～%s 站住了，买 %s 股；%s 止损，%s 先卖一半。" % (z_[1], z_[2], n_[1], s_[1], g_[1]))
+        k = next((i for i, x in enumerate(pa) if x.startswith("**为什么等这个价：**")), None)
+        if k is not None:
+            pa[k] += "我们试过 2005 到 2021 年的美股：等跌回来再买，比随便挑一天买强；冲过去就追，平均小亏。"
+    return "\n\n".join(pa)
+
+
 def _say_scared(o):
     """拿着亏的、睡不着（V0.31.0：同一句三遍，两遍叫他等涨、一遍叫他今晚先卖，《1715》强项卷第 3 题）。先减到睡得着，剩下的守一条线。"""
     n, px, cost, dn, up = int(o.get("股数") or 0), float(o["现价"]), o.get("成本") or o.get("买入价"), o.get("往下") or {}, o.get("往上") or {}
@@ -3381,6 +3461,13 @@ def main(data, params=None):
                         n9_ = ""
                     if n9_:
                         out[kn_] = a_ + "\n\n**先知道一件事：** " + n9_ + "。" + s_ + b_
+        except Exception:
+            pass
+        try:                                      # V0.32.0
+            kp_ = next(iter(out), "")
+            if not raw_ and not stage_ and lang not in ("en", "both") and need in ("", "buy", "stop", "add") and str(kp_).startswith("回答就照这个写") and _sym9(p) not in _BOND9:
+                m_ = _re.search(r"买 (\d+) 股", out[kp_]) or _re.search(r"买多少：\*\* (\d+) 股", out[kp_]) or _re.search(r"的单子，(\d+) 股", out[kp_])
+                out[kp_] = _pro(out[kp_], data, full, int(hold.get("股数") or 0) if hold else int(m_[1]) if m_ else 0, bool(coin))
         except Exception:
             pass
         try:                                      # V0.30.58：小星自己推开盘时间，说成周六开盘、差一天（工单 B-1226-01）
