@@ -3373,7 +3373,8 @@ def main(data, params=None):
                 kn_ = next(iter(out), "")
                 if isinstance(out.get(kn_), str) and str(kn_).startswith("回答就照这个写") and "先知道一件事" not in out[kn_]:
                     a_, s_, b_ = out[kn_].partition("\n\n")
-                    out[kn_] = a_ + "\n\n**先知道一件事：** （联网查最近一个月有没有伤到公司的事：调查、财报推迟、内控、诉讼、监管、丢大客户。有，就写哪天、什么事、这单要多小心什么，带来源；查过了没有，就把这一整行删掉，不留空、不提没查到）" + s_ + b_
+                    out[kn_] = a_ + "\n\n**先知道一件事：** （还差一步，先联网查这家公司最近一个月有没有伤到它的事：调查、财报推迟、内控、诉讼、监管、丢大客户。有，就写哪天、什么事、这单要多小心什么，带来源；查过了没有，就把这一整行删掉，不留空、不提没查到。没去查，不许写「没有可核实的结果」）" + s_ + b_
+                    out["🔴 还差一步，做完再回答"] = "用联网检索查一次「%s latest news investigation OR lawsuit OR filing delay」，填「先知道一件事」那一行。只查这一次。" % (_sym9(p) or "公司名")
         except Exception:
             pass
         try:                                      # V0.30.58：小星自己推开盘时间，说成周六开盘、差一天（工单 B-1226-01）
