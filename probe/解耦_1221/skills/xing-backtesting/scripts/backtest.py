@@ -340,6 +340,7 @@ def _monthly(data, params):
     sym = str((raw or {}).get("symbol") or "这只").upper() if isinstance(raw, dict) else "这只"
     sh = put = 0.0; mon = None; n = 0; worst = (0.0, None, 0.0); under = 0; flows = []
     m0 = str(bars[0]["date"])[:7] if bars else None
+    top = 0.0; dd = (0.0, None)      # V0.30.97：另报这只自己从最高点跌过多少，免得「最难受才亏 6%」看着像漏了 2022 年
     for b in bars:
         day = str(b["date"])[:10]
         if day[:7] != mon:
@@ -347,6 +348,9 @@ def _monthly(data, params):
             if not (mon == m0 and int(day[8:10]) > 7):      # 头一个月只有半截，就从下个月买起
                 sh += amt / float(b["open"]) * .9995; put += amt; n += 1; flows.append(day)
         if put:
+            top = max(top, float(b["close"])); q_ = float(b["close"]) / top - 1
+            if q_ < dd[0]:
+                dd = (q_, day)
             r = sh * float(b["close"]) / put - 1
             under += r < 0
             if r < worst[0]:
@@ -362,9 +366,11 @@ def _monthly(data, params):
         lo, hi = (mid, hi) if sum(amt * (1 + mid) ** y for y in age) < val else (lo, mid)
     m = lambda x: "{:,.0f}".format(x)
     w = ("最难受的一天是 %s：那时投了 %s，账上只剩 %s，亏 %.0f%%" % (worst[1], m(worst[2]), m(worst[2] * (1 + worst[0])), -worst[0] * 100)) if worst[0] < -.01 else "这段时间账上几乎没亏过"
+    if dd[1]:
+        w += "。这是和一共投进去的钱比。%s 自己跌得更深：到 %s，比前面的最高点低 %.0f%%；定投是分月买的，没有都买在高点，所以账上亏得没那么多" % (sym, dd[1], -dd[0] * 100) if -dd[0] > -worst[0] + .05 else ""
     zh = ("%s 从 %s 到 %s，每月第一个交易日投 %s，投了 %d 次，一共 %s，最后值 %s，%s %s。折成每年大约 %.1f%%。%s。分红没算进去，买卖成本每次扣 0.05%%。只有这一段时间，过去不保证以后。"
           % (sym, flows[0], end, m(amt), n, m(put), m(val), "赚" if val >= put else "亏", m(abs(val - put)), lo * 100, w))
-    return {"中文": zh, "数": {"投了几次": n, "一共投": round(put), "最后值": round(val), "折成每年_pct": round(lo * 100, 1), "最深亏_pct": round(-worst[0] * 100, 1), "最深那天": worst[1],
+    return {"中文": zh, "数": {"投了几次": n, "一共投": round(put), "最后值": round(val), "折成每年_pct": round(lo * 100, 1), "最深亏_pct": round(-worst[0] * 100, 1), "最深那天": worst[1], "这只自己从最高点最多跌_pct": round(-dd[0] * 100, 1), "跌到最低那天": dd[1],
             "亏着的日子占_pct": round(100.0 * under / max(1, sum(1 for b in bars if str(b["date"])[:10] >= flows[0])), 0)},
             "怎么写": "第一行说能不能赚钱；再写这笔账；再写最难受那天，说明为什么那时不能停；最后写什么情况别定投：三年内要用的钱"}
 
