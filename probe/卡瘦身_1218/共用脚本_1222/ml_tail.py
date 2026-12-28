@@ -13,6 +13,7 @@ exec(compile('"""整个仓位怎么调：按「单只上限 + 整体最多亏多
 #               "account_value":200000,"max_loss":30000,"max_single_pct":25,"lang":"zh"}
 #   每只给 shares（股数）、weight_pct（占账户百分之几）、value（市值）三样里的一样就行。
 _one_main = main
+_GATE = False                                 # 几只一起算、选股只带日线的，不拦
 
 
 def _sub(data, sym):

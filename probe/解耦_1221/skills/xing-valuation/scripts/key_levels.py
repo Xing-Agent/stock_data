@@ -1699,8 +1699,12 @@ def _pro(v, data, full, n, coin):
     while st < len(c) - 1 and (c[-st] - c[-st - 1]) * (c[-1] - c[-2]) > 0:
         st += 1
     st -= 1
-    ev = "上一个收盘" + ("在 " + "、".join(up_) + " 上面" if up_ else "") + ("，" if up_ and dn_ else "") + ("在 " + "、".join(dn_) + " 下面" if dn_ else "") + "。"
-    ev += "RSI %d，%s。" % (round(rsi), "偏热，追进去容易买在高处" if rsi >= 70 else "跌得急，但急不等于到底" if rsi <= 30 else "不热也不冷")
+    m5_, m2_ = ma(50), ma(200)                    # V0.32.2（Lin 12-28：一般人用不上太复杂的）：先说人话，均线和 RSI 的数另放一格，他问了再报
+    full["_图上的数"] = "上一个收盘 %s。" % r2(c[-1]) + ("在 " + "、".join(up_) + " 上面。" if up_ else "") + ("在 " + "、".join(dn_) + " 下面。" if dn_ else "") + "RSI %d。" % round(rsi)
+    a5, a2 = c[-1] >= (m5_ or c[-1]), c[-1] >= (m2_ or m5_ or c[-1])
+    ev = ("走势还健康，比最近两个月、最近十个月的平均价都高。" if a5 and a2 else "还在弱势里，比最近两个月、最近十个月的平均价都低。" if not a5 and not a2 else
+          "长的方向还没坏，可最近走弱了：比最近十个月的平均价高，比最近两个月的低。" if a2 else "正从低处往回走：比最近两个月的平均价高，还没回到最近十个月的平均价上面。") if m2_ else ("比最近两个月的平均价%s。" % ("高" if a5 else "低"))
+    ev += "最近涨得太急，追进去容易买在高处。" if rsi >= 70 else "最近跌得急，可急不等于到底。" if rsi <= 30 else ""
     if st >= 4:
         ev += "已经连%s %d 天，%s。" % ("涨" if c[-1] > c[-2] else "跌", st, "随时可能歇一歇" if c[-1] > c[-2] else "先等它停下来")
     try:
@@ -1710,7 +1714,7 @@ def _pro(v, data, full, n, coin):
             ev += "上面 %s 附近，最近三个月有 %d 天碰到，收盘都没站上去，是道坎。" % (r2(lv), len(t_))
     except Exception:
         pass
-    ev = "**图上几样：** " + ev
+    ev = "**现在什么情况：** " + ev
     pa = v.split("\n\n")
     k = next((i for i, x in enumerate(pa) if x.startswith("**大方向：**")), 0)
     pa.insert(k + 1, ev)
@@ -3468,6 +3472,8 @@ def main(data, params=None):
             if not raw_ and not stage_ and lang not in ("en", "both") and need in ("", "buy", "stop", "add") and str(kp_).startswith("回答就照这个写") and _sym9(p) not in _BOND9:
                 m_ = _re.search(r"买 (\d+) 股", out[kp_]) or _re.search(r"买多少：\*\* (\d+) 股", out[kp_]) or _re.search(r"的单子，(\d+) 股", out[kp_])
                 out[kp_] = _pro(out[kp_], data, full, int(hold.get("股数") or 0) if hold else int(m_[1]) if m_ else 0, bool(coin))
+                if full.get("_图上的数"):
+                    out["图上的数（他问均线、RSI、怎么看出来的，才报）"] = full["_图上的数"]
         except Exception:
             pass
         try:                                      # V0.30.58：小星自己推开盘时间，说成周六开盘、差一天（工单 B-1226-01）
@@ -3602,3 +3608,36 @@ def main(data, params=None):
     except Exception:
         out.pop("chart_plan", None)               # 图出不来，不能连累文字
     return out
+
+
+# V0.32.2：同一只英伟达，一遍带了 5 分钟线、一遍没带，给出两套计划（等 128.82～132.09 买／没买点等涨过 142.23）。拿 120 只假行情试，少了分钟线有 51 只换成另一套。单只来问必须带；真取不到才放行，并写明。
+_GATE = True
+_main_gate = main
+
+
+def main(data, params=None):
+    miss = False
+    try:
+        q = _as_params(params)
+        q = dict(q) if isinstance(q, dict) else {}
+        d = _as_data(data) or {}
+        it = d.get("intraday") or {}
+        only = str(q.pop("daily_only", "")).lower() in ("1", "true", "yes")
+        s = str(q.get("symbol") or (d.get("market") or {}).get("symbol") or "").upper()
+        need = str(q.get("need") or "")
+        miss = _GATE and not (isinstance(it, dict) and it.get("bars")) and not q.get("_raw") and need in ("", "buy", "stop", "add", "short") and str(q.get("horizon", "")).lower() not in ("long", "长期") and s not in _BROAD9 | _BOND9 | _LEV9 and str(q.get("asset_type", "")).lower() != "crypto" and s not in ("BTC", "ETH") and bool((d.get("market") or {}).get("bars"))
+        if miss and not only:
+            return {"🔴 先别回答，还差一份数据": "少了 5 分钟线，算出来会换成另一套计划，同一只票前后对不上。照模板把 market、intraday、bench 三份一起放进 datasets 再调一次；不要用 get_market_data 取回来的行情代替，那份是复权的。平台说 5 分钟线取不到，先换 1h；还取不到，才在 params_json 里加 \"daily_only\":true 再调。"}
+        params = q if only else params
+    except Exception:
+        miss = False
+    out = _main_gate(data, params)
+    try:
+        if miss and isinstance(out, dict):
+            k = next(iter(out), "")
+            if str(k).startswith("回答就照这个写") and isinstance(out[k], str) and str(q.get("lang", "")).lower() not in ("en", "both"):
+                out[k] += "\n\n这次分钟线没取到，只用日线算的；等取到了再问一遍，价位可能会变。"
+    except Exception:
+        pass
+    return out
+
