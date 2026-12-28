@@ -2125,7 +2125,7 @@ def _next_open(now=None, last=None):
     return None
 
 
-def _say_add(full, shares, cost, cash, capital, asm):
+def _say_add(full, shares, cost, cash, capital, asm, want=None):
     """想补仓、拉低成本：先看占多少，再说能不能加。超过 25% 就拦住，不给加仓股数。"""
     try:
         px, n, c = _px(full), float(shares or 0), (float(cost) if cost not in (None, "") else None)
@@ -2139,7 +2139,16 @@ def _say_add(full, shares, cost, cash, capital, asm):
             weak = _RK[0] < .005
             L = ["**可以加，分三次，别一把放。**现价 %s。" % r2(px) + ("它占你账户的 %.0f%%。这是一篮子股票，不算单只，不用为了占得多去卖它。" % pct if pct is not None and not asm else "这是一篮子股票，不算单只。"), "", "**这么加**",
                  "- **第一笔：** " + ("大盘还没站稳，先放想加的三分之一。后面两笔，等标普连着十天收在 200 日线上面再放。" if weak else "现在就能放想加的三分之一，后面两笔每月一次。")]
-            if cash and cash / 3 >= px:
+            want = int(float(want)) if want not in (None, "") else 0
+            if want > 0:                         # V0.30.90（《1702》）：他说了想加几股，就直接说这次买几股；「5 股的三分之一」没法照做
+                q1 = max(1, int(round(want / 3.0))); left = want - q1
+                L[0] = "**可以加。%s**现价 %s。" % ("先买 %d 股，剩下 %d 股等一等。" % (q1, left) if left else "%d 股，一次买就行。" % q1, r2(px)) + L[0].split("现价 %s。" % r2(px), 1)[1]
+                L[-1] = "- **这次：** 买 %d 股，约 %s 美元。" % (q1, _m0(q1 * px))
+                if left:
+                    L.append("- **剩下 %d 股：** %s" % (left, "等标普连着十天收在 200 日线上面再买。现在大盘还没站稳。" if weak else "下个月再买，不用挑日子。"))
+                if cash is not None and want * px > cash:
+                    L.append("- **钱不够：** %d 股要约 %s 美元，你能动的现金是 %s 美元，买到够为止，不借钱。" % (want, _m0(want * px), _m0(cash)))
+            elif cash and cash / 3 >= px:
                 q = int(cash / 3 // px)
                 L.append("- **最多买几股：** 这一笔最多 %d 股，约 %s 美元，是手上现金的三分之一。" % (q, _m0(q * px)))
             L += ["- **先扣掉要用的钱：** 一两年内要花的，不放进来。", "- **要减仓，先减个股：** 哪只个股占得最重，先动哪只，宽基留着。", "",
@@ -2429,7 +2438,7 @@ def _holding(full, shares, cost, capital=0):
     # 到上方那一档以后，剩下的止损：赚着的挪到成本；还亏着的（成本在更上面）放保护线
     # V0.30.50：Gemini 判卷「剩下的死守原来那条线，煮熟的利润全吐回去」；还有成本贴着目标时，止损放到成本 = 比现价还高，马上就全卖。
     # 改用吊灯止损：最高价往下留 3 倍日常波动（勒博的老办法，原书就是 3 倍），只往上提；成本离目标够远才用成本
-    trail = max([line, r2(up - 3 * a)] + ([r2(cost)] if have_cost and cost <= up - 2 * a else []))
+    trail = max([line, r2(up - 3 * a)] + ([r2(cost)] if have_cost and cost < up - a else []))      # V0.30.90（《1702》）：离目标一倍日常波动以上就用买入价，和买之前那份说的一样；原来要两倍，AMD 买前说提到买入价、买后变 426.33
     if trail >= up - a:
         trail = r2(up - 2 * a)
     _old_trail = line     # v0.19c：到了上方那一档时已经是赚的，剩下的止损挪到成本（不看现在赚没赚，《942》F7）
@@ -2753,6 +2762,7 @@ def main(data, params=None):
         if dy_ >= 3:                              # V0.30.40：吃分红的票追问「第一只能买吗」，还给了短线那套（《1570附六》③）
             long_ = True
         who9_, only9_ = str(p.pop("who", "")).lower(), False
+        want_ = p.pop("add_shares", None)
         win_p = str(p.pop("in_profit", "")).lower() in ("1", "true", "yes")
         try:                                      # V0.30.50：「一大半钱在它身上，还想加」传成 add，没走重仓那份（《1620附》八）
             if need == "add" and float(p.get("weight_pct") or 0) > 25 and p.get("shares") in (None, "") and p.get("cost") in (None, "") and not p.get("in_profit"):
@@ -3105,7 +3115,7 @@ def main(data, params=None):
         chart = None if (need not in ("", "buy", "stop")) else _chart_plan(full, out, hold, dict(p, side="short") if need == "short" else p, cost, short_cost, data, assumed, coins, cb)
         try:                                      # V0.30.9：《1550》META、QQQ 那两题：返回里最前面是买入计划，它就缩成一句；整份挪到最前面
             K_ = "回答就照这个写（分段、分行、每个数字都照抄）"
-            s_ = _say_add(full, shares, cost, cash_, p.get("account_value") or p.get("capital"), assumed) if add_ and not coin and lang not in ("both", "en") else None
+            s_ = _say_add(full, shares, cost, cash_, p.get("account_value") or p.get("capital"), assumed, want_) if add_ and not coin and lang not in ("both", "en") else None
             if s_ and "先减：" in s_:
                 nx_ = _next_open(last=((((_as_data(data) or {}).get("market") or {}).get("bars") or [{}])[-1] or {}).get("date"))
                 if nx_:
@@ -3790,6 +3800,16 @@ def main(data, params=None):
             freed_ = sum(int(x["减"]) * float(next((q_["price"] for q_ in rows if q_["symbol"] == x["代码"]), 0)) for x in cutn)
             if cutn and freed_ > 0:                       # V0.30.23：《1571》第 4 题「减下来的钱不说放哪」
                 say += ["", "**腾出来的约 %s 美元怎么用：** SGOV 拿着有利息、几乎不晃。想接着投，就分 4 次买全市场基金（VTI），每月一次；标普还在 200 日线下面的时候，先放第一笔，站回去再放后面的。" % "{:,.0f}".format(freed_)]
+            try:                                          # V0.30.90（《1702》）：没说现金就写成 0；行情日期程序不写，小星自己写成「美东 12 月 28 日凌晨」
+                if p.get("cash") in (None, "") and acct <= 0:
+                    say[0] = _re.sub(r"调完手里现金约 [^（]*（占 [^）]*）。", "你没说手里有多少现金，先按没有算。", say[0])
+                    pp["调完以后"]["现金"] = pp["调完以后"]["现金占"] = "他没说有多少，别写 0"
+                    zh[:] = [_re.sub(r"[；。]调完现金约 [^）]*）", "", z_) for z_ in zh]
+                d9_ = str(((((_sub(data, rows[0]["symbol"]) or {}).get("market") or {}).get("bars") or [{}])[-1]).get("date") or "")[:10].split("-")
+                if len(d9_) == 3:
+                    say[0] += "（按 %d 月 %d 日收盘价算。）" % (int(d9_[1]), int(d9_[2]))
+            except Exception:
+                pass
             say += ["", "**留下的怎么办**"]
             for x in pp.get("每只") or []:
                 w = steps.get(x["代码"])
