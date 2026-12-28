@@ -28,7 +28,7 @@ display_description: 看走势和关键价位，给带条件的进场、止损�
  "source_skill_files":["skills/xing-technical-analysis/scripts/key_levels.py"],
  "params_json":"{\"symbol\":\"TSLA\",\"need\":\"buy\",\"lang\":\"zh\",\"news\":\"<先联网查到的那一句；查了没有，填 没有>\"}"}
 ```
-🔴 **个股先联网查一次再跑**：用英文搜「公司名 stock news 本月 investigation filing delay lawsuit」，伤到公司的事写成一句填 `news`（哪天、什么事、谁报的）。ETF、币不查。
+🔴 **个股先查再跑，两样同一步发**：① 平台的公司文件，翻最新 10-Q、8-K 有没有内控重大缺陷、调查、推迟申报；② 联网搜「公司名 stock news 本月 investigation filing delay lawsuit」。文件里有的就算核实过，伤到公司的事写成一句填 `news`（哪天、什么事、谁报的）。ETF、币不查。
 **问个股「能不能买」（`need` 放 `buy`，不是 ETF、不是币）时，`datasets` 再加这两份，`source_skill_files` 再加 `"skills/xing-technical-analysis/scripts/fin_run.py"`**，算出来会多一行「公司」：
 ```
 {"key":"fin_TSLA","type":"financial","symbol":"TSLA","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"NetIncome","basis":"annual","period_count":4},{"metric":"DilutedEPS","basis":"annual","period_count":4}]},
