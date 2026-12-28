@@ -822,7 +822,7 @@ def _say_plan(full, six, sp, dead, p, times=None, watch=None):
             q = _q4(min(cap * _RK[0] / (m_ - stop), cap * 0.25 / m_)) if m_ > stop else 0
             o.append("- **买多少：** %s，买 %s 枚。" % (acc, q))
         elif q > 0:
-            o.append("- **买多少：** %s，买 %d 股。%s%s" % (acc, q, ("大盘这次没查到，先按平时一半买。" if len(_RK) > 1 else "大盘还没站稳，比平时少买，免得一起跌的时候亏太多。") if _RK[0] < .005 and hi > stop and q < int(min(cap * .005 / (hi - stop), cap * .25 / hi)) else "", ""))
+            o.append("- **买多少：** %s，买 %d 股。%s%s" % (acc, q, ("大盘的数这次没取到，稳一点，先按平时一半买。" if len(_RK) > 1 else "大盘还没站稳，比平时少买，免得一起跌的时候亏太多。") if _RK[0] < .005 and hi > stop and q < int(min(cap * .005 / (hi - stop), cap * .25 / hi)) else "", ""))
         elif hi > stop:                           # 小本金：别只说「买 0 股」（《1557》第 3 段）
             o.append("- **买多少：** %s，照每笔最多亏 %g%% 算，买不到 1 股。%s" % (acc, _RK[0] * 100, "真想试就买 1 股，最多亏约 %s 美元；不想担这个险，就先不买。" % _m0(hi - stop) if cap >= hi else "这笔钱也不够买 1 股，先不买。"))
         o.append("- **止损：** 跌到 %s 就卖%s。放在这一段下面一点，是留点余地，免得被小晃动甩出去。" % (r2(stop), "，大约亏 %s 美元" % _m0(q * (((hi + lo) / 2.0 if p.get("_coin") else hi) - stop)) if q > 0 else ""))
@@ -1952,7 +1952,8 @@ def main(data, params=None):
                         acc_ = "%g 万美元的账户" % (cap_ / 10000.0)
                         zn_ = "%s～%s" % (r2(min(zone)), r2(max(zone))) if len(zone) == 2 and stp and stp[0] > min(zone) else "%s 附近" % r2(en_)
                         zh3 = "\n".join([
-                            ("**可以做空，但别现在空，等它涨上去再说。**现价 %s。" if px_ < en_ else "**价格已经到了可以做空的位置，等它涨不动了再空。**现价 %s。") % r2(px_), "", "**怎么做**",
+                            ("**可以做空，但别现在空，等它涨上去再说。**现价 %s。" if px_ < en_ else "**价格已经到了可以做空的位置，等它涨不动了再空。**现价 %s。") % r2(px_), "",
+                            "**先知道这几样：** 做空要开保证金账户，借股票要付利息；亏损没有上限；出个好消息，可能一开盘就跳过你的止损。", "", "**怎么做**",
                             ("- **在哪空：** 等它涨到 %s，看 1 小时图，涨不动了、开始往下走，再开空。" if px_ < en_ else "- **在哪空：** 就在 %s，看 1 小时图，涨不动了、开始往下走，再开空。") % zn_,
                             "- **空多少：** %s，空 %d 股。" % (acc_, n1),
                             "- **止损：** 涨到 %s 就平掉，大约亏 %s 美元。" % (r2(st_), _m0(n1 * (st_ - en_))),
@@ -2248,7 +2249,7 @@ def main(data, params=None):
                 v_ = out.pop(k_)
                 v_ = (v_.get("中文") or v_.get("English") or v_) if isinstance(v_, dict) else v_
                 if len(_RK) > 1 and need == "buy" and not only9_ and isinstance(v_, str) and "没查到" not in v_ and lang not in ("en", "both"):
-                    v_ = _re.sub(r"((?:买多少|买几股)：\*\* [^\n]*?买 [1-9]\d* 股。)", r"\1大盘这次没查到，先按平时一半买。", v_, count=1)
+                    v_ = _re.sub(r"((?:买多少|买几股)：\*\* [^\n]*?买 [1-9]\d* 股。)", r"\1大盘的数这次没取到，稳一点，先按平时一半买。", v_, count=1)
                 try:                              # V0.30.56：没买点的也写手里有的跌破哪走（工单 C-1225-61、70）
                     if need == "buy" and not only9_ and not stage_ and not coin and not hold and lang not in ("en", "both") and isinstance(v_, str) and v_.startswith(("**现在没有", "**现在先别买", "**现在别买")) and "已经拿着" not in v_:
                         rh9_ = _MAIN9(data, {"symbol": p.get("symbol"), "need": "stop", "shares": 100, "lang": "zh"})
@@ -2325,6 +2326,28 @@ def main(data, params=None):
     except Exception:
         p = params
     return _drop_fn(_main_v31(data, p))
+
+
+# V0.30.85（工单 C-1228-08）：问 COIN 能不能抄底，一个字没提比特币。生意跟着币价走的几只，计划后面固定加一段。
+_COINY = {"COIN": "它靠大家买卖币收手续费，币价跌、没人交易，它就赚得少", "MSTR": "它手里主要就是比特币，几乎等于借钱买币", "MARA": "它靠挖比特币赚钱，币价跌，挖出来的就不值钱",
+          "RIOT": "它靠挖比特币赚钱，币价跌，挖出来的就不值钱", "CLSK": "它靠挖比特币赚钱，币价跌，挖出来的就不值钱", "HUT": "它靠挖比特币赚钱，币价跌，挖出来的就不值钱"}
+_main_coiny = main
+
+
+def main(data, params=None):
+    out = _main_coiny(data, params)
+    try:
+        q = _as_params(params)
+        q = q if isinstance(q, dict) else {}
+        w = _COINY.get(str(q.get("symbol") or ((data or {}).get("market") or {}).get("symbol") or "").upper())
+        k = next(iter(out), "") if isinstance(out, dict) else ""
+        if w and k.startswith("回答就照这个写") and str(q.get("need", "")) in ("", "buy") and str(q.get("lang", "")).lower() not in ("en", "both") and isinstance(out[k], str) and "比特币" not in out[k]:
+            t = "**跟比特币的关系：** %s。买之前先看一眼比特币，它还在往下走，这只就先别买；你其实是在赌比特币会涨回来。" % w
+            j = out[k].rfind("**记住一句：**")
+            out[k] = (out[k][:j] + t + "\n\n" + out[k][j:]) if j > 0 else out[k] + "\n\n" + t
+    except Exception:
+        pass
+    return out
 
 
 # V0.30.85：画图新协议（《1691》《1694》，转换写法来自产品-1《1626附》）。联调那天把 False 改成 True，旧的 chart_plan 就不再返回。
