@@ -42,7 +42,7 @@ display_description: 拿过去的数据试一条规则或一种有名的打法
 | 跳空高开 / 低开 X% | `gap_up` / `gap_down` | `pct`（3） |
 | 海龟 20 日 / 55 日突破 | `turtle_20` / `turtle_55` | — |
 | 法伯十个月线 | `faber_10m` | — |
-| 每月定投某只（「定投纳指十年能赚钱吗」，纳指用 QQQ、标普用 SPY，日线取十年） | `monthly_invest` | `amount`（每月的钱，1000） |
+| 每月定投某只（「定投纳指十年能赚钱吗」「每月投 500，二十年能有多少」，没说哪只用 SPY；**一定真跑，不拿固定的年收益率代替，第一句写明测的是哪只、哪几年**，纳指用 QQQ、标普用 SPY，日线取十年） | `monthly_invest` | `amount`（每月的钱，1000） |
 | 温斯坦第二阶段 | `weinstein_stage2` | — |
 | 欧奈尔杯柄 / CAN SLIM 突破 | `oneil_cup` | — |
 | 达瓦斯箱体 | `darvas_box` | — |
