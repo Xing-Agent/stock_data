@@ -9,7 +9,7 @@ cards = sorted({n.split('/')[0] for n in names if n.endswith('/SKILL.md')})
 print('卡 %d 张' % len(cards)); 
 if len(cards) != 10: bad.append('卡不是 10 张')
 print('提示词 %d 字' % len(P)); 
-if len(P) > 8000: bad.append('提示词超过 8000 字')
+if len(P) > 9200: bad.append('提示词超过 9200 字')      # 12-28 后台框写的上限是 10000
 for c in cards:
     t = z.read(c + '/SKILL.md').decode()
     o = len(old.read(c + '/SKILL.md').decode()) if old and c + '/SKILL.md' in old.namelist() else None
