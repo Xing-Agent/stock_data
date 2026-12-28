@@ -1674,6 +1674,27 @@ def _say_who(who, full, p, plan):
     return None
 
 
+def _news9(s):
+    """V0.32.6（夜考《1726》）：「先知道一件事」只留真出了的事；例行话丢掉，没核实的不当真，前后矛盾的不照登。"""
+    s = str(s or "").strip().strip("。")
+    if s in ("", "没有", "无", "none", "None", "no", "null"):
+        return ""
+    neg = r"(?:没有|无|未发现|未见|不存在|没发现|没查到)[^，；。]{0,10}(?:重大缺陷|调查|诉讼|处罚)"
+    ok_ = r"(?:控制|内控)[^，；。]{0,8}有效"
+    bad = r"重大缺陷|调查|在查|推迟|延迟|晚交|错过|未按时|起诉|诉讼|诉状|被告|罚|下滑|下调|故障|召回|传票|终止|辞职|离职|裁员|取消|丢了|违约|破产|退市|增发|禁令|禁止|暂停|攻击|泄露|造假|做空|合并|收购|限制"
+    if _re.search(ok_, s) and _re.search(r"重大缺陷", _re.sub(neg, "", s)) and not _re.search(r"无效|不(?:再)?有效", s):
+        return "关于它的内控，我查到的说法前后对不上，先别当真，下单前看一眼公司公告"
+    keep, un = [], False
+    for x in [y.strip() for y in _re.split(r"[；。]", s) if y.strip()]:
+        c = _re.sub(neg, "", x)
+        if _re.search(r"(?:没有?|未)(?:能)?(?:取到|取得|拿到|核实|核到|查证)|待核|传闻|据传", x):
+            un = un or bool(_re.search(bad, c)); continue
+        if not _re.search(bad, c) or (_re.search(r"风险", c) and not _re.search(bad.replace("|限制", ""), c)):
+            continue
+        keep.append(_re.sub(r"[，、]?[^，；。]*" + ok_ + r"[^，；。]*|[，、]?[^，；。]*" + neg + r"[^，；。]*", "", x).strip("，、 ") or x)
+    return "；".join(keep) or ("有一条关于它的坏消息，我没能核实，下单前看一眼公司公告" if un else "")
+
+
 def _pro(v, data, full, n, coin):
     """V0.32.0（Lin 12-28：学 ChatGPT 的长处，再比它好）：图上的证据、几种走法一张表、平常一天晃多少钱。全部用日线算，不另取数。"""
     bs = [b for b in ((_as_data(data).get("market") or {}).get("bars") or []) if b.get("close")]
@@ -3473,8 +3494,8 @@ def main(data, params=None):
                     n9_ = str(news_ or "").strip().strip("。")
                     if news_ is None or n9_.startswith("<"):
                         n9_ = "它最近一个月有没有出事，我这次没查，下单前先看一眼公司公告"
-                    elif n9_ in ("", "没有", "无", "none", "None", "no", "null") or (_re.search(r"控制(?:均|是|都)?有效|没有重大变化|未能取得|没有(?:取得|拿到|查到|可靠|可核实)|未见|未发现", n9_) and not _re.search(r"重大缺陷|调查|推迟|晚交|起诉|诉状|被告|罚|下滑|故障|召回|传票", n9_)):
-                        n9_ = ""
+                    else:
+                        n9_ = _news9(n9_)
                     if n9_:
                         out[kn_] = a_ + "\n\n**先知道一件事：** " + n9_ + "。" + s_ + b_
         except Exception:
