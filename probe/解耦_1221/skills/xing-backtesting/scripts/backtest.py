@@ -325,3 +325,63 @@ def main(data, params=None):
     out = _main_59(data, params)
     s_ = _stale(data) if isinstance(out, dict) and "error" not in out else None
     return {"🔴 先别回答，日期填错了": s_, **{k: v for k, v in out.items() if not str(k).startswith("算完了")}} if s_ else out
+
+
+# V0.30.82（《1692》测试-3）：「每月定投纳指十年能赚钱吗」只引网上的滚动十年数，自己没算。这里照每月第一个交易日开盘买固定的钱，算一遍账。
+def _monthly(data, params):
+    p = key_levels._as_params(params) or {}
+    a = p.get("rule_args") or {}
+    amt = float(a.get("amount") or p.get("amount") or 1000)
+    if amt <= 0:
+        return {"error": "每月的钱要大于 0"}
+    d = key_levels._as_data(data).get("market") or {}
+    bars, _ = key_levels.adjust_for_splits(d.get("bars") or [], d.get("actions") or [])
+    raw = data.get("market") if isinstance(data, dict) else None
+    sym = str((raw or {}).get("symbol") or "这只").upper() if isinstance(raw, dict) else "这只"
+    sh = put = 0.0; mon = None; n = 0; worst = (0.0, None, 0.0); under = 0; flows = []
+    m0 = str(bars[0]["date"])[:7] if bars else None
+    for b in bars:
+        day = str(b["date"])[:10]
+        if day[:7] != mon:
+            mon = day[:7]
+            if not (mon == m0 and int(day[8:10]) > 7):      # 头一个月只有半截，就从下个月买起
+                sh += amt / float(b["open"]) * .9995; put += amt; n += 1; flows.append(day)
+        if put:
+            r = sh * float(b["close"]) / put - 1
+            under += r < 0
+            if r < worst[0]:
+                worst = (r, day, put)
+    if n < 24:
+        return {"error": "日线不够两年，算不出定投", "怎么办": "start_date 往前推十年再跑一次"}
+    import datetime as D
+    end = str(bars[-1]["date"])[:10]; val = sh * float(bars[-1]["close"])
+    age = [(D.date.fromisoformat(end) - D.date.fromisoformat(x)).days / 365.25 for x in flows]
+    lo, hi = -.9, 3.0
+    for _i in range(80):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if sum(amt * (1 + mid) ** y for y in age) < val else (lo, mid)
+    m = lambda x: "{:,.0f}".format(x)
+    w = ("最难受的一天是 %s：那时投了 %s，账上只剩 %s，亏 %.0f%%" % (worst[1], m(worst[2]), m(worst[2] * (1 + worst[0])), -worst[0] * 100)) if worst[0] < -.01 else "这段时间账上几乎没亏过"
+    zh = ("%s 从 %s 到 %s，每月第一个交易日投 %s，投了 %d 次，一共 %s，最后值 %s，%s %s。折成每年大约 %.1f%%。%s。分红没算进去，买卖成本每次扣 0.05%%。只有这一段时间，过去不保证以后。"
+          % (sym, flows[0], end, m(amt), n, m(put), m(val), "赚" if val >= put else "亏", m(abs(val - put)), lo * 100, w))
+    return {"中文": zh, "数": {"投了几次": n, "一共投": round(put), "最后值": round(val), "折成每年_pct": round(lo * 100, 1), "最深亏_pct": round(-worst[0] * 100, 1), "最深那天": worst[1],
+            "亏着的日子占_pct": round(100.0 * under / max(1, sum(1 for b in bars if str(b["date"])[:10] >= flows[0])), 0)},
+            "怎么写": "第一行说能不能赚钱；再写这笔账；再写最难受那天，说明为什么那时不能停；最后写什么情况别定投：三年内要用的钱"}
+
+
+_main_82 = main
+
+
+def main(data, params=None):
+    try:
+        q = key_levels._as_params(params) or {}
+    except Exception:
+        q = {}
+    if q.get("rule") != "monthly_invest":
+        return _main_82(data, params)
+    try:
+        out = _monthly(data, params)
+    except Exception as e:
+        return {"error": "%s: %s" % (type(e).__name__, e), "怎么办": "datasets 要有一份 market 日线，start_date 往前推十年"}
+    s_ = _stale(data) if "error" not in out else None
+    return {"🔴 先别回答，日期填错了": s_, **out} if s_ else out
