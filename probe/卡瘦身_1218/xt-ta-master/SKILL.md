@@ -19,7 +19,7 @@ description: 技术面大师（瘦版试验）。用户问某只股票或 BTC、
 
 ```
 {"code":"import key_levels\n\ndef main(data, params):\n    return key_levels.main(data, params)\n",
- "datasets":[{"key":"market","symbol":"TSLA","interval":"1d","include_actions":true,"include_quote":true,"start_date":"<一年前>","end_date":"<美东今天>"},
+ "datasets":[{"key":"market","symbol":"TSLA","interval":"1d","include_actions":true,"include_quote":true,"start_date":"<一年前>","end_date":"<美东今天；北京下午 1 点前问，填昨天的日期>"},
              {"key":"intraday","symbol":"TSLA","interval":"5min","include_actions":true,"start_date":"<三个月前>","end_date":"<最近一个已收盘的交易日>"},
              {"key":"bench","symbol":"SPY","interval":"1d","start_date":"<一年前>","end_date":"<最近一个已收盘的交易日>"}],
  "source_skill_files":["skills/xt-ta-master/scripts/key_levels.py"],
@@ -60,7 +60,7 @@ description: 技术面大师（瘦版试验）。用户问某只股票或 BTC、
 
 **问「在给增长付钱还是给情绪付钱」「是不是炒上去的」「是不是泡沫」：也走下面这一次程序，再按三步讲，一步都不少：** ① 增长从哪来：最近一季营收增速，主要靠哪个产品（同一步检索里补「公司名 latest quarter revenue growth by product」，带日期）；② 什么在往下压：降价、竞争、花钱太多，挑最要紧的一个；③ 现价已经算进去多少：照程序给的坏、中、好三个价，说现价站在哪一档。最后给能买的价位，和一句「什么数出来就说明看错了」。不拿三个月前的市盈率当尺子。
 
-**问「值多少钱」「贵不贵」「合理价多少」：先答值多少，再让他一点就拿到买卖计划。** 分两步，**不要放在同一步，放一起检索会丢**：① 先调 平台的联网检索（新闻类）搜「公司名 analyst average price target」；② 回来再调这一次程序（六份数整段照抄，只换代码和日期；`code` 只写这三行，不贴脚本、不贴数据）：
+**问「值多少钱」「贵不贵」「合理价多少」：先答值多少，再让他一点就拿到买卖计划。** 分两步，**不要放在同一步，放一起检索会丢**：① 先同一步做两样：平台的联网检索（新闻类）搜「公司名 analyst average price target」；`get_consensus_estimates` 取还没出年报的这一财年的每股收益平均预期。② 回来再调这一次程序（六份数整段照抄，只换代码和日期；`code` 只写这三行，不贴脚本、不贴数据）：
 ```
 {"code":"import valuation_run\n\ndef main(data, params):\n    return valuation_run.main(data, params)\n",
  "datasets":[{"key":"market","symbol":"<代码>","interval":"1d","include_actions":true,"start_date":"<三年前>","end_date":"<最近一个已收盘的交易日>"},
@@ -69,7 +69,7 @@ description: 技术面大师（瘦版试验）。用户问某只股票或 BTC、
              {"key":"financials","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"NetIncome","basis":"annual","period_count":4},{"metric":"DilutedEPS","basis":"annual","period_count":4},{"metric":"OperatingCashFlow","basis":"ttm"},{"metric":"CapitalExpenditures","basis":"ttm"},{"metric":"ShareBasedCompensation","basis":"ttm"}]},
              {"key":"fin_q","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"quarterly","period_count":6},{"metric":"NetIncome","basis":"quarterly","period_count":6}]},
              {"key":"balance","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"CashAndCashEquivalentsAtCarryingValue","basis":"quarterly","period_count":1},{"metric":"ShortTermInvestments","basis":"quarterly","period_count":1},{"metric":"MarketableSecuritiesCurrent","basis":"quarterly","period_count":1},{"metric":"LongTermDebt","basis":"quarterly","period_count":1},{"metric":"DebtCurrent","basis":"quarterly","period_count":1},{"metric":"OperatingLeaseLiability","basis":"quarterly","period_count":1},{"metric":"WeightedAverageDilutedShares","basis":"quarterly","period_count":1}]}],
- "params_json":"{\"as_of\":\"<美东今天>\",\"with_plan\":true}",
+ "params_json":"{\"as_of\":\"<美东今天；北京下午 1 点前问，填昨天的日期>\",\"with_plan\":true,\"eps_next\":<刚取到的每股收益预期；没取到就删掉这两项>,\"eps_next_note\":\"<哪个财年，如 FY2026>\"}",
  "source_skill_files":["skills/xt-ta-master/scripts/valuation_run.py","skills/xt-ta-master/scripts/key_levels.py"]}
 ```
 回来的「回答就照这个写」整份照抄，括号里的你填，最后「→ 那我现在能不能买、在哪买、哪里止损？」原样留着。他接着问能不能买，就用同一次结果里那份买卖计划，不再跑程序。报 `incomplete_price_data`（上市不到三年）就把 `market` 的开始日期改成一年前再调一次。他追问坏中好三种情况、假设、怎么折现，再加载 `xt-master-damodaran-valuation`。
@@ -78,9 +78,9 @@ description: 技术面大师（瘦版试验）。用户问某只股票或 BTC、
 
 ```
 {"code":"import multi_levels\n\ndef main(data, params):\n    return multi_levels.main(data, params)\n",
- "datasets":[{"key":"market_NVDA","symbol":"NVDA","interval":"1d","include_actions":true,"include_quote":true,"start_date":"<一年前>","end_date":"<美东今天>"},
+ "datasets":[{"key":"market_NVDA","symbol":"NVDA","interval":"1d","include_actions":true,"include_quote":true,"start_date":"<一年前>","end_date":"<美东今天；北京下午 1 点前问，填昨天的日期>"},
              {"key":"intraday_NVDA","symbol":"NVDA","interval":"5min","include_actions":true,"start_date":"<三个月前>","end_date":"<最近一个已收盘的交易日>"},
-             {"key":"market_TSLA","symbol":"TSLA","interval":"1d","include_actions":true,"include_quote":true,"start_date":"<一年前>","end_date":"<美东今天>"},
+             {"key":"market_TSLA","symbol":"TSLA","interval":"1d","include_actions":true,"include_quote":true,"start_date":"<一年前>","end_date":"<美东今天；北京下午 1 点前问，填昨天的日期>"},
              {"key":"intraday_TSLA","symbol":"TSLA","interval":"5min","include_actions":true,"start_date":"<三个月前>","end_date":"<最近一个已收盘的交易日>"},
              {"key":"bench","symbol":"SPY","interval":"1d","start_date":"<一年前>","end_date":"<最近一个已收盘的交易日>"}],
  "source_skill_files":["skills/xt-ta-master/scripts/multi_levels.py"],

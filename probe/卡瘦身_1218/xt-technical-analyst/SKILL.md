@@ -13,7 +13,7 @@ description: 通用技术面（瘦版试验）。大盘、板块、个股的阶�
 
 ```
 {"code":"import key_levels\n\ndef main(data, params):\n    return key_levels.main(data, params)\n",
- "datasets":[{"key":"market","symbol":"NVDA","interval":"1d","include_actions":true,"include_quote":true,"start_date":"<一年前>","end_date":"<美东今天>"},
+ "datasets":[{"key":"market","symbol":"NVDA","interval":"1d","include_actions":true,"include_quote":true,"start_date":"<一年前>","end_date":"<美东今天；北京下午 1 点前问，填昨天的日期>"},
              {"key":"intraday","symbol":"NVDA","interval":"5min","include_actions":true,"start_date":"<三个月前>","end_date":"<最近一个已收盘的交易日>"}],
  "source_skill_files":["skills/xt-technical-analyst/scripts/key_levels.py"],
  "params_json":"{\"symbol\":\"NVDA\",\"lang\":\"zh\"}"}
