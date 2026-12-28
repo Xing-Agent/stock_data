@@ -638,7 +638,7 @@ def _say_who(who, full, p, plan):
         if n2 < 1:
             return None
         hi_ = max(float(zone[1]), float(zone[2])) if zone.re.groups == 2 else float(zone[1])
-        return "\n".join(["**可以等着买，但只买平常的一半：%d 股，最多亏约 %s 美元。**现价 %s，现在先不买。" % (n2, _m0(l1 * n2 / int(n)), r2(px)), "",
+        return "\n".join(["**可以等着买，但只买别人的一半：%d 股，最多亏约 %s 美元。**现价 %s，现在先不买。" % (n2, _m0(l1 * n2 / int(n)), r2(px)), "",
             "**先看这个数你受不受得了：** 错了亏约 %s 美元，是 %s的 %.2f%%。还是难受，就再减一半，或者不做，都行。" % (_m0(l1 * n2 / int(n)), who_ if p.get("capital") else "10 万美元账户", l1 * n2 / int(n) / cap * 100), "",
             "**怎么买**", "- **等：** 跌到 %s，跌不动了、开始往上走，再买。没跌到就不买，不追。" % z,
             "- **买多少：** %d 股，大约 %s 美元。别的钱放短期国债 ETF（SGOV），不晃。" % (n2, _m0(n2 * hi_)),
@@ -729,7 +729,8 @@ def _pro(v, data, full, n, coin):
         r = [abs(c[i] / c[i - 1] - 1) for i in range(len(c) - 20, len(c))]
         w = min(c[i] / c[i - 1] - 1 for i in range(len(c) - 63, len(c)) if i > 0)
         a_ = sum(r) / len(r)
-        sw = "**它平常有多晃：** 最近 20 天，平均一天涨跌 %.1f%%，%d 股就是约 %s 美元。最近三个月最差一天跌 %.1f%%，那天会少约 %s 美元。" % (a_ * 100, n, _m0(a_ * n * c[-1]), -w * 100, _m0(-w * n * c[-1]))
+        px9_ = _px(full) or c[-1]
+        sw = "**它平常有多晃：** 最近 20 天，平均一天涨跌 %.1f%%，%d 股就是约 %s 美元。最近三个月最差一天跌 %.1f%%，那天会少约 %s 美元。" % (a_ * 100, n, _m0(a_ * n * px9_), -w * 100, _m0(-w * n * px9_))
         k = next((i for i, x in enumerate(pa) if x.startswith(("**为什么", "**什么时候放弃", "**我们试过", "**记住一句", "**实话先说"))), len(pa))
         pa.insert(k, sw)
     # 三、几种走法收成一张表
@@ -738,13 +739,15 @@ def _pro(v, data, full, n, coin):
         if x.startswith("**什么时候放弃：**"):
             m = _re.search(r"收盘就跌破了 ([\d.]+).*?只看 ([\d.]+) 这一条止损", x)
             if m:
-                rows.append(("还没买，收盘跌破 %s" % m[1], "不买了，这波涨势坏了")); continue
+                rows.append(("还没买，收盘跌破 %s" % m[1], "不买了，这波涨势坏了")); rows.append(("一直不跌回来", "不追，放过这一次，好票不缺机会")); continue
         elif x.startswith("**要是直接涨上去：**"):
             m = _re.search(r"收盘价超过 ([\d.]+)", x)
             if m:
                 rows.insert(0, ("没跌回来，收盘直接涨过 %s" % m[1], "它变强了，当天不追，跌回来站住再问我要新的价")); continue
         elif x.startswith("**已经拿着的：**"):
             m = _re.search(r"收盘低于 ([\d.]+)", x)
+            if "**在哪买：**" in v or "**等：**" in v or "**再挂单：**" in v:
+                continue                              # V0.32.3：有买点的计划里不再放「早就拿着」那条线，三个人都说和新买的止损打架（C-1228-27、B-1228-26、《1722G》）；他说手里有，走 need=stop 那份
             if m:
                 rows.append(("你早就拿着", "收盘低于 %s 全卖，没破先拿着" % m[1])); continue
         keep.append(x)
@@ -1324,6 +1327,11 @@ def _say_add(full, shares, cost, cash, capital, asm, want=None):
                 if cash is not None and not capital:
                     L += ["", "（按你说的股票加现金就是全部的钱算的。还有别的钱，告诉我，我重算。）"]
                 return "\n".join(L + ["", "**记住一句：** 赚着的时候加仓，是顺着走；亏着的时候加仓，是在赌它回头。利弗莫尔的老规矩，也是只给赚钱的那笔加。"])
+            if c and len(z) == 2 and abs(px / c - 1) < .03 and max(z) < c:   # V0.32.3（工单 C-1228-30）：刚买、没赚没亏，却叫他等跌到成本下面再加，和「亏着不加」打架
+                L = ["**先不加。你现在基本没赚没亏，还不知道这一笔对不对。**现价 %s，成本 %s。" % (r2(px), r2(c)), "", "**为什么：** 跌下去再加，加的时候你正亏着，等于摊平；它先涨起来，说明第一笔买对了，再加才是顺着走。", "", "**什么时候能加**",
+                     ("- **先看它涨：** 收盘涨过 %s，再等它跌回来、站住了加。第二笔比第一笔小。" % strong) if strong else "- **先看它涨：** 等它离成本涨开一成左右，再跌回来站住了加。第二笔比第一笔小。",
+                     "- **要是往下跌：** 一股都不加，照第一笔的止损走。"]
+                return "\n".join(L + ["", "**记住一句：** 第一笔没证明自己对，就先别下第二笔。"])
             why = "赚着的时候加，说明它在按你想的走。等它歇一歇、跌回来一点再加，买得便宜，错了也亏得少。"
             L = ["**可以加，但别追着加。等它跌回来、跌不动了再加。**现价 %s。" % r2(px) + ("你没说有几股，先按 100 股看。" if asm else "")]
             L += ["", "**为什么：** " + why, "", "**这么加**"]
@@ -2467,7 +2475,7 @@ def main(data, params=None):
                     n9_ = str(news_ or "").strip().strip("。")
                     if news_ is None or n9_.startswith("<"):
                         n9_ = "它最近一个月有没有出事，我这次没查，下单前先看一眼公司公告"
-                    elif n9_ in ("", "没有", "无", "none", "None", "no", "null"):
+                    elif n9_ in ("", "没有", "无", "none", "None", "no", "null") or (_re.search(r"控制(?:均|是|都)?有效|没有重大变化|未能取得|没有(?:取得|拿到|查到|可靠|可核实)|未见|未发现", n9_) and not _re.search(r"重大缺陷|调查|推迟|晚交|起诉|诉状|被告|罚|下滑|故障|召回|传票", n9_)):
                         n9_ = ""
                     if n9_:
                         out[kn_] = a_ + "\n\n**先知道一件事：** " + n9_ + "。" + s_ + b_

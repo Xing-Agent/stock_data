@@ -337,7 +337,8 @@ def main(data, params=None):
         except Exception:
             pass
         af_ = pp.get("调完以后") or {}              # V0.30.6：头一句由这里写好（工单 B-1224-03：3 遍里 1 遍漏了留多少股、现金多少钱）
-        h_zh = "先这样调：" + "；".join("%s 减 %s 股、留 %s 股" % (x["代码"], x["减"], x["留"]) if x["减"] else "%s 不动，%s 股" % (x["代码"], x["留"]) for x in pp.get("每只") or []) + "；调完现金约 %s 美元（占 %s）。" % ("{:,}".format(af_.get("现金", 0)), af_.get("现金占"))
+        any_ = any(x["减"] for x in pp.get("每只") or [])   # V0.32.3：什么都没调，别写「调完」（C-1228-26、32）
+        h_zh = ("先这样调：" if any_ else "都不用动：") + "；".join("%s 减 %s 股、留 %s 股" % (x["代码"], x["减"], x["留"]) if x["减"] else "%s 不动，%s 股" % (x["代码"], x["留"]) for x in pp.get("每只") or []) + ("；调完现金约 %s 美元（占 %s）。" if any_ else "；手里现金约 %s 美元（占 %s）。") % ("{:,}".format(af_.get("现金", 0)), af_.get("现金占"))
         for s_, (av_, l1_, l2_) in two.items():
             for x in pp.get("每只") or []:
                 if x["代码"] == s_:
@@ -364,6 +365,9 @@ def main(data, params=None):
         try:
             cutn = [x for x in pp.get("每只") or [] if x["减"]]
             say = ["**%s**调完手里现金约 %s 美元（占 %s）。" % ("先减仓：" + "，".join("%s 卖 %s 股、留 %s 股" % (x["代码"], x["减"], x["留"]) for x in cutn) + "。" if cutn else "不用动，每只都没有太重。", "{:,}".format(af_.get("现金", 0)), af_.get("现金占"))]
+            if not cutn:
+                say[0] = say[0].replace("调完手里现金约", "手里现金约")
+                zh[:] = [z_.replace("。调完现金约", "。手里现金约") for z_ in zh]
             fr0_ = sum(int(x["减"]) * float(next((q_["price"] for q_ in rows if q_["symbol"] == x["代码"]), 0)) for x in cutn)
             if fr0_ > 0:                                  # V0.30.25：放哪写进第一句（放在后面，小星 1 半的时候改成「先留作现金」）
                 say[0] = say[0].replace("**调完手里现金", "腾出来的约 %s 美元，先买短期国债 ETF（SGOV）。**调完手里现金" % "{:,.0f}".format(fr0_))
@@ -377,12 +381,14 @@ def main(data, params=None):
                 say += ["", "**腾出来的约 %s 美元怎么用：** SGOV 拿着有利息、几乎不晃。想接着投，就分 4 次买全市场基金（VTI），每月一次；标普还在 200 日线下面的时候，先放第一笔，站回去再放后面的。" % "{:,.0f}".format(freed_)]
             try:                                          # V0.30.90（《1702》）：没说现金就写成 0；行情日期程序不写，小星自己写成「美东 12 月 28 日凌晨」
                 if p.get("cash") in (None, "") and acct <= 0:
-                    say[0] = _re.sub(r"调完手里现金约 [^（]*（占 [^）]*）。", "你没说手里有多少现金，先按没有算。", say[0])
+                    say[0] = _re.sub(r"(?:调完)?手里现金约 [^（]*（占 [^）]*）。", "你没说手里有多少现金，先按没有算。", say[0])
                     pp["调完以后"]["现金"] = pp["调完以后"]["现金占"] = "他没说有多少，别写 0"
                     zh[:] = [_re.sub(r"[；。]调完现金约 [^）]*）", "", z_) for z_ in zh]
                 d9_ = str(((((_sub(data, rows[0]["symbol"]) or {}).get("market") or {}).get("bars") or [{}])[-1]).get("date") or "")[:10].split("-")
                 if len(d9_) == 3:
-                    say[0] += "（按 %d 月 %d 日收盘价算。）" % (int(d9_[1]), int(d9_[2]))
+                    c9_ = float((((_sub(data, rows[0]["symbol"]) or {}).get("market") or {}).get("bars") or [{}])[-1].get("close") or 0)
+                    # V0.32.3（工单 C-1228-28）：用的是盘前价，却写成收盘价，同一天 SPY 冒出四个「收盘」
+                    say[0] += ("（按 %d 月 %d 日收盘价算。）" if c9_ and abs(float(rows[0]["price"]) / c9_ - 1) < .0002 else "（按现在的最新价算，不是收盘价；最近一个收盘是 %d 月 %d 日。）") % (int(d9_[1]), int(d9_[2]))
             except Exception:
                 pass
             say += ["", "**留下的怎么办**"]

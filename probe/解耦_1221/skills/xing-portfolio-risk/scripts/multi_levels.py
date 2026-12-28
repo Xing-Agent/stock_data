@@ -1632,7 +1632,7 @@ def _say_who(who, full, p, plan):
         if n2 < 1:
             return None
         hi_ = max(float(zone[1]), float(zone[2])) if zone.re.groups == 2 else float(zone[1])
-        return "\n".join(["**可以等着买，但只买平常的一半：%d 股，最多亏约 %s 美元。**现价 %s，现在先不买。" % (n2, _m0(l1 * n2 / int(n)), r2(px)), "",
+        return "\n".join(["**可以等着买，但只买别人的一半：%d 股，最多亏约 %s 美元。**现价 %s，现在先不买。" % (n2, _m0(l1 * n2 / int(n)), r2(px)), "",
             "**先看这个数你受不受得了：** 错了亏约 %s 美元，是 %s的 %.2f%%。还是难受，就再减一半，或者不做，都行。" % (_m0(l1 * n2 / int(n)), who_ if p.get("capital") else "10 万美元账户", l1 * n2 / int(n) / cap * 100), "",
             "**怎么买**", "- **等：** 跌到 %s，跌不动了、开始往上走，再买。没跌到就不买，不追。" % z,
             "- **买多少：** %d 股，大约 %s 美元。别的钱放短期国债 ETF（SGOV），不晃。" % (n2, _m0(n2 * hi_)),
@@ -1723,7 +1723,8 @@ def _pro(v, data, full, n, coin):
         r = [abs(c[i] / c[i - 1] - 1) for i in range(len(c) - 20, len(c))]
         w = min(c[i] / c[i - 1] - 1 for i in range(len(c) - 63, len(c)) if i > 0)
         a_ = sum(r) / len(r)
-        sw = "**它平常有多晃：** 最近 20 天，平均一天涨跌 %.1f%%，%d 股就是约 %s 美元。最近三个月最差一天跌 %.1f%%，那天会少约 %s 美元。" % (a_ * 100, n, _m0(a_ * n * c[-1]), -w * 100, _m0(-w * n * c[-1]))
+        px9_ = _px(full) or c[-1]
+        sw = "**它平常有多晃：** 最近 20 天，平均一天涨跌 %.1f%%，%d 股就是约 %s 美元。最近三个月最差一天跌 %.1f%%，那天会少约 %s 美元。" % (a_ * 100, n, _m0(a_ * n * px9_), -w * 100, _m0(-w * n * px9_))
         k = next((i for i, x in enumerate(pa) if x.startswith(("**为什么", "**什么时候放弃", "**我们试过", "**记住一句", "**实话先说"))), len(pa))
         pa.insert(k, sw)
     # 三、几种走法收成一张表
@@ -1732,13 +1733,15 @@ def _pro(v, data, full, n, coin):
         if x.startswith("**什么时候放弃：**"):
             m = _re.search(r"收盘就跌破了 ([\d.]+).*?只看 ([\d.]+) 这一条止损", x)
             if m:
-                rows.append(("还没买，收盘跌破 %s" % m[1], "不买了，这波涨势坏了")); continue
+                rows.append(("还没买，收盘跌破 %s" % m[1], "不买了，这波涨势坏了")); rows.append(("一直不跌回来", "不追，放过这一次，好票不缺机会")); continue
         elif x.startswith("**要是直接涨上去：**"):
             m = _re.search(r"收盘价超过 ([\d.]+)", x)
             if m:
                 rows.insert(0, ("没跌回来，收盘直接涨过 %s" % m[1], "它变强了，当天不追，跌回来站住再问我要新的价")); continue
         elif x.startswith("**已经拿着的：**"):
             m = _re.search(r"收盘低于 ([\d.]+)", x)
+            if "**在哪买：**" in v or "**等：**" in v or "**再挂单：**" in v:
+                continue                              # V0.32.3：有买点的计划里不再放「早就拿着」那条线，三个人都说和新买的止损打架（C-1228-27、B-1228-26、《1722G》）；他说手里有，走 need=stop 那份
             if m:
                 rows.append(("你早就拿着", "收盘低于 %s 全卖，没破先拿着" % m[1])); continue
         keep.append(x)
@@ -2318,6 +2321,11 @@ def _say_add(full, shares, cost, cash, capital, asm, want=None):
                 if cash is not None and not capital:
                     L += ["", "（按你说的股票加现金就是全部的钱算的。还有别的钱，告诉我，我重算。）"]
                 return "\n".join(L + ["", "**记住一句：** 赚着的时候加仓，是顺着走；亏着的时候加仓，是在赌它回头。利弗莫尔的老规矩，也是只给赚钱的那笔加。"])
+            if c and len(z) == 2 and abs(px / c - 1) < .03 and max(z) < c:   # V0.32.3（工单 C-1228-30）：刚买、没赚没亏，却叫他等跌到成本下面再加，和「亏着不加」打架
+                L = ["**先不加。你现在基本没赚没亏，还不知道这一笔对不对。**现价 %s，成本 %s。" % (r2(px), r2(c)), "", "**为什么：** 跌下去再加，加的时候你正亏着，等于摊平；它先涨起来，说明第一笔买对了，再加才是顺着走。", "", "**什么时候能加**",
+                     ("- **先看它涨：** 收盘涨过 %s，再等它跌回来、站住了加。第二笔比第一笔小。" % strong) if strong else "- **先看它涨：** 等它离成本涨开一成左右，再跌回来站住了加。第二笔比第一笔小。",
+                     "- **要是往下跌：** 一股都不加，照第一笔的止损走。"]
+                return "\n".join(L + ["", "**记住一句：** 第一笔没证明自己对，就先别下第二笔。"])
             why = "赚着的时候加，说明它在按你想的走。等它歇一歇、跌回来一点再加，买得便宜，错了也亏得少。"
             L = ["**可以加，但别追着加。等它跌回来、跌不动了再加。**现价 %s。" % r2(px) + ("你没说有几股，先按 100 股看。" if asm else "")]
             L += ["", "**为什么：** " + why, "", "**这么加**"]
@@ -3461,7 +3469,7 @@ def main(data, params=None):
                     n9_ = str(news_ or "").strip().strip("。")
                     if news_ is None or n9_.startswith("<"):
                         n9_ = "它最近一个月有没有出事，我这次没查，下单前先看一眼公司公告"
-                    elif n9_ in ("", "没有", "无", "none", "None", "no", "null"):
+                    elif n9_ in ("", "没有", "无", "none", "None", "no", "null") or (_re.search(r"控制(?:均|是|都)?有效|没有重大变化|未能取得|没有(?:取得|拿到|查到|可靠|可核实)|未见|未发现", n9_) and not _re.search(r"重大缺陷|调查|推迟|晚交|起诉|诉状|被告|罚|下滑|故障|召回|传票", n9_)):
                         n9_ = ""
                     if n9_:
                         out[kn_] = a_ + "\n\n**先知道一件事：** " + n9_ + "。" + s_ + b_
@@ -3980,7 +3988,8 @@ def main(data, params=None):
         except Exception:
             pass
         af_ = pp.get("调完以后") or {}              # V0.30.6：头一句由这里写好（工单 B-1224-03：3 遍里 1 遍漏了留多少股、现金多少钱）
-        h_zh = "先这样调：" + "；".join("%s 减 %s 股、留 %s 股" % (x["代码"], x["减"], x["留"]) if x["减"] else "%s 不动，%s 股" % (x["代码"], x["留"]) for x in pp.get("每只") or []) + "；调完现金约 %s 美元（占 %s）。" % ("{:,}".format(af_.get("现金", 0)), af_.get("现金占"))
+        any_ = any(x["减"] for x in pp.get("每只") or [])   # V0.32.3：什么都没调，别写「调完」（C-1228-26、32）
+        h_zh = ("先这样调：" if any_ else "都不用动：") + "；".join("%s 减 %s 股、留 %s 股" % (x["代码"], x["减"], x["留"]) if x["减"] else "%s 不动，%s 股" % (x["代码"], x["留"]) for x in pp.get("每只") or []) + ("；调完现金约 %s 美元（占 %s）。" if any_ else "；手里现金约 %s 美元（占 %s）。") % ("{:,}".format(af_.get("现金", 0)), af_.get("现金占"))
         for s_, (av_, l1_, l2_) in two.items():
             for x in pp.get("每只") or []:
                 if x["代码"] == s_:
@@ -4007,6 +4016,9 @@ def main(data, params=None):
         try:
             cutn = [x for x in pp.get("每只") or [] if x["减"]]
             say = ["**%s**调完手里现金约 %s 美元（占 %s）。" % ("先减仓：" + "，".join("%s 卖 %s 股、留 %s 股" % (x["代码"], x["减"], x["留"]) for x in cutn) + "。" if cutn else "不用动，每只都没有太重。", "{:,}".format(af_.get("现金", 0)), af_.get("现金占"))]
+            if not cutn:
+                say[0] = say[0].replace("调完手里现金约", "手里现金约")
+                zh[:] = [z_.replace("。调完现金约", "。手里现金约") for z_ in zh]
             fr0_ = sum(int(x["减"]) * float(next((q_["price"] for q_ in rows if q_["symbol"] == x["代码"]), 0)) for x in cutn)
             if fr0_ > 0:                                  # V0.30.25：放哪写进第一句（放在后面，小星 1 半的时候改成「先留作现金」）
                 say[0] = say[0].replace("**调完手里现金", "腾出来的约 %s 美元，先买短期国债 ETF（SGOV）。**调完手里现金" % "{:,.0f}".format(fr0_))
@@ -4020,12 +4032,14 @@ def main(data, params=None):
                 say += ["", "**腾出来的约 %s 美元怎么用：** SGOV 拿着有利息、几乎不晃。想接着投，就分 4 次买全市场基金（VTI），每月一次；标普还在 200 日线下面的时候，先放第一笔，站回去再放后面的。" % "{:,.0f}".format(freed_)]
             try:                                          # V0.30.90（《1702》）：没说现金就写成 0；行情日期程序不写，小星自己写成「美东 12 月 28 日凌晨」
                 if p.get("cash") in (None, "") and acct <= 0:
-                    say[0] = _re.sub(r"调完手里现金约 [^（]*（占 [^）]*）。", "你没说手里有多少现金，先按没有算。", say[0])
+                    say[0] = _re.sub(r"(?:调完)?手里现金约 [^（]*（占 [^）]*）。", "你没说手里有多少现金，先按没有算。", say[0])
                     pp["调完以后"]["现金"] = pp["调完以后"]["现金占"] = "他没说有多少，别写 0"
                     zh[:] = [_re.sub(r"[；。]调完现金约 [^）]*）", "", z_) for z_ in zh]
                 d9_ = str(((((_sub(data, rows[0]["symbol"]) or {}).get("market") or {}).get("bars") or [{}])[-1]).get("date") or "")[:10].split("-")
                 if len(d9_) == 3:
-                    say[0] += "（按 %d 月 %d 日收盘价算。）" % (int(d9_[1]), int(d9_[2]))
+                    c9_ = float((((_sub(data, rows[0]["symbol"]) or {}).get("market") or {}).get("bars") or [{}])[-1].get("close") or 0)
+                    # V0.32.3（工单 C-1228-28）：用的是盘前价，却写成收盘价，同一天 SPY 冒出四个「收盘」
+                    say[0] += ("（按 %d 月 %d 日收盘价算。）" if c9_ and abs(float(rows[0]["price"]) / c9_ - 1) < .0002 else "（按现在的最新价算，不是收盘价；最近一个收盘是 %d 月 %d 日。）") % (int(d9_[1]), int(d9_[2]))
             except Exception:
                 pass
             say += ["", "**留下的怎么办**"]
