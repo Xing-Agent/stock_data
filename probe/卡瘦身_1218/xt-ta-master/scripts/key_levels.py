@@ -2945,6 +2945,7 @@ def main(data, params=None):
         who9_, only9_ = str(p.pop("who", "")).lower(), False
         want_ = p.pop("add_shares", None)
         news_ = p.pop("news", None)
+        earn_ = p.pop("earn", None)
         win_p = str(p.pop("in_profit", "")).lower() in ("1", "true", "yes")
         try:                                      # V0.30.50：「一大半钱在它身上，还想加」传成 add，没走重仓那份（《1620附》八）
             if need == "add" and float(p.get("weight_pct") or 0) > 25 and p.get("shares") in (None, "") and p.get("cost") in (None, "") and not p.get("in_profit"):
@@ -3517,6 +3518,27 @@ def main(data, params=None):
                     hold = None
                 m_ = m_ or _re.search(r"买 (\d+) 股", out[kp_]) or _re.search(r"买多少：\*\* (\d+) 股", out[kp_]) or _re.search(r"的单子，(\d+) 股", out[kp_])
                 out[kp_] = _pro(out[kp_], data, full, int(hold.get("股数") or 0) if hold else int(m_[1]) if m_ else 0, bool(coin))
+                try:                              # V0.32.13（学 ChatGPT 的长处）：快出财报要提醒；亏着的，把留多少、差多少钱摆出来让他挑
+                    import datetime as D9
+                    if not coin and _sym9(p) not in _BROAD9 | _LEV9 and infer_kind(p) != "etf":
+                        bs9 = (((_as_data(data) or {}).get("market") or {}).get("bars") or [{}])[-1]
+                        em9 = _re.match(r"(\d{4})-(\d{1,2})-(\d{1,2})", str(earn_ or ""))
+                        add9 = []
+                        px9, n9 = _px(full), int(hold.get("股数") or 0) if hold else int(m_[1]) if m_ else 0
+                        if em9:
+                            dd9 = (D9.date(*map(int, em9.groups())) - D9.date(*map(int, str(bs9.get("date"))[:10].split("-")))).days
+                            if 0 < dd9 <= 21:
+                                add9.append("**快出财报了：** %d 月 %d 日，还有 %d 天。那天它可能一开盘就跳过止损，会比算的多亏。" % (int(em9[2]), int(em9[3]), dd9) + ("离财报三天以内才买的，股数再减一半。" if need in ("", "buy", "add") else ("%d 股跳空跌一成，就是约 %s 美元，受不了就提前少留一点。" % (n9, _m0(n9 * px9 * .1)) if n9 else "")))
+                        c9 = hold.get("成本") or p.get("cost") if hold else None
+                        if need == "stop" and c9 and n9 >= 4 and px9 < float(c9) * .9 and "卖掉一半" not in out[kp_] and "先卖一半" not in out[kp_].split("\n\n")[0]:
+                            h9 = n9 // 2
+                            add9.append("**留多少，差在哪**\n\n| 手里留 | 再跌一成 | 涨回一成 |\n|---|---|---|\n" + "\n".join("| %d 股 | 少约 %s 美元 | 多约 %s 美元 |" % (q9, _m0(q9 * px9 * .1), _m0(q9 * px9 * .1)) for q9 in (n9, n9 - h9)))
+                        if add9:
+                            pa9 = out[kp_].split("\n\n")
+                            k9 = next((i for i, x in enumerate(pa9) if x.startswith(("**它平常有多晃", "**为什么", "**记住一句"))), len(pa9))
+                            out[kp_] = "\n\n".join(pa9[:k9] + add9 + pa9[k9:])
+                except Exception:
+                    pass
                 if full.get("_图上的数"):
                     out["图上的数（他问均线、RSI、怎么看出来的，才报）"] = full["_图上的数"]
         except Exception:
