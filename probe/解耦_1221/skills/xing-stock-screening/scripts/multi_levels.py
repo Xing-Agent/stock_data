@@ -3368,6 +3368,14 @@ def main(data, params=None):
                     out = {"回答就照这个写（分段、分行、每个数字都照抄；他问得再短、再窄，也整份发，一行都不删）": v_, **({_BY5: b5_} if b5_ else {}), "追问才看（第一次回答不用，别从这里挑句子另写）": out}
         except Exception:
             pass
+        try:                                      # V0.31.3：英伟达 12 月财报晚交、内控有重大缺陷，买入计划里一个字没提；联网查到了也不写，因为整份照抄
+            if not coin and not raw_ and not stage_ and lang not in ("en", "both") and _sym9(p) not in _BROAD9 | _BOND9 | _LEV9 and infer_kind(p) != "etf" and need in ("", "buy", "stop", "add"):
+                kn_ = next(iter(out), "")
+                if isinstance(out.get(kn_), str) and str(kn_).startswith("回答就照这个写") and "先知道一件事" not in out[kn_]:
+                    a_, s_, b_ = out[kn_].partition("\n\n")
+                    out[kn_] = a_ + "\n\n**先知道一件事：** （联网查最近一个月有没有伤到公司的事：调查、财报推迟、内控、诉讼、监管、丢大客户。有，就写哪天、什么事、这单要多小心什么，带来源；查过了没有，就把这一整行删掉，不留空、不提没查到）" + s_ + b_
+        except Exception:
+            pass
         try:                                      # V0.30.58：小星自己推开盘时间，说成周六开盘、差一天（工单 B-1226-01）
             no_ = None if coin or raw_ or lang in ("en", "both") else _next_open(last=((((_as_data(data) or {}).get("market") or {}).get("bars") or [{}])[-1] or {}).get("date"))
             if no_:
