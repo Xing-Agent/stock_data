@@ -38,7 +38,7 @@ NEW = {
     scripts=["spinoff.py","calc_valuation.py"],
     desc="大环境对股票是好是坏：降息加息、通胀、美元、经济会不会衰退、现在该留多少现金；也用某位投资大师的方法看一家公司或市场：巴菲特和芒格、阿克雷、彼得·林奇、菲利普·费雪、克拉曼、霍华德·马克斯、索罗斯、达利欧、肯尼斯·费雪、格林布拉特（分拆等特殊情况）。用户点名某位大师或某种框架（「巴菲特会买吗」「用达利欧的方法看现在」），或问宏观（「降息对英伟达是好是坏」「会不会衰退」「现在该留多少现金」）时使用；别的没点名大师的不用。"),
  "equity-research": dict(main="xt-equity-research", refs={}, scripts=["calc_valuation.py","valuation_run.py"],
-    desc="写一份成文的美股研究报告：一页版公司深度、财报复盘、事件影响，带估值和风险。用户明确要「研报」「报告」「写一份」「research report」时使用；随口问一句公司怎么样、财报好不好、值多少钱不用（分别用 xing-fundamental-analysis、xing-earnings-analysis、xing-valuation）。"),
+    desc="写一份成文的美股研究报告：一页版公司深度、财报复盘、事件影响，带估值和风险。用户明确要「研报」「报告」「写一份」「research report」，或说「深度研究一下」「做个深度分析」「存到我的研报」时使用；随口问一句公司怎么样、财报好不好、值多少钱不用（分别用 xing-fundamental-analysis、xing-earnings-analysis、xing-valuation）。"),
  "xing-portfolio-risk": dict(main="xt-risk-dashboard", refs={}, scripts=["multi_levels.py"],
     desc="看整个持仓：仓位是不是太集中、每只留多少减多少、现金放多少、全部跌到退出线最多亏多少、要不要放点比特币、一家公司最大的风险是什么。用户报了好几只持仓或说「我的仓位」「整个组合」「怎么配」「帮我配一个组合」「每只放多少」，或问生意、公司、开店、进货的周转钱能不能买股票，或英文 my portfolio / allocation / position sizing 时使用。只问一只票在哪买卖用 xing-technical-analysis。"),
  "xing-trading-review": dict(main="xt-review", refs={"discipline":"xt-discipline-coach"}, scripts=[],

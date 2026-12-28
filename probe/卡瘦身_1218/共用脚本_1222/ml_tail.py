@@ -289,6 +289,10 @@ def main(data, params=None):
                 except Exception:
                     pass
             return _only_lang(o, "en" if lang == "en" else "zh")
+        if p.get("capital") and not p.get("account_value") and p.get("cash") in (None, "") and all(q.get("shares") and q.get("cost") for q in pos):
+            left_ = float(p["capital"]) - sum(float(q["shares"]) * float(q["cost"]) for q in pos)
+            if left_ >= 0:                            # V0.30.91（工单 B-1228-10）：「本金」是投进来的钱，剩的现金 = 本金 − 成本，不是减市值
+                p["cash"] = round(left_, 2); p.pop("capital")
         acct = float(p.get("account_value") or p.get("capital") or 0)
         rows, each, two = [], {}, {}
         for q in pos:                                  # ---------- 整个仓位

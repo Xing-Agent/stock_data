@@ -2137,7 +2137,7 @@ def _say_add(full, shares, cost, cash, capital, asm, want=None):
         win_ = bool(full.get("_win"))            # V0.30.39（《1598附》第六节）：他说了是赚着的、没报成本，不能当亏着的答
         if full.get("_sym9") in _BROAD9:         # V0.30.88（工单 C-1228-10、-11）：宽基是一篮子股票，不套「单只最多四分之一」，不叫他为这个去卖
             weak = _RK[0] < .005
-            L = ["**可以加，分三次，别一把放。**现价 %s。" % r2(px) + ("它占你账户的 %.0f%%。这是一篮子股票，不算单只，不用为了占得多去卖它。" % pct if pct is not None and not asm else "这是一篮子股票，不算单只。"), "", "**这么加**",
+            L = ["**可以加，分三次，别一把放。**现价 %s。" % r2(px) + ("它占你账户的 %.0f%%。这是一篮子股票，不算单只，不用为了占得多去卖它。" % pct if pct is not None and pct > 25 and not asm else "这是一篮子股票，不算单只。"), "", "**这么加**",
                  "- **第一笔：** " + ("大盘还没站稳，先放想加的三分之一。后面两笔，等标普连着十天收在 200 日线上面再放。" if weak else "现在就能放想加的三分之一，后面两笔每月一次。")]
             want = int(float(want)) if want not in (None, "") else 0
             if want > 0:                         # V0.30.90（《1702》）：他说了想加几股，就直接说这次买几股；「5 股的三分之一」没法照做
@@ -3719,6 +3719,10 @@ def main(data, params=None):
                 except Exception:
                     pass
             return _only_lang(o, "en" if lang == "en" else "zh")
+        if p.get("capital") and not p.get("account_value") and p.get("cash") in (None, "") and all(q.get("shares") and q.get("cost") for q in pos):
+            left_ = float(p["capital"]) - sum(float(q["shares"]) * float(q["cost"]) for q in pos)
+            if left_ >= 0:                            # V0.30.91（工单 B-1228-10）：「本金」是投进来的钱，剩的现金 = 本金 − 成本，不是减市值
+                p["cash"] = round(left_, 2); p.pop("capital")
         acct = float(p.get("account_value") or p.get("capital") or 0)
         rows, each, two = [], {}, {}
         for q in pos:                                  # ---------- 整个仓位

@@ -2137,7 +2137,7 @@ def _say_add(full, shares, cost, cash, capital, asm, want=None):
         win_ = bool(full.get("_win"))            # V0.30.39（《1598附》第六节）：他说了是赚着的、没报成本，不能当亏着的答
         if full.get("_sym9") in _BROAD9:         # V0.30.88（工单 C-1228-10、-11）：宽基是一篮子股票，不套「单只最多四分之一」，不叫他为这个去卖
             weak = _RK[0] < .005
-            L = ["**可以加，分三次，别一把放。**现价 %s。" % r2(px) + ("它占你账户的 %.0f%%。这是一篮子股票，不算单只，不用为了占得多去卖它。" % pct if pct is not None and not asm else "这是一篮子股票，不算单只。"), "", "**这么加**",
+            L = ["**可以加，分三次，别一把放。**现价 %s。" % r2(px) + ("它占你账户的 %.0f%%。这是一篮子股票，不算单只，不用为了占得多去卖它。" % pct if pct is not None and pct > 25 and not asm else "这是一篮子股票，不算单只。"), "", "**这么加**",
                  "- **第一笔：** " + ("大盘还没站稳，先放想加的三分之一。后面两笔，等标普连着十天收在 200 日线上面再放。" if weak else "现在就能放想加的三分之一，后面两笔每月一次。")]
             want = int(float(want)) if want not in (None, "") else 0
             if want > 0:                         # V0.30.90（《1702》）：他说了想加几股，就直接说这次买几股；「5 股的三分之一」没法照做
