@@ -1569,19 +1569,21 @@ def _risk_now(data, sym=""):
         if len(c) < 205:
             _RK[1:] = ["没取到标普"]
             return 0.0025
-        out, lo, hi, armed, s = False, 0, 0, True, sum(c[:200])
+        out, lo, hi, armed, s = True, 0, 0, True, sum(c[:200])      # V0.32.9：先当「没站稳」，看到连着 10 天在上面才放行；原来先当站稳，数据短一点就看不见前面那次跌破，同一句话两遍说法相反
+        up_ = True
         for i in range(199, len(c)):
             if i > 199:
                 s += c[i] - c[i - 200]
             m = s / 200.0
             lo, hi = (lo + 1 if c[i] < m else 0), (hi + 1 if c[i] > m else 0)
+            up_ = up_ and c[i] > m
             if hi and not out:
                 armed = True
             if not out and armed and lo >= 3:
                 out = True
             elif out and hi >= 10:
                 out, armed = False, True
-        return 0.0025 if out else 0.005
+        return 0.0025 if out and not up_ else 0.005
     except Exception:
         return 0.005
 
@@ -3865,6 +3867,14 @@ def _template(data, p):
             "tech5": "最大的风险：都是科技股，会一起跌。每半年看一次，哪只涨到超过 25% 就减回来；跌破 200 日线的先不加。",
             "mid": "股票那两成分 4 次买，每月一次，每次 %s 美元；短债现在就能买。\n\n**最坏会亏多少：** 按 2007～2009 年那种跌法，股票这部分大约亏 %s 美元，整笔的一成出头。\n\n**什么时候才动：** 离用钱还有一年，就把股票那份卖掉，换成短债。要是五年以上都用不上，告诉我，股票可以放多一些。\n\n**记住一句：** 钱越快要用，股票放得越少。" % (mon(cap * .2 / 4), mon(cap * .2 * .55)),
             "dca": "想多要点科技成长，就 SPY 七成、QQQ 三成。什么时候才换：这笔钱三年内要用了，或者你不再每月有余钱。"}.get(kind, "每半年看一次：单只股票涨到超过 25% 就减回来；VTI、SGOV 这种基金，比原来定的比例多出或少了 5 个百分点以上，再调回去。")
+    try:                                          # V0.32.9：大盘没站稳，还叫他每月照买（和「先放第一笔」那条打架）
+        nb_ = {"starter": 80, "mid": 20, "limit": st_, "retire": 50}.get(kind)
+        if nb_ and (_risk_now(d) < .005 and len(_RK) == 1):
+            k_ = 6 if kind == "retire" else 4
+            fst_ = (cap * nb_ / 100 / k_) if kind != "starter" else cap / 4
+            tail = "**大盘现在还没站稳，先放第一次（%s 美元）。** 后面几次等标普连着 10 天收在 200 日线上面，再按月买；短债现在就能买。\n\n**站稳以后：** " % mon(fst_) + tail.replace("，跌了照买", "").replace("；短债现在就能买", "").replace("；短债那一半现在就能买", "")
+    except Exception:
+        pass
     say = "\n".join(["**%s。**%s" % (head, "你没说多少钱，先按 %s 美元算。" % mon(cap) if default else "")] + [""] +
                    ["- **%s，%g%%，%s 美元：** %s%s" % (r_["买什么"], w_, r_["多少钱"], why_, "，约 %s 股" % r_["约几股"] if r_["上一个收盘"] != "下单时看" else "，股数按下单时的价算") for r_, (_, w_, why_) in zip(rows, items)] +
                    (["- **留现金 %s 美元**" % mon(cash)] if cash > 1 else []) + ["", "**怎么做：** " + tail])

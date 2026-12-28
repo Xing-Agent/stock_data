@@ -21,14 +21,15 @@ description: 风险看板（瘦版试验）。用户问一家公司「风险有�
 ```
 {"code":"import multi_levels\n\ndef main(data, params):\n    return multi_levels.main(data, params)\n",
  "datasets":[{"key":"market_VTI","symbol":"VTI","interval":"1d","include_actions":true,"start_date":"<一个月前>","end_date":"<最近一个已收盘的交易日>"},
-             {"key":"market_SGOV","symbol":"SGOV","interval":"1d","include_actions":true,"start_date":"<一个月前>","end_date":"<最近一个已收盘的交易日>"}],
+             {"key":"market_SGOV","symbol":"SGOV","interval":"1d","include_actions":true,"start_date":"<一个月前>","end_date":"<最近一个已收盘的交易日>"},
+             {"key":"bench","symbol":"SPY","interval":"1d","include_actions":true,"start_date":"<两年前>","end_date":"<最近一个已收盘的交易日>"}],
  "params_json":"{\"template\":\"starter\",\"capital\":20000}",
  "source_skill_files":["skills/xt-risk-dashboard/scripts/multi_levels.py"]}
 ```
 
 | 他问的 | `template` | `datasets` 换成哪几只 |
 |---|---|---|
-| 新手从哪开始、有一笔钱该买什么、想稳一点 | `starter` | VTI、SGOV（VXUS 平台暂时没有行情，不要放，程序照样会给它的比例和钱数） |
+| 新手从哪开始、有一笔钱该买什么、想稳一点、手里现金想分批投进去 | `starter` | VTI、SGOV（VXUS 平台暂时没有行情，不要放，程序照样会给它的比例和钱数） |
 | 🔴 「两年内用不上」「两三年后可能要用」（意思是两年之内不用，两年以后可能要用，不是两年内要用） | `mid`，**不用 `starter`** | VTI、SGOV |
 | 🔴 上了年纪（五十五岁往上，或说退休了）又说是养老钱、退休金 | `retire`，**不用 `starter`** | VTI、SGOV。先给这份，再问一句「这笔钱哪年开始用」；**单只股票最多一成**，他说想买一半也按一成拦，报出钱数；「最惨会亏多少」那段一定留着 |
 | 🔴 他说了最多能亏多少（「最多亏 10%」「亏 5% 就受不了」） | 不管是哪种钱，都加 `"max_loss_pct":10`，程序倒推股票放几成；说的是钱数，先换成占本金百分之几 | VTI、SGOV |

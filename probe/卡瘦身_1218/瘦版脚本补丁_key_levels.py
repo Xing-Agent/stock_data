@@ -575,19 +575,21 @@ def _risk_now(data, sym=""):
         if len(c) < 205:
             _RK[1:] = ["没取到标普"]
             return 0.0025
-        out, lo, hi, armed, s = False, 0, 0, True, sum(c[:200])
+        out, lo, hi, armed, s = True, 0, 0, True, sum(c[:200])      # V0.32.9：先当「没站稳」，看到连着 10 天在上面才放行；原来先当站稳，数据短一点就看不见前面那次跌破，同一句话两遍说法相反
+        up_ = True
         for i in range(199, len(c)):
             if i > 199:
                 s += c[i] - c[i - 200]
             m = s / 200.0
             lo, hi = (lo + 1 if c[i] < m else 0), (hi + 1 if c[i] > m else 0)
+            up_ = up_ and c[i] > m
             if hi and not out:
                 armed = True
             if not out and armed and lo >= 3:
                 out = True
             elif out and hi >= 10:
                 out, armed = False, True
-        return 0.0025 if out else 0.005
+        return 0.0025 if out and not up_ else 0.005
     except Exception:
         return 0.005
 
