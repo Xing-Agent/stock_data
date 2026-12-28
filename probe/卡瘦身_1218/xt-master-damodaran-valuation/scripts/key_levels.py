@@ -2125,6 +2125,10 @@ def _next_open(now=None, last=None):
     return None
 
 
+def _left9(cash, use):
+    return "买完能动的现金还剩约 %s 美元。" % _m0(cash - use) if cash is not None and cash >= use else ""
+
+
 def _say_add(full, shares, cost, cash, capital, asm, want=None):
     """想补仓、拉低成本：先看占多少，再说能不能加。超过 25% 就拦住，不给加仓股数。"""
     try:
@@ -2142,8 +2146,11 @@ def _say_add(full, shares, cost, cash, capital, asm, want=None):
             want = int(float(want)) if want not in (None, "") else 0
             if want > 0:                         # V0.30.90（《1702》）：他说了想加几股，就直接说这次买几股；「5 股的三分之一」没法照做
                 q1 = max(1, int(round(want / 3.0))); left = want - q1
-                L[0] = "**可以加。%s**现价 %s。" % ("先买 %d 股，剩下 %d 股等一等。" % (q1, left) if left else "%d 股，一次买就行。" % q1, r2(px)) + L[0].split("现价 %s。" % r2(px), 1)[1]
-                L[-1] = "- **这次：** 买 %d 股，约 %s 美元。" % (q1, _m0(q1 * px))
+                small = want * px <= .02 * (tot or 100000.0)      # V0.30.98（工单 B-1228-15）：20 万的账户只加 5 股 SPY，还拆成「先买 2 股」，等于没答他
+                if small:
+                    q1, left = want, 0
+                L[0] = "**可以加。%s**现价 %s。" % ("先买 %d 股，剩下 %d 股等一等。" % (q1, left) if left else ("%d 股不多，一次买就行。" if want > 1 else "%d 股，一次买就行。") % q1, r2(px)) + L[0].split("现价 %s。" % r2(px), 1)[1]
+                L[-1] = "- **这次：** 买 %d 股，约 %s 美元。" % (q1, _m0(q1 * px)) + (_left9(cash, q1 * px))
                 if left:
                     L.append("- **剩下 %d 股：** %s" % (left, "等标普连着十天收在 200 日线上面再买。现在大盘还没站稳。" if weak else "下个月再买，不用挑日子。"))
                 if cash is not None and want * px > cash:
@@ -2195,6 +2202,13 @@ def _say_add(full, shares, cost, cash, capital, asm, want=None):
                 q = int(min(base * _RK[0] / (hi - s[0]), max(0.0, base * .25 - n * px) / max(hi, px), (cash if cash is not None else 1e18) / hi))
                 if q > 0:
                     L.append("- **加多少：** 最多 %d 股（%s）。加完这一只占 %.0f%%，不超过四分之一。" % (q, "按你的 %s美元算" % ("%g 万" % round(base / 1e4, 2)) if tot else "按 10 万美元的账户算", (n + q) * px / base * 100))
+                try:                             # V0.30.98：他说了几股，就把这几股答全
+                    w9 = int(float(want)) if want not in (None, "") else 0
+                except Exception:
+                    w9 = 0
+                if w9 > 0 and q > 0:
+                    b9 = min(w9, q)
+                    L.append("- **你想加的 %d 股：** " % w9 + ("可以，" if w9 <= q else "多了，这次最多 %d 股，" % q) + "到了那一段买，约 %s 美元。" % _m0(b9 * hi) + _left9(cash, b9 * hi) + "错了大约亏 %s 美元。" % _m0(b9 * (hi - s[0])))
                 L.append("- **加的这笔止损：** 跌到 %s 就卖掉加的这部分。" % r2(s[0]))
                 L.append("- **什么时候不加：** 收盘跌破 %s，就不加了，说明它还没跌完。" % r2(lo))
             else:
