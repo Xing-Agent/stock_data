@@ -734,7 +734,7 @@ def _pro(v, data, full, n, coin):
         k = next((i for i, x in enumerate(pa) if x.startswith(("**为什么", "**什么时候放弃", "**我们试过", "**记住一句", "**实话先说"))), len(pa))
         pa.insert(k, sw)
     # 三、几种走法收成一张表
-    rows, keep = [], []
+    rows, keep, drop9 = [], [], False
     for x in pa:
         if x.startswith("**什么时候放弃：**"):
             m = _re.search(r"收盘就跌破了 ([\d.]+).*?只看 ([\d.]+) 这一条止损", x)
@@ -747,13 +747,15 @@ def _pro(v, data, full, n, coin):
         elif x.startswith("**已经拿着的：**"):
             m = _re.search(r"收盘低于 ([\d.]+)", x)
             if "**在哪买：**" in v or "**等：**" in v or "**再挂单：**" in v:
-                continue                              # V0.32.3：有买点的计划里不再放「早就拿着」那条线，三个人都说和新买的止损打架（C-1228-27、B-1228-26、《1722G》）；他说手里有，走 need=stop 那份
+                drop9 = True; continue                # V0.32.3：有买点的计划里不再放「早就拿着」那条线，三个人都说和新买的止损打架（C-1228-27、B-1228-26、《1722G》）；他说手里有，走 need=stop 那份
             if m:
                 rows.append(("你早就拿着", "收盘低于 %s 全卖，没破先拿着" % m[1])); continue
         keep.append(x)
     if len(rows) >= 2:
         k = next((i for i, x in enumerate(keep) if x.startswith("**记住一句")), len(keep))
         keep.insert(k, "**别的情况怎么办**\n\n| 要是 | 就 |\n|---|---|\n" + "\n".join("| %s | %s |" % z for z in rows))
+        pa = keep
+    elif drop9 and not rows:
         pa = keep
     # 四、第一句就把价说全，「我们试过」挪到为什么里
     h_ = "我们试过 2005 到 2021 年的美股：等跌回来再买，比随便挑一天买强；冲过去就追，平均小亏。"
@@ -1327,7 +1329,7 @@ def _say_add(full, shares, cost, cash, capital, asm, want=None):
                 if cash is not None and not capital:
                     L += ["", "（按你说的股票加现金就是全部的钱算的。还有别的钱，告诉我，我重算。）"]
                 return "\n".join(L + ["", "**记住一句：** 赚着的时候加仓，是顺着走；亏着的时候加仓，是在赌它回头。利弗莫尔的老规矩，也是只给赚钱的那笔加。"])
-            if c and len(z) == 2 and abs(px / c - 1) < .03 and max(z) < c:   # V0.32.3（工单 C-1228-30）：刚买、没赚没亏，却叫他等跌到成本下面再加，和「亏着不加」打架
+            if c and abs(px / c - 1) < .03 and not (len(z) == 2 and max(z) >= c):   # V0.32.3（工单 C-1228-30）：刚买、没赚没亏，却叫他等跌到成本下面再加，和「亏着不加」打架
                 L = ["**先不加。你现在基本没赚没亏，还不知道这一笔对不对。**现价 %s，成本 %s。" % (r2(px), r2(c)), "", "**为什么：** 跌下去再加，加的时候你正亏着，等于摊平；它先涨起来，说明第一笔买对了，再加才是顺着走。", "", "**什么时候能加**",
                      ("- **先看它涨：** 收盘涨过 %s，再等它跌回来、站住了加。第二笔比第一笔小。" % strong) if strong else "- **先看它涨：** 等它离成本涨开一成左右，再跌回来站住了加。第二笔比第一笔小。",
                      "- **要是往下跌：** 一股都不加，照第一笔的止损走。"]
