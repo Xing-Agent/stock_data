@@ -570,8 +570,13 @@ def _risk_now(data, sym=""):
         if str(sym).upper().split("-")[0].split("/")[0] in ("BTC", "ETH"):
             return 0.005
         d_ = _as_data(data) or {}
-        b_ = d_.get("bench") or next((v for v in d_.values() if isinstance(v, dict) and str(v.get("symbol")).upper() == "SPY" and len(v.get("bars") or []) >= 205 and "intraday" not in str(v.get("interval"))), None) or {}
-        c = [float(b["close"]) for b in sorted((b_.get("bars") or []), key=lambda b: str(b["date"])) if b.get("close")]
+        # V0.32.11：没带 bench、日线又给得短时，原来会拿 SPY 的 5 分钟线当日线数，最近十根都在上面就当「站稳了」，三遍里错一遍。先并成一天一个收盘
+        c = []
+        for v in [d_.get("bench")] + [x for x in d_.values() if isinstance(x, dict) and str(x.get("symbol")).upper() == "SPY"]:
+            bs = v if isinstance(v, list) else (v or {}).get("bars") or []
+            dd = {str(b.get("date") or b.get("time") or b.get("timestamp"))[:10]: float(b["close"]) for b in sorted(bs, key=lambda b: str(b.get("date") or b.get("time") or b.get("timestamp"))) if b.get("close")}
+            if len(dd) > len(c):
+                c = [dd[k] for k in sorted(dd)]
         if len(c) < 205:
             _RK[1:] = ["没取到标普"]
             return 0.0025
@@ -591,7 +596,8 @@ def _risk_now(data, sym=""):
                 out, armed = False, True
         return 0.0025 if out and not up_ else 0.005
     except Exception:
-        return 0.005
+        _RK[1:] = ["没取到标普"]
+        return 0.0025
 
 
 def _say_who(who, full, p, plan):
@@ -1314,7 +1320,7 @@ def _say_add(full, shares, cost, cash, capital, asm, want=None):
                 L[0] = "**可以加。%s**现价 %s。" % ("先买 %d 股，剩下 %d 股等一等。" % (q1, left) if left else ("%d 股不多，一次买就行。" if want > 1 else "%d 股，一次买就行。") % q1, r2(px)) + L[0].split("现价 %s。" % r2(px), 1)[1]
                 L[-1] = "- **这次：** 买 %d 股，约 %s 美元。" % (q1, _m0(q1 * px)) + (_left9(cash, q1 * px))
                 if left:
-                    L.append("- **剩下 %d 股：** %s" % (left, "等标普连着十天收在 200 日线上面再买。现在大盘还没站稳。" if weak else "下个月再买，不用挑日子。"))
+                    L.append("- **剩下 %d 股：** %s" % (left, "等标普连着十天收在 200 日线上面再买。%s" % ("大盘的数这次没取全，先按没站稳办。" if len(_RK) > 1 else "现在大盘还没站稳。") if weak else "下个月再买，不用挑日子。"))
                 if cash is not None and want * px > cash:
                     L.append("- **钱不够：** %d 股要约 %s 美元，你能动的现金是 %s 美元，买到够为止，不借钱。" % (want, _m0(want * px), _m0(cash)))
             elif cash and cash / 3 >= px:
