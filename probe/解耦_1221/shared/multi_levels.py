@@ -3321,6 +3321,72 @@ def main(data, params=None):
     return _drop_fn(_main_v31(data, p))
 
 
+# V0.30.85：画图新协议（《1691》《1694》，转换写法来自产品-1《1626附》）。联调那天把 False 改成 True，旧的 chart_plan 就不再返回。
+_CHART_NEW = False
+_CH_ROLE = dict(entry_zone="entry", entry="entry", stop="stop", protect="stop", exit="stop", target="target",
+            reduce="target", cost="cost", strength="reference", breakout="reference")
+_CH_NAME = dict(entry_zone="等待区", entry="等的价位", stop="止损", target="第一目标", cost="成本", protect="保护线",
+            exit="第二道保护线", reduce="先卖一部分", breakout="突破位", strength="站上转强")
+_CH_TITLE = dict(pullback="等回踩", bounce="逆势单，仓位减半", by_plan="照计划买的", holding="早就拿着",
+             none="现在没有合适的位置", breakout="突破")
+_CH_NOTE = "这次拿到的行情比平时少几天，价位可能略有出入"
+
+
+def _chart_new(cp, dataset="market", crypto=False):
+    if not cp or cp.get("kind") == "short":
+        return None
+    if cp.get("kind") == "none" or not cp.get("plans"):     # 重新算过，说现在别买：明确清掉旧计划（技术 12-28 定的 action）
+        return {"dataset": dataset, "kind": "plan", "action": "clear", "note": "重新算过，现在没有合适的买点，原计划结束"}
+    out = []
+
+    def add(l, name=None):
+        t = l["type"]
+        a = {"type": "line", "price": l["price"]}
+        if l.get("price_high") and l["price_high"] != l["price"]:
+            a = {"type": "zone", "low": l["price"], "high": l["price_high"]}
+        a["role"] = _CH_ROLE[t]
+        if t != "cost":
+            a["basis"] = "daily_close" if l.get("basis") == "daily_close" else "intraday"
+        a["label"] = name or _CH_NAME[t]
+        d = l.get("text", "")
+        if l.get("basis") == "h1_signal" and "1 小时" not in d:
+            d += "，要等 1 小时线止跌"
+        if l.get("shares") and not l.get("shares_assumed"):
+            d += "，%g %s" % (l["shares"], "枚" if crypto else "股")
+        a["description"] = d
+        out.append(a)
+
+    for p in cp.get("plans", []):
+        for l in p["lines"]:
+            add(l, "止损（暂定）" if l["type"] == "stop" and cp["kind"] in ("pullback", "bounce") else None)
+    for l in cp.get("watch", []):
+        add(l)
+    for k, n in (("support", "支撑"), ("resistance", "压力")):
+        out += [{"type": "line", "price": x, "role": k, "label": n} for x in cp.get(k, [])]
+    c = {"dataset": dataset, "kind": "plan", "title": _CH_TITLE[cp["kind"]], "annotations": out}
+    if cp.get("short_data"):
+        c["note"] = _CH_NOTE
+    return c
+
+
+_main_v85 = main
+
+
+def main(data, params=None):
+    out = _main_v85(data, params)
+    if not _CHART_NEW or not isinstance(out, dict) or "chart_plan" not in out:
+        return out
+    try:
+        q = _as_params(params)
+        q = q if isinstance(q, dict) else {}
+        ch = _chart_new(out.pop("chart_plan"), "market", str(q.get("asset_type", "")).lower() == "crypto")
+        if ch:
+            out["chart"] = ch
+    except Exception:
+        out.pop("chart_plan", None)               # 图出不来，不能连累文字
+    return out
+
+
 # ---- portfolio_plan 原样装进来（不改写）
 import types as _types
 _pp = _types.ModuleType("portfolio_plan")
