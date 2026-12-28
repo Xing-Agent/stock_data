@@ -751,6 +751,8 @@ def _pro(v, data, full, n, coin):
             if m:
                 rows.append(("你早就拿着", "收盘低于 %s 全卖，没破先拿着" % m[1])); continue
         keep.append(x)
+    if drop9 and len(rows) == 1:
+        rows.append(("一直不跌回来", "不追，放过这一次，好票不缺机会"))
     if len(rows) >= 2:
         k = next((i for i, x in enumerate(keep) if x.startswith("**记住一句")), len(keep))
         keep.insert(k, "**别的情况怎么办**\n\n| 要是 | 就 |\n|---|---|\n" + "\n".join("| %s | %s |" % z for z in rows))
