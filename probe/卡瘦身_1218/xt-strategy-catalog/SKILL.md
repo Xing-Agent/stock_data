@@ -31,7 +31,7 @@ description: 策略库和回测（瘦版试验）。用户点名一种交易方�
 | 一天跌超 / 涨超 X% | `big_drop` / `big_rise` | `pct`（5） |
 | 创 N 日新高 / 新低、突破新高 | `new_high` / `new_low` | `n`（20） |
 | 站上 / 跌破 N 日线 | `above_ma` / `below_ma` | `n`（50） |
-| 金叉 / 死叉 | `ma_cross_up` / `ma_cross_down` | `fast`（50）、`slow`（200） |
+| 金叉 / 死叉（**没说哪只就用 SPY，不挑英伟达这种大涨过的**；单只一段行情赚得多，不等于这招管用） | `ma_cross_up` / `ma_cross_down` | `fast`（50）、`slow`（200） |
 | 回踩 N 日线不破 | `pullback_ma` | `n`（20） |
 | RSI 低于 / 高于某个数 | `rsi_below` / `rsi_above` | `period`（14）、`level`（30 / 70） |
 | 离均线跌了 / 涨了 X% 以上 | `far_below_ma` / `far_above_ma` | `n`（20）、`pct`（10） |

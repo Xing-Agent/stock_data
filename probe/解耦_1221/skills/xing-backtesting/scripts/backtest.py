@@ -209,10 +209,14 @@ def _cross_pair(data, fast, slow, p):
     eq, peak, dd, win = 1.0, 1.0, 0.0, 0
     for t in trades:
         r = float(t["这笔赚亏"].replace("%", "")) / 100
-        eq *= 1 + r; peak = max(peak, eq); dd = min(dd, eq / peak - 1); win += r > 0
+        eq0 = eq; eq *= 1 + r; win += r > 0
+        for b_ in bars:                           # V0.31.0：按每天收盘算最深跌过多少，不只看卖出那天（《1715》第三套第 4 题报成 -6.99%）
+            if t["买入日"] <= b_["date"][:10] < t["卖出日"] or (t["还拿着"] and b_["date"][:10] == t["卖出日"]):
+                v_ = eq0 * float(b_["close"]) / float(t["买入价"]); peak = max(peak, v_); dd = min(dd, v_ / peak - 1)
+        peak = max(peak, eq); dd = min(dd, eq / peak - 1)
     res = {"时间段": "%s 到 %s" % (bars[0]["date"][:10], bars[-1]["date"][:10]), "笔数": len(trades), "赚钱的笔数": win, "连着算总收益": "%+.2f%%" % ((eq - 1) * 100),
-           "最深回撤（按每笔了结时算）": "%.2f%%" % (dd * 100), "逐笔": trades}
-    zh = "%s 到 %s，一共 %d 笔，%d 笔赚钱；每次全仓进出连着算 %+.2f%%，最深回撤 %.2f%%（按每笔了结时算）。" % (bars[0]["date"][:10], bars[-1]["date"][:10], len(trades), win, (eq - 1) * 100, dd * 100)
+           "中途最深跌过（按每天收盘算）": "%.2f%%" % (dd * 100), "逐笔": trades}
+    zh = "%s 到 %s，一共 %d 笔，%d 笔赚钱；每次全仓进出连着算 %+.2f%%，中途最深跌过 %.2f%%（按每天收盘算）。" % (bars[0]["date"][:10], bars[-1]["date"][:10], len(trades), win, (eq - 1) * 100, dd * 100)
     if trades[-1]["还拿着"]:
         zh += "最后一笔（%s 买的）到现在还没出现死叉，按最后一天收盘算的。" % trades[-1]["买入日"]
     zh += "笔数太少（十年也就几笔），这个结果只能说明这只票这一段的情况，说明不了这条规则本身好不好；也因为笔数少，没法和随机买入比。前 %d 个交易日均线还没算出来，不会有信号。" % slow
