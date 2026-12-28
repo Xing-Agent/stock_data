@@ -692,7 +692,7 @@ def _news9(s):
         return "关于它的内控，我查到的说法前后对不上，先别当真，下单前看一眼公司公告"
     keep, un = [], False
     for x in [y.strip() for y in _re.split(r"[；。]", s) if y.strip()]:
-        c = _re.sub(neg, "", x)
+        c = _re.sub(neg + r"|(?:法律)?(?:诉讼|程序)(?:事项|部分|章节|一节)?[^，；。]{0,6}(?:见|引用|参见|详见)[^，；。]*附注", "", x)
         if _re.search(r"(?:没有?|未)(?:能)?(?:取到|取得|拿到|核实|核到|查证)|待核|传闻|据传", x):
             un = un or bool(_re.search(bad, c)); continue
         if not _re.search(bad, c) or (_re.search(r"风险", c) and not _re.search(bad.replace("|限制", ""), c)):
