@@ -189,8 +189,10 @@ def _template(data, p):
         nb_ = {"starter": 80, "mid": 20, "limit": st_, "retire": 50}.get(kind)
         if nb_ and (_risk_now(d) < .005 and len(_RK) == 1):
             k_ = 6 if kind == "retire" else 4
-            fst_ = (cap * nb_ / 100 / k_) if kind != "starter" else cap / 4
-            tail = "**大盘现在还没站稳，先放第一次（%s 美元）。** 后面几次等标普连着 10 天收在 200 日线上面，再按月买；短债现在就能买。\n\n**站稳以后：** " % mon(fst_) + tail.replace("，跌了照买", "").replace("；短债现在就能买", "").replace("；短债那一半现在就能买", "")
+            fst_ = cap * nb_ / 100 / k_
+            if kind == "starter":
+                tail = tail.replace("分 4 次买，每月一次，每次 %s 美元" % mon(cap / 4), "股票那八成分 4 次买，每月一次，每次 %s 美元" % mon(fst_))
+            tail = "**大盘现在还没站稳，股票先放第一次（%s 美元）。** 后面几次等标普连着 10 天收在 200 日线上面，再按月买；短债现在就能买。\n\n**站稳以后：** " % mon(fst_) + tail.replace("，跌了照买", "").replace("；短债现在就能买", "").replace("；短债那一半现在就能买", "")
     except Exception:
         pass
     say = "\n".join(["**%s。**%s" % (head, "你没说多少钱，先按 %s 美元算。" % mon(cap) if default else "")] + [""] +
