@@ -26,15 +26,16 @@ display_description: 看走势和关键价位，给带条件的进场、止损�
              {"key":"intraday","symbol":"TSLA","interval":"5min","include_actions":true,"start_date":"<三个月前>","end_date":"<最近一个已收盘的交易日>"},
              {"key":"bench","symbol":"SPY","interval":"1d","start_date":"<一年前>","end_date":"<最近一个已收盘的交易日>"}],
  "source_skill_files":["skills/xing-technical-analysis/scripts/key_levels.py"],
- "params_json":"{\"symbol\":\"TSLA\",\"need\":\"buy\",\"lang\":\"zh\",\"acct\":\"<用户报过的钱，见下；没报过就填 没说>\",\"news\":\"<先联网查到的那一句；查了没有，填 没有>\",\"earn\":\"<下次财报日 2027-01-14；没有就删>\"}"}
+ "params_json":"{\"symbol\":\"TSLA\",\"need\":\"buy\",\"lang\":\"zh\",\"acct\":\"<用户报过的钱，见下；没报过就填 没说>\",\"news\":\"<先联网查到的那一句；查了没有，填 没有>\",\"earn\":\"<下次财报日 2027-01-14；没有就删>\",\"earn_ok\":<公司自己公布过这一天才填 true，不然 false>}"}
 ```
-🔴 **个股先查再跑，两样同一步发**：① 平台的公司文件，翻最新 10-Q、8-K 有没有内控重大缺陷、调查、推迟申报；② 联网搜「公司名 stock news 本月 investigation filing delay lawsuit」。文件里有的就算核实过，伤到公司的事写成一句填 `news`（哪天、什么事、谁报的）；来源用公司文件和新闻网站，不用视频。ETF、币不查。**财报日只查一次，查不到就不放；查新闻、文件一共不超过三次，没查到就填「没有」，马上跑程序。**
-**问个股「能不能买」（`need` 放 `buy`，不是 ETF、不是币）时，`datasets` 再加这两份，`source_skill_files` 再加 `"skills/xing-technical-analysis/scripts/fin_run.py"`**，算出来会多一行「公司」：
+🔴 **个股先查再跑，两样同一步发**：① 平台的公司文件，翻最新 10-Q、8-K 有没有内控重大缺陷、调查、推迟申报；② 联网搜「公司名 stock news 本月 investigation filing delay lawsuit」。文件里有的就算核实过，伤到公司的事写成一句填 `news`（哪天、什么事、谁报的）；来源用公司文件和新闻网站，不用视频。ETF、币不查。**财报日只查一次，查不到就不放；公司自己还没公布的，正文写「大约 × 月 × 日，公司还没公布」，不写成定了；查新闻、文件一共不超过三次，没查到就填「没有」，马上跑程序。**
+**问个股「能不能买」（`need` 放 `buy`，不是 ETF、不是币）时，`datasets` 再加这三份，`source_skill_files` 再加 `"skills/xing-technical-analysis/scripts/fin_run.py"`**，算出来会多一行「公司」，说它比自己前几年贵还是便宜：
 ```
 {"key":"fin_TSLA","type":"financial","symbol":"TSLA","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"NetIncome","basis":"annual","period_count":4},{"metric":"DilutedEPS","basis":"annual","period_count":4}]},
+{"key":"hist_TSLA","symbol":"TSLA","interval":"1d","include_actions":true,"start_date":"<四年前>","end_date":"<最近一个已收盘的交易日>"},
 {"key":"finq_TSLA","type":"financial","symbol":"TSLA","financial_inputs":[{"metric":"Revenue","basis":"quarterly","period_count":6},{"metric":"NetIncome","basis":"quarterly","period_count":6}]}
 ```
-财务这两份报错，就去掉再调一次。
+这三份报错，就去掉再调一次。
 🔴 **日期：带 `include_quote` 的日线那份，`end_date` 填美东时间的今天**（冬天北京下午 1 点前、夏天 12 点前，美东还是前一天）；不带 `include_quote` 的（5 分钟线那份）填最近一个已收盘的交易日。**调这个脚本报错了：照报错改一次再调**（说缺「today's cutoff」就是日线那份 `end_date` 没填美东今天）；还不行，把 `include_quote` 去掉再调一次。**不许自己写代码去算价位**；都不行就照实说「这次价位没算出来」，只讲方向，不编价位；下一句再问时重新调。
 
 `params_json` 里能放的：

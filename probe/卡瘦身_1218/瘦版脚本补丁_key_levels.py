@@ -457,7 +457,7 @@ def _firm_line(data, sym, px):
         if not (d.get("finq_" + sym) or d.get("fin_" + sym)):
             return ""
         import fin_run
-        q = fin_run._quick(sym, {"finq_" + sym: d.get("finq_" + sym), "fin_" + sym: d.get("fin_" + sym), "market_" + sym: d.get("market")}, {"_no_band": 1})
+        q = fin_run._quick(sym, {"finq_" + sym: d.get("finq_" + sym), "fin_" + sym: d.get("fin_" + sym), "market_" + sym: d.get("hist_" + sym) or d.get("market")}, {} if d.get("hist_" + sym) else {"_no_band": 1})
         L = []
         g, n = q.get("营收同比"), q.get("净利润同比")
         if g is not None:
@@ -465,6 +465,15 @@ def _firm_line(data, sym, px):
         eps, pe = q.get("每股收益"), q.get("市盈率")
         if isinstance(eps, (int, float)) and eps > 0 and px:
             L.append("市盈率约 %.0f 倍" % (px / eps))
+            try:                                  # V0.33.8（工单 C-1229-04）：只报一个倍数，用户不知道算贵还是便宜；和它自己前几年比
+                bd = q.get("按它自己过去的估值算的合理价") or {}
+                m9 = _re.match(r"([\d.]+)~([\d.]+) 倍（中间 ([\d.]+) 倍）", str(bd.get("倍数") or ""))
+                if m9 and px / eps >= 2:
+                    lo9, hi9, md9 = (float(x) for x in m9.groups())
+                    e9 = px / eps
+                    L[-1] += "，它自己前几年多在 %s 倍，%s" % ("%.0f～%.0f" % (lo9, hi9) if round(lo9) != round(hi9) else "%.0f" % md9, "**现在比过去贵**，赚钱跟不上就容易跌" if e9 > hi9 * 1.03 else "**现在比过去便宜**，先弄清是不是生意变差了" if e9 < lo9 * .97 else "**现在不贵也不便宜**")
+            except Exception:
+                pass
         elif isinstance(pe, str):
             L.append("最近一年还在亏钱")
         if not L:
@@ -948,6 +957,18 @@ def _ask_more(p):
     return "\n\n**补上这几样，我给你重算一份更合适的：** 打算拿多久、%s最多能亏多少。" % ("" if p.get("capital") else "有多少本金、")
 
 
+def _near(full, hi, stop):
+    """V0.33.8（工单 C-1229-04）：止损离买价不到两天的平常波动，照实说，别只说「留了余地」。位置不挪：挪远了测过，两段一好一坏（《1727》）。"""
+    try:
+        D_ = full.get("_D") or []
+        a = sum(max(D_[i]["high"], D_[i - 1]["close"]) - min(D_[i]["low"], D_[i - 1]["close"]) for i in range(len(D_) - 14, len(D_))) / 14.0
+        if hi - stop < 2 * a:
+            return "这条线离得近，它平常一天就要走 %s，被晃出去是常有的事。所以一笔只冒一点钱，别自己加量。" % r2(a)
+    except Exception:
+        pass
+    return "放在这一段下面一点，是留点余地，免得被小晃动甩出去。"
+
+
 def _if_up(full, p, lv):
     """现在没买点，也先给一份有条件的（Lin 12-25 定；工单 C-1225-43、61）：站上去、跌回来站住了再买。买法是《650》测过的「冲过关口等跌回来」。"""
     a = float(full.get("ATR14") or 0)
@@ -966,8 +987,8 @@ def _if_up(full, p, lv):
     a = 2 * a                                     # V0.30.56：只让 1 倍日常波动，苹果的止损离买价才 1.1%（工单 C-1225-70）；改成海龟原书的 2 倍
     st = lv - a
     q = int(min(cap * _RK[0] / a, cap * .25 / lv))
-    return "\n\n**要是真涨过去了，这么做**\n- **在哪买：** 当天别追，等它跌回 %s 附近、跌不动了再买。\n- **买多少：** %s，买 %d 股。\n- **止损：** 收盘低于 %s 就卖，大约亏 %s 美元。\n- **赚了怎么办：** 涨到 %s 先卖一半，剩下的把止损提到你的买入价。\n这是照现在的数先算的，到时候再问我一遍，按新的走势重算。" % (
-        r2(lv), "你的账户" if p.get("capital") else "10 万美元的账户", q, r2(st), _m0(q * a), r2(lv + 1.5 * a)) if q > 0 else ""
+    return "\n\n**以后怎么买，分两步**\n- **第一步，先等它转强：** 收盘涨过 %s（比现价高 %.1f%%）。没过，就一直不买。\n- **第二步，再等它回头：** 过了以后当天别追，等它从上面跌回 %s 附近停住，再买。比现在贵一点，换来的是它真的转强了。\n- **买多少：** %s，买 %d 股。\n- **止损：** 收盘低于 %s 就卖，大约亏 %s 美元。\n- **赚了怎么办：** 涨到 %s 先卖一半，剩下的把止损提到你的买入价。\n- **划不划算：** 每股冒 %s，先赚 %s，赚的是亏的 1.5 倍；另一半接着拿，不封顶。\n这是照现在的数先算的，到时候再问我一遍，按新的走势重算。" % (
+        r2(lv), max(0.0, (lv / _px(full) - 1) * 100), r2(lv), "你的账户" if p.get("capital") else "10 万美元的账户", q, r2(st), _m0(q * a), r2(lv + 1.5 * a), r2(a), r2(1.5 * a)) if q > 0 else ""
 
 
 def _say_plan(full, six, sp, dead, p, times=None, watch=None):
@@ -1008,8 +1029,11 @@ def _say_plan(full, six, sp, dead, p, times=None, watch=None):
             o.append("- **买多少：** %s，买 %d 股。%s%s" % (acc, q, ("大盘的数这次没取到，稳一点，先按平时一半买。" if len(_RK) > 1 else "大盘还没站稳，比平时少买，免得一起跌的时候亏太多。") if _RK[0] < .005 and hi > stop and q < int(min(cap * .005 / (hi - stop), cap * .25 / hi)) else "", ""))
         elif hi > stop:                           # 小本金：别只说「买 0 股」（《1557》第 3 段）
             o.append("- **买多少：** %s，照每笔最多亏 %g%% 算，买不到 1 股。%s" % (acc, _RK[0] * 100, "真想试就买 1 股，最多亏约 %s 美元；不想担这个险，就先不买。" % _m0(hi - stop) if cap >= hi else "这笔钱也不够买 1 股，先不买。"))
-        o.append("- **止损：** 跌到 %s 就卖%s。放在这一段下面一点，是留点余地，免得被小晃动甩出去。" % (r2(stop), "，大约亏 %s 美元" % _m0(q * (((hi + lo) / 2.0 if p.get("_coin") else hi) - stop)) if q > 0 else ""))
+        o.append("- **止损：** 跌到 %s 就卖%s。%s" % (r2(stop), "，大约亏 %s 美元" % _m0(q * (((hi + lo) / 2.0 if p.get("_coin") else hi) - stop)) if q > 0 else "", _near(full, hi, stop)))
         o.append("- **赚了怎么办：** 涨到 %s 先卖一半，剩下的把止损提到你的买入价。%s" % (r2(tgt), "中间 %s 附近可能会卡一下，过不去可以先收三分之一。" % mid[0] if mid else ""))
+        if hi > stop and tgt > hi:
+            k_ = (tgt - hi) / (hi - stop)
+            o.append("- **划不划算：** 每股冒 %s，先赚 %s，赚的是亏的 %.1f 倍；另一半接着拿，不封顶。" % (r2(hi - stop), r2(tgt - hi), k_))
         if px > hi and tgt > 0 and stop < px:
             g_, l_ = (tgt / px - 1) * 100, (1 - stop / px) * 100
             if 0 < g_ < 2:                        # V0.30.64：目标和现价几乎一样，用户看不懂（工单 B-1226-12、18）
@@ -2510,13 +2534,16 @@ def _a9_新闻财报波动(S):
                     if em9:
                         dd9 = (D9.date(*map(int, em9.groups())) - D9.date(*map(int, str(bs9.get("date"))[:10].split("-")))).days
                         if 0 < dd9 <= 21:
-                            add9.append("**快出财报了：** %d 月 %d 日，还有 %d 天。那天它可能一开盘就跳过止损，会比算的多亏。" % (int(em9[2]), int(em9[3]), dd9) + ("离财报三天以内才买的，股数再减一半。" if S.need in ("", "buy", "add") else ("%d 股跳空跌一成，就是约 %s 美元，受不了就提前少留一点。" % (n9, _m0(n9 * px9 * .1)) if n9 else "")))
+                            add9.append("**快出财报了：** %d 月 %d 日" % (int(em9[2]), int(em9[3])) + ("" if S.eok_ else "前后（公司还没正式公布，可能差几天）") + "，还有%s %d 天。那天它可能一开盘就跳过止损，会比算的多亏。" % ("" if S.eok_ else "大约", dd9) + ("离财报三天以内才买的，股数再减一半。" if S.need in ("", "buy", "add") else ("%d 股跳空跌一成，就是约 %s 美元，受不了就提前少留一点。" % (n9, _m0(n9 * px9 * .1)) if n9 else "")))
                     c9 = S.hold.get("成本") or S.p.get("cost") if S.hold else None
                     if S.need == "stop" and c9 and n9 >= 4 and px9 < float(c9) * .9 and not (S.hold or {}).get("占账户比例") and "卖掉一半" not in S.out[kp_] and "先卖一半" not in S.out[kp_].split("\n\n")[0]:
                         h9 = n9 // 2
                         add9.append("**留多少，差在哪**\n\n| 手里留 | 再跌一成 | 涨回一成 |\n|---|---|---|\n" + "\n".join("| %d 股 | 少约 %s 美元 | 多约 %s 美元 |" % (q9, _m0(q9 * px9 * .1), _m0(q9 * px9 * .1)) for q9 in (n9, n9 - h9)))
+                    hd9 = S.out[kp_].split("\n\n")[0]
+                    if S.hold and not (S.p.get("capital") or S.p.get("account_value") or S.wp_ not in (None, "")) and not S.hold.get("占账户比例") and hd9.startswith(("**先拿着", "**先别急着割")) and "四分之一" not in hd9:
+                        S.out[kp_] = S.out[kp_].replace(hd9, hd9 + "\n\n**先对一下它占你多少钱：** 不到账户的四分之一，照下面做；超过了，先减到四分之一，剩下的再照下面做。告诉我账户一共多少钱，我直接算出先卖几股。", 1)
                     if S.swing_ and S.need in ("", "buy") and not S.hold and "**止损：**" in S.out[kp_]:
-                        add9.insert(0, "**拿多久：** 几天到几周。买进以后，15 个交易日还没涨到先卖一半的价，就走，不管赚亏。我们测的时候就是这么定的。" + (("**过不过财报：** %d 月 %d 日出财报。前一天还没涨到先卖一半的价，就先走；已经卖过一半的，剩下的可以留。财报那天可能一开盘就跳过止损。" % (int(em9[2]), int(em9[3]))) if em9 and 0 < dd9 <= 60 else ""))      # 工单 B-1229-14；15 天出自《1641》
+                        add9.insert(0, "**拿多久：** 几天到几周。买进以后，15 个交易日还没涨到先卖一半的价，就走，不管赚亏。我们测的时候就是这么定的。" + (("**过不过财报：** %d 月 %d 日@@出财报。前一天还没涨到先卖一半的价，就先走；已经卖过一半的，剩下的可以留。财报那天可能一开盘就跳过止损。" % (int(em9[2]), int(em9[3]))).replace("@@", "" if S.eok_ else "前后（公司还没正式公布，可能差几天）") if em9 and 0 < dd9 <= 60 else ""))      # 工单 B-1229-14；15 天出自《1641》
                     if add9:
                         pa9 = S.out[kp_].split("\n\n")
                         S.k9 = next((i for i, x in enumerate(pa9) if x.startswith(("**它平常有多晃", "**为什么", "**记住一句"))), len(pa9))
@@ -2568,6 +2595,7 @@ def main(data, params=None):
         S.want_ = S.p.pop("add_shares", None)
         S.news_ = S.p.pop("news", None)
         S.earn_ = S.p.pop("earn", None)
+        S.eok_ = str(S.p.pop("earn_ok", "")).lower() in ("1", "true", "yes")
         win_p = str(S.p.pop("in_profit", "")).lower() in ("1", "true", "yes")
         try:                                      # V0.30.50：「一大半钱在它身上，还想加」传成 add，没走重仓那份（《1620附》八）
             if S.need == "add" and float(S.p.get("weight_pct") or 0) > 25 and S.p.get("shares") in (None, "") and S.p.get("cost") in (None, "") and not S.p.get("in_profit"):
