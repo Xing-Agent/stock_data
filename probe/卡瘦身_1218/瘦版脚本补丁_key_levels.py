@@ -1052,7 +1052,7 @@ def _say_plan(full, six, sp, dead, p, times=None, watch=None):
         o += ["", "**什么时候放弃：** 还没买，收盘就跌破了 %s，那就不买了，这波涨势坏了。已经买了，就只看 %s 这一条止损。" % (r2(lo), r2(stop)),]
         if r2(lo) == r2(hi):
             o = [x.replace("%s～%s 这一段" % (r2(lo), r2(hi)), "%s 附近" % r2(lo)).replace("%s～%s" % (r2(lo), r2(hi)), str(r2(lo))) for x in o]
-        return "\n".join(o) + (up if watch and watch > tgt * 1.002 else "") + "\n\n**记住一句：** 先想好最多亏多少，再决定买多少。专讲仓位的老师范·撒普，头一条就是这个。" + ("" if p.get("capital") else "\n\n**告诉我三样，我按你的重算：** 有多少本金、打算拿多久、最多能亏多少。")
+        return "\n".join(o) + (up if watch and watch > tgt * 1.002 else "") + "\n\n**记住一句：** 先想好最多亏多少，再决定买多少。" + ("" if p.get("capital") else "\n\n**告诉我三样，我按你的重算：** 有多少本金、打算拿多久、最多能亏多少。")
     if sp:
         b, s, t = sp["买点"], sp["止损"], sp["第一目标"]
         q = min(cap * 0.0025 / (b - s), cap * 0.125 / b) if b > s else 0
@@ -1226,7 +1226,7 @@ def _say_hold(o):
             L[0] += "成本 %s，现价 %s，现在%s %s 美元（%s）。" % (cost, px, "赚" if fl["金额"] >= 0 else "亏", _m0(abs(fl["金额"])), fl["百分比"])
         else:
             L[0] += "现价 %s。" % px
-        L += ["", "- **往上：** 涨到 %s 先卖 %d 股。剩下 %d 股接着拿，止损提到 %s；%s" % (up["到"], up["先平"], up["剩下"], up["剩下的止损挪到"], "以后它每创一次新高，止损就跟着往上提，离最高价留 %s，只提不降。" % up["之后往上提"] if up.get("之后往上提") else "")]
+        L += ["", "- **往上：** 涨到 %s 先卖 %d 股。剩下 %d 股接着拿，止损提到 %s；%s" % (up["到"], up["先平"], up["剩下"], up["剩下的止损挪到"], "以后它每创一次新高，止损就改成「最高价减 %s」，只往上改，不往下改。" % up["之后往上提"] if up.get("之后往上提") else "")]
         nr = o.get("眼前的压力")
         if nr and not cap:
             L.append("- **眼前：** %s 是道坎。到了冲不过去，可以先卖 %d 股；收盘能站上去，就不用卖。" % (nr["价位"], nr["先卖"]))
@@ -2644,6 +2644,8 @@ def _a9_新闻财报波动(S):
                         S.out[kp_] = "\n\n".join(pa9[:S.k9] + add9 + pa9[S.k9:])
             except Exception:
                 pass
+            if S.hold and isinstance(S.out.get(kp_), str):      # V0.33.28（B-1229-24 ⑤）：第一句塞了六个数，三秒看不懂。先说做什么，再说看哪两个价
+                S.out[kp_] = _re.sub(r"^((?:你没说[^\n]*\n\n)?)\*\*(先拿着。|先别急着割，也别加钱。)(涨到 [^*]+?)\*\*([^\n]*)", lambda m: "%s**%s**%s\n\n**看两个价：** %s" % (m[1], m[2], m[4], m[3]), S.out[kp_], count=1)
             if S.full.get("_图上的数"):
                 S.out["图上的数（他问均线、RSI、怎么看出来的，才报）"] = S.full["_图上的数"]
     except Exception:
@@ -3133,14 +3135,14 @@ def _acct(q, px=0):
         return True
     if not _re.search("[总共]", str(a)) and "+" not in str(a) and "＋" not in str(a):      # V0.33.10：手里还有苹果、微软，只填了能动的 25,000（12-29 线上两遍错一遍）
         return False
-    t = _re.sub(r"[,，$\s:：]|美元|美金|元|股|账户|本金|总额|总共|总数|一共|总", "", str(a)).replace("×", "*").replace("＋", "+").split("=")[0]
+    t = _re.sub(r"[,，$\s:：]|美元|美金|元|股|账户|本金|总额|总共|总数|一共|总", "", str(a)).replace("×", "*").replace("＋", "+").replace("－", "-").replace("−", "-").split("=")[0]
     t = _re.sub(r"(\d+(?:\.\d+)?)万", lambda m: "%.2f" % (float(m.group(1)) * 1e4), t)
-    if not _re.fullmatch(r"\d+(?:\.\d+)?(?:[*+]\d+(?:\.\d+)?)*", t):
+    if not _re.fullmatch(r"\d+(?:\.\d+)?(?:[*+\-]\d+(?:\.\d+)?)*", t):
         return False
     v = 0.0
-    for part in t.split("+"):
-        m = 1.0
-        for x in part.split("*"):
+    for part in t.replace("-", "+-").split("+"):      # V0.33.28（B-1229-22）：下个月要用的 5,000 可以减掉
+        m = -1.0 if part.startswith("-") else 1.0
+        for x in part.lstrip("-").split("*"):
             m *= float(x)
         v += m
     if v <= 0:
@@ -3177,12 +3179,16 @@ def main(data, params=None):
         # V0.33.15（Lin 12-29）：问「做多还是做空」，追问做多时，QQQ 被当成买来长期放着的基金，给了三个月定投，和前面的空单对不上
         if _GATE and not ck_ and not pro_ and not q.get("_raw") and s in _BROAD9 and need in ("", "buy") and not any(q.get(k) for k in ("horizon", "who", "shares", "weight_pct", "side")) and bars_:
             return {"🔴 先别回答，还差一步": "没带 horizon。翻一遍这段对话：他说过做多、做空、这个位置、止损、几天到几周的，放 \"horizon\":\"short\"；只是想买来放着、定投、几年不动的，放 \"horizon\":\"long\"。一句里做多做空都问的，改放 \"detail\":\"both\"。补上以后，别的不动，再调一次。"}
+        said_ = str(q.pop("said", "")).lower() in ("1", "true", "yes")
+        ten_ = _re.fullmatch(r"\D*(?:100[,，]?000|10\s*万)\D*", str(q.get("acct") or "")) and q.get("shares") not in (None, "") and not said_
         ac_ = _acct(q, float((bars_[-1] or {}).get("close") or 0) if bars_ else 0)
         if _GATE and not ck_ and ("news" not in q or not ac_) and not q.get("_raw") and need in ("", "buy", "stop", "add") and str(q.get("lang", "")).lower() not in ("en", "both") and s not in _BROAD9 | _BOND9 | _LEV9 and infer_kind(q) != "etf" and s not in ("BTC", "ETH") and str(q.get("asset_type", "")).lower() != "crypto" and (d.get("market") or {}).get("bars"):
             w_ = [] if ac_ else [("acct 没看懂。" if had_ else "没带 acct。") + "翻一遍这段对话：用户说过账户或本金一共多少钱，acct 填「总额 100000」；报过几只持仓和现金，手里的股票也算他的钱，填一条加法，股数乘现价再加现金，一样都不能少，不许只填现金，像 \"50*271+20*481+30000\"，不用自己加；都没说，或者只报了这一只，填「没说」。别拿 10 万当他的钱。"]
             if "news" not in q:
                 w_.append("没带 news。把查到的伤到这家公司的事写成一句放进 news（哪天、什么事、谁说的；这段对话里讲过了、或者真没有，就填「没有」），查到的下次财报日放进 earn（像 2027-01-14，没有就不放），实在没法查，加 \"checked\":true。")
             return {"🔴 先别回答，还差一步": "".join(w_) + "补上以后，别的不动，再调一次。"}
+        if _GATE and not ck_ and ten_ and not q.get("_raw"):      # V0.33.28（B-1229-21）：没报账户，三遍里有一遍填了默认的 10 万，叫人先卖 20 股
+            return {"🔴 先别回答，还差一步": "acct 填了正好 10 万。翻一遍这段对话：用户自己说过账户一共 10 万，就加 \"said\":true；没说过，acct 改填「没说」。别的不动，再调一次。"}
         params = dict(q)
     except Exception:
         miss = False
