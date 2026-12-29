@@ -2836,9 +2836,9 @@ def _stack(bs, lo, hi, da, fib=""):
             H.append((bs[i]["date"], bs[i]["high"]))
         if bs[i]["low"] <= min(z["low"] for z in p) and hit(bs[i]["low"]):
             W.append((bs[i]["date"], bs[i]["low"]))
-    for L, n in ((H, "前高"), (W, "前低")):
-        if L:
-            o.append("%s：过去一年在这附近%s %d 次，最近一次 %s 的 %s" % (n, "掉过头" if n == "前高" else "止过跌", len(L), _md(L[-1][0]), r2(L[-1][1])))
+    if H or W:                                    # 前高前低是同一类，只算一样（Lin 定的：同一大类只计一次）
+        z9 = max(H + W, key=lambda z: str(z[0]))
+        o.append("前高前低：过去一年" + "、".join((["%d 次涨到这附近掉头" % len(H)] if H else []) + (["%d 次跌到这附近停住" % len(W)] if W else [])) + "，最近一次在 %s，%s" % (_md(z9[0]), r2(z9[1])))
     for i in range(len(bs) - 1, 0, -1):
         u, v, z = bs[i - 1]["high"], bs[i]["low"], bs[i + 1:]
         if v - u >= .3 * da and min([q["low"] for q in z] or [v]) > u and u <= b and v >= a:
@@ -2984,7 +2984,7 @@ def _pro2(data, q, lite=False):
         except Exception:
             L9 = [fib] if fib else []
         n9 = len(L9)
-        gd = "，叠得多，是要紧的位置" if n9 >= 4 else "" if n9 == 3 else "，只叠了 %d 样，位置一般，信号要更干净才做" % n9 if n9 else "，没有别的叠在一起，位置偏弱，信号要更干净才做"
+        gd = "" if name.startswith("目标") else "，叠得多，是要紧的位置" if n9 >= 4 else "" if n9 == 3 else "，只叠了 %d 样，位置一般，信号要更干净才做" % n9 if n9 else "，没有别的叠在一起，位置偏弱，信号要更干净才做"
         why.append("- **%s%s。**%s%s" % (name, ("，这里叠了 %d 样" % n9 + gd.replace("只叠了 %d 样，" % n9, "")) if n9 else gd, "；".join("%s %s" % ("①②③④⑤⑥⑦⑧"[i], z) for i, z in enumerate(L9)) + "。" if L9 else "", tail))
 
     dn9 = lambda v: "（%s）" % _md(v) if v else ""
