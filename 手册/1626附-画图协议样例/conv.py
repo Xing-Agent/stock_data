@@ -13,6 +13,8 @@ NOTE = "这次拿到的行情比平时少几天，价位可能略有出入"
 def chart_from_plan(cp, dataset="market", crypto=False):
     if not cp or cp.get("kind") == "short":
         return None
+    if cp.get("kind") == "none" or not cp.get("plans"):   # 重新算过，说现在别买：清掉旧计划
+        return {"dataset": dataset, "kind": "plan", "action": "clear", "note": "重新算过，现在没有合适的买点，原计划结束"}
     out = []
 
     def add(l, name=None):
