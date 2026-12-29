@@ -417,3 +417,34 @@ def main(data, params=None):
     except Exception:
         pass
     return out
+
+
+_main_38 = main
+
+
+def main(data, params=None):
+    """V0.33.38（B-1229-33）：同一批单子有两组总收益，全仓滚的 +752% 和按计划仓位的 +12%，两遍念了不同的一组。替用户试跑一套打法（trial，或就是那套最接近的回踩），只给一句写好的，只按计划仓位算。"""
+    try:
+        q = dict(key_levels._as_params(params) or {})
+    except Exception:
+        return _main_38(data, params)
+    tr = q.pop("trial", None)
+    tr = str(tr).lower() in ("1", "true", "yes")
+    out = _main_38(data, q)
+    try:
+        near = q.get("rule") in ("pullback_ma", "new_high") and str(q.get("stop_atr")) in ("2", "2.0") and str(q.get("target_atr")) in ("4", "4.0")
+        r = (out or {}).get("算出来的") if isinstance(out, dict) else None
+        sc = (r or {}).get("成绩") or {}
+        if (tr or near) and sc.get("笔数"):
+            z, n, w = r.get("按计划的仓位算") or {}, int(sc["笔数"]), sc.get("胜率")
+            say = "从 %s 到 %s，一共做了 %d 笔%s。" % (str(r.get("起"))[:7], str(r.get("止"))[:7], n, "，十笔里约 %.0f 笔赚" % (10.0 * float(w)) if w is not None else "")
+            if z.get("笔数"):
+                g, dd = float(str(z["总收益"]).strip("+%")), abs(float(str(z["最深回撤（按每笔了结时算）"]).strip("%")))
+                say += "按一笔最多亏 0.5%% 来放，10 万变成约 %s，中途最多从高点回吐 %.1f%%，最多连亏 %s 笔。" % (format(int(round(100000 * (1 + g / 100), -2)), ","), dd, z["最多连亏几笔"])
+            say += "试跑用的是最接近的简化版，和上面七步不完全一样；" + ("只有 %d 笔，太少，看不出好坏。" % n if n < 15 else "这只说明过去。")
+            new = {k: v for k, v in out.items() if k.startswith(("🔴", "读法"))}
+            new["回答就照这个写（成绩只有这一组，不另报总收益，不自己换算）"] = say
+            return new
+    except Exception:
+        pass
+    return out

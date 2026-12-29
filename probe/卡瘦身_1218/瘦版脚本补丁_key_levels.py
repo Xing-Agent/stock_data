@@ -1005,7 +1005,7 @@ def _say_plan(full, six, sp, dead, p, times=None, watch=None):
         cap = float(p.get("capital") or 100000)
     except Exception:
         cap = 100000.0
-    acc = "你 %s美元的账户" % ("%g 万" % (cap / 10000.0) if cap >= 10000 else "%g " % cap) if p.get("capital") else "10 万美元的账户"
+    acc = "你 %s美元的账户" % ("%g 万" % (cap / 10000.0) if cap >= 10000 else "%g " % cap) if p.get("capital") else "你没说本金，先按 10 万美元举例"
     num = lambda t: [float(x) for x in _re.findall(r"[0-9]+(?:\.[0-9]+)?", _re.split(r"[（，,]", str(t))[0])]
     tr = _say_trend(full) + str(full.get("_week") or "") + str(full.get("_bench") or "")
     up = "\n\n**要是直接涨上去：** 收盘价超过 %s，说明它变强了。当天也别追，等它跌回来一点，我再给你算新的价。" % watch if watch else ""
@@ -3086,7 +3086,7 @@ def _pro2(data, q, lite=False):
                 ks = [k for k, v in lv9.items() if str(r2(v)) in t["zone"]]
                 fib = "%s～%s" % (min(ks), max(ks)) if len(ks) > 1 else ks[0]
                 zz = [float(v) for k, v in lv9.items() if k in ks]
-                stk(("做多等 %s" if up else "做空等 %s") % t["zone"], min(zz), max(zz), "斐波那契 %s：%s%s到 %s%s这一波的%s" % (fib, r2(a9["价位"]), dn9(a9.get("日期")), r2(b9["价位"]), dn9(b9.get("日期")), "回撤" if up else "反弹"), "守得住，涨势就没坏；收盘跌破，这波就不行了，所以止损放在下面一点。" if up else "弱的票常在这里就弹不动；收盘涨过去，跌势可能就完了，所以止损放在上面一点。")
+                stk(("做多等 %s" if up else "做空等 %s") % t["zone"], min(zz), max(zz), "斐波那契 %s：%s%s到 %s%s这一波的%s" % (fib, r2(a9["价位"]), dn9(a9.get("日期")), r2(b9["价位"]), dn9(b9.get("日期")), "回撤" if up else "反弹"), ("守得住，涨势就没坏；收盘跌破，这波就不行了，所以止损放在下面一点。" if up else "弱的票常在这里就弹不动；收盘涨过去，跌势可能就完了，所以止损放在上面一点。") + _sl_how(t["sl"], zz, up))
                 if str(r2(b9["价位"])) == str(t["tg"]):
                     stk("目标 %s" % t["tg"], t["tg"], t["tg"], "", "这一波的%s，很多人会在那里%s，先收一半。" % ("最高点" if up else "最低点", "卖" if up else "买"))
             elif not up and sfp:
@@ -3133,6 +3133,16 @@ def _months(t):
     t = _re.sub(r"；只做几天到两周的，低于 [\d.]+ 就卖。", "。", t)
     t = _re.sub(r"\n- \*\*只做几天到两周：\*\*[^\n]*", "", t)
     return t.replace("**跌到哪卖，看你想拿多久**\n- **想拿几个月（没想好就按这个）：** ", "- **往下：** ")
+
+
+def _sl_how(sl, zz, up):
+    """V0.33.38（B-1229-32）：专业版只说「放在下面一点」，没说是哪个位置减多少。"""
+    try:
+        e, v = (min(zz) if up else max(zz)), float(sl)
+        d = (e - v) if up else (v - e)
+        return "止损 %s 就是 %s 再%s %s，约半天的平常波动。" % (sl, r2(e), "减" if up else "加", r2(d)) if d > 0 else ""
+    except Exception:
+        return ""
 
 
 def _one_share(t):
