@@ -3077,6 +3077,14 @@ def _a1_认持仓(S):
         pass
 
 
+def _dayatr(D_, fb=0):
+    """日线 14 天平均波动；算不出来用给的那个。"""
+    try:
+        return sum(max(D_[i]["high"], D_[i - 1]["close"]) - min(D_[i]["low"], D_[i - 1]["close"]) for i in range(len(D_) - 14, len(D_))) / 14.0
+    except Exception:
+        return fb
+
+
 def _a2_做空(S):
     try:                                      # v0.28：拿着空单（short_cost）：程序直接判保护线破没破（《1470》B：TQQQ 空单早破线却说「算不出止损」）
         if S.short_cost not in (None, ""):
@@ -3106,6 +3114,7 @@ def _a2_做空(S):
             S.px_, S.a_ = _px(S.full), float(S.full.get("ATR14") or 0)
             S.ups = [float(x[0]) for x in (_first(S.full, "上方阻力") or []) if float(x[0]) > S.px_]
             S.dns = [float(x[0]) for x in (_first(S.full, "下方支撑") or []) if float(x[0]) < S.px_]
+            sfp_ = False
             zone = num(S.sp.get("等待区"))[:2] if isinstance(S.sp, dict) and S.sp.get("等待区") else []
             stp = num(S.sp.get("止损"))[:1] if isinstance(S.sp, dict) and S.sp.get("止损") else []
             tgt = num(S.sp.get("第一目标"))[:1] if isinstance(S.sp, dict) and S.sp.get("第一目标") else []
@@ -3114,9 +3123,14 @@ def _a2_做空(S):
                 where = "反弹到 %s~%s 一带" % (r2(min(zone)), r2(max(zone)))
                 off_ = max(zone)
             elif S.ups and S.a_ > 0:
-                en_, st_, tg_ = S.ups[0], S.ups[0] + S.a_, (S.dns[0] if S.dns else None)
-                where = "反弹到上方压力 %s 附近" % r2(en_)
-                off_ = st_
+                # V0.33.13（Lin 12-29 同意）：不在压力位「冲不动就空」，等它冲过前高、又收回来才空；止损放那根针的最高点上面。原来只让 1 倍 4 小时波动，纳指才 8 块，太窄
+                D9_ = S.full.get("_D") or []
+                da_ = max(S.a_, _dayatr(D9_, S.a_))
+                top_ = max([float(b["high"]) for b in D9_[-20:]] or [0])
+                en_ = top_ if S.ups[0] <= top_ <= S.ups[0] + da_ else S.ups[0]
+                st_, tg_ = en_ + da_, (S.dns[0] if S.dns else None)
+                where = "冲过前高 %s 又收回来以后，在它附近" % r2(en_)
+                off_, sfp_ = en_, True
             else:
                 en_ = None
             if en_:
@@ -3136,11 +3150,16 @@ def _a2_做空(S):
                         "**先知道这几样：** 做空要开保证金账户，借股票要付利息；亏损没有上限；出个好消息，可能一开盘就跳过你的止损。", "", "**怎么做**",
                         ("- **在哪空：** 等它涨到 %s，看 1 小时图，涨不动了、开始往下走，再开空。" if S.px_ < en_ else "- **在哪空：** 就在 %s，看 1 小时图，涨不动了、开始往下走，再开空。") % zn_,
                         "- **空多少：** %s，空 %d 股。" % (acc_, n1),
-                        "- **止损：** 涨到 %s 就平掉，大约亏 %s 美元。" % (r2(st_), _m0(n1 * (st_ - en_))),
+                        "- **止损：** 涨到 %s 就平掉，大约亏 %s 美元。" % (r2(st_), _m0(n1 * (st_ - en_))) + ("这是先估的。真冲过又收回来以后，改放在那次冲高的最高点上面一点，再问我一遍，我重算股数。" if sfp_ else ""),
                         ("- **赚了怎么办：** 跌到 %s 先平一半，剩下的把止损放到你开空的价。" % r2(tg_)) if tg_ else "- **赚了怎么办：** 下面暂时没有明确的目标，跌一段就先平一半。",
                         "", "**什么时候放弃：** 收盘价涨过 %s，就不空了。" % r2(off_),
                         "", "**别做太重：** 要是拿三成的钱（%d 股）去空，碰到止损亏约 %s 美元；万一隔夜跳涨 5%%，亏约 %s 美元。" % (n3, _m0(n3 * (st_ - en_)), _m0(n3 * (st_ * 1.05 - en_))),
                         "", "**记住一句：** 做空最多赚一倍，亏起来没有底，所以仓位要小。"])
+                    if sfp_:
+                        zh3 = _re.sub(r"\*\*(?:可以做空，但别现在空|价格已经到了可以做空的位置)[^*]*\*\*", "**现在别空。等它冲过 %s、又跌回来，才空。**" % r2(en_), zh3, count=1)
+                        zh3 = _re.sub(r"- \*\*在哪空：\*\*[^\n]*", "- **在哪空：** 先让它冲过前高 %s，再看 1 小时图：收盘又跌回 %s 下面，说明上面没人接，才在 %s 附近开空。没冲过去，或者冲过去站住了，都不空。" % ((r2(en_),) * 3), zh3, count=1)
+                        zh3 = zh3.replace("**什么时候放弃：** 收盘价涨过 %s，就不空了。" % r2(off_), "**什么时候放弃：** 日线收盘价涨过 %s，说明是真突破，就不空了。" % r2(off_))
+                        zh3 = zh3.replace("\n\n**别做太重：**", "\n\n**为什么等假突破：** 前高上面堆着很多人的止损。冲上去把它们扫掉、又站不住，才说明买的人用完了。这是常用的做法，我们还没测出它稳定赚钱，所以量要小。\n\n**别做太重：**")
                 if S.need == "short":
                     # V0.29.6：只留这张单子要用的。原来把「这一段反弹已失效、没有进场位」一起返回，小星就照那句说「现在没有位置」，单子整段不写（《1513》0/3）
                     keep = S.out if S.p.get("full") else {k: v for k, v in S.out.items() if k in ("现价", "数据到", "ATR14", "日线行情", "主做") or k.startswith(("大周期体检", "位置一行"))}
@@ -3813,6 +3832,17 @@ def _pro2(data, q):
         return dict(zone=("先涨过 %s，再跌回它附近" % one) if two else zone, wait=two, sl=r2(sl), close="收盘" in (f(r"\*\*止损：\*\*([^\n]*?)就", t) or ""), tg=r2(tg), n=n, ls=ls, r=r2(r), g=r2(g), k="%.1f" % (g / r) if r else "—", e=e)
 
     A, B = side(lt, True), side(st, False)
+    sfp = "才空。**" in st
+    if B and sfp:
+        B["zone"] = "先冲过 %s，再跌回它下面" % r2(B["e"])
+    bs = [z for z in ((data.get("market") or {}) if isinstance(data, dict) else {}).get("bars") or [] if z.get("close")]
+    da, box = _dayatr(bs), None
+    for n9 in range(20, 4, -1):
+        w9 = bs[-n9:]
+        if len(w9) == n9 and da and max(z["high"] for z in w9) - min(z["low"] for z in w9) <= 2.5 * da:
+            box = (n9, r2(min(z["low"] for z in w9)), r2(max(z["high"] for z in w9)))
+            break
+    firm = f(r"\*\*公司：\*\* ([^\n]*)", lt)
     reg = str(x.get("日线行情") or "")
     lean = "做多" if reg.startswith("上涨") else "做空" if reg.startswith("下跌") else "两边都行，看先到哪头"
     if lean == "做多" and not A or lean == "做空" and not B:
@@ -3831,13 +3861,23 @@ def _pro2(data, q):
         o.append("- **波动：** ATR(14) %s（%s）。" % (x["ATR14"], "4 小时线" if "4 小时" in str(x.get("结构用的周期")) else "日线"))
     if mk:
         o.append("- **大盘：** " + mk.replace("大盘", "", 1))
+    if firm:
+        o.append("- **公司：** " + firm)
     if R or S_:
-        o += ["", "**二、关键价位**", "- **上方阻力，由近到远：** " + ("、".join(R) or "一年内没有"), "- **下方支撑，由近到远：** " + ("、".join(S_) or "一年内没有")]
+        o += ["", "**二、关键价位**"] + (["- **眼前的箱子：** 最近 %d 天都在 %s～%s 里来回走，现在在箱子%s。" % (box[0], box[1], box[2], "上半截" if (px - box[1]) > .6 * (box[2] - box[1]) else "下半截" if (px - box[1]) < .4 * (box[2] - box[1]) else "中间")] if box else []) + [ "- **上方阻力，由近到远：** " + ("、".join(R) or "一年内没有"), "- **下方支撑，由近到远：** " + ("、".join(S_) or "一年内没有")]
+    now = []
+    if A:
+        up9, dn9_ = (A["tg"] / px - 1) * 100, (1 - A["sl"] / px) * 100
+        now.append("- **不做多：** " + ("还没转强，要先涨过 %s。" % r2(A["e"]) if A["wait"] else "现在追，往上到 %s 只有 %.1f%%，往下到止损要跌 %.1f%%，不划算。" % (A["tg"], up9, dn9_) if 0 < up9 < 1.5 * dn9_ else "现在追，已经过了第一目标。" if up9 <= 0 else "还没跌到好位置，等 %s。" % A["zone"] if px > A["e"] else "到位置了，但还没看到跌不动的样子。"))
+    if B:
+        now.append("- **不做空：** " + ("还没冲过前高 %s，扫不到上面的止损，这时候空容易被往上插一针。" % r2(B["e"]) if sfp else "还没反弹到 %s，现在追空，止损太远。" % B["zone"] if px < B["e"] else "到位置了，但还没看到涨不动的样子。"))
+    if now:
+        o += ["", "**现在为什么都不动手**"] + now
     row = lambda name, k, u="": "| %s | %s | %s |" % (name, (u + str(A[k])) if A else "—", (u + str(B[k])) if B else "—")
     o += ["", "**三、两边的计划**", "", "| | 做多 | 做空 |", "|---|---|---|"]
     if A or B:
-        o += [row("在哪进", "zone"), "| 进场信号 | %s | %s |" % ("1 小时线跌不动、转头往上" if A else "—", "1 小时线涨不动、转头往下" if B else "—"),
-              "| 止损 | %s | %s |" % (("收盘低于 %s" if A["close"] else "跌到 %s") % A["sl"] if A else "—", "涨到 %s" % B["sl"] if B else "—"),
+        o += [row("在哪进", "zone"), "| 进场信号 | %s | %s |" % ("1 小时线跌不动、转头往上" if A else "—", ("1 小时收盘跌回前高下面" if sfp else "1 小时线涨不动、转头往下") if B else "—"),
+              "| 止损 | %s | %s |" % (("收盘低于 %s" if A["close"] else "跌到 %s") % A["sl"] if A else "—", ("先按 %s 估，出信号后放在冲高的最高点上面" if sfp else "涨到 %s") % B["sl"] if B else "—"),
               row("第一目标，先平一半", "tg"), "| 每股冒多少，先赚多少 | %s | %s |" % tuple("冒 %s，赚 %s，%s 倍" % (t["r"], t["g"], t["k"]) if t else "—" for t in (A, B)),
               "| 股数 | %s | %s |" % tuple("%s 股，碰止损约亏 %s 美元" % (t["n"], t["ls"] or "—") if t else "—" for t in (A, B)),
               "| 剩下一半 | %s | %s |" % ("止损提到买入价，接着拿" if A else "—", "止损放到开空价，接着拿" if B else "—")]
@@ -3869,6 +3909,9 @@ def _pro2(data, q):
                 why.append(("- **做多等 %s：** 这一波从 %s%s涨到 %s%s，这里是回撤 %s 的位置。回到这里还守得住，涨势就没坏；跌破了，说明这波不行了，所以止损放在下面一点。" if up else "- **做空等 %s：** 这一波从 %s%s跌到 %s%s，这里是反弹 %s 的位置。弱的票常在这里就弹不动了；收盘涨过去，说明跌势可能完了，所以止损放在上面一点。") % (t["zone"], r2(a9["价位"]), dn9(a9.get("日期")), r2(b9["价位"]), dn9(b9.get("日期")), fib))
                 if str(r2(b9["价位"])) == str(t["tg"]):
                     why.append("- **目标 %s：** 就是这一波的%s，很多人会在那里%s，先收一半稳妥。" % (t["tg"], "最高点" if up else "最低点", "卖" if up else "买"))
+            elif not up and sfp:
+                why.append("- **做空等冲过 %s 再跌回来：** 这是最近的前高，上面堆着很多人的止损。冲上去扫掉、又站不住，说明买的人用完了。止损放在那次冲高的最高点上面：再过去，就是真突破。" % r2(t["e"]))
+                why.append("- **目标 %s：** 下面最近的支撑，跌到那里常有人买，先收一半。" % t["tg"])
             elif up:
                 why.append("- **做多等 %s：** 下面离得最近、以前跌到就停住的价。这是逆着大势抢反弹，所以只用平时一半的量。目标 %s 是上面最近的压力。" % (t["zone"], t["tg"]))
     except Exception:
@@ -3879,11 +3922,18 @@ def _pro2(data, q):
     if A:
         o.append("- **%s：** 做多那份生效，空的不做。" % ("收盘涨过 %s，再跌回来站住" % r2(A["e"]) if A["wait"] else "跌到 %s 站住" % A["zone"]))
     if B:
-        o.append("- **涨到 %s 冲不动：** 做空那份生效。收盘涨过 %s，空的作废。" % (B["zone"], f(r"收盘价涨过 ([\d.]+)", st) or B["sl"]))
-        o.append("- **做空先知道：** 要保证金账户、付借股票的利息，亏损没有上限，跳空会跳过止损。我们测过，这种空法只有 2008 年那样的长熊市才赚，别的年份多半亏，所以量要小。")
+        o.append(("- **冲过 %s 又跌回来：** 做空那份生效。日线收盘站在 %s 上面，就是真突破，空的作废。" % (r2(B["e"]), r2(B["e"]))) if sfp else "- **涨到 %s 冲不动：** 做空那份生效。收盘涨过 %s，空的作废。" % (B["zone"], f(r"收盘价涨过 ([\d.]+)", st) or B["sl"]))
+        o.append("- **做空先知道：** 要保证金账户、付借股票的利息，亏损没有上限，跳空会跳过止损。" + ("等假突破是常用的做法，我们还没测出它稳定赚钱，所以量要小。" if sfp else "我们测过，等反弹再空，只有 2008 年那样的长熊市才赚，别的年份多半亏，所以量要小。"))
+    if A and not A["wait"] and (sfp and B or tn):
+        o.append("- **直接涨过 %s 站住了：** 当天不追，等它跌回来守住，再问我要新的价。" % (r2(B["e"]) if sfp and B else tn))
+    if box and B and box[1] < px:
+        o.append("- **收盘跌破 %s（箱子下沿）：** 当天也不追空，等它弹回来又过不去，再问我要新的价。" % box[1])
     o.append("- **两头都没到：** 不动手。")
+    lev = {"QQQ": ("QQQ", "TQQQ"), "TQQQ": ("QQQ", "TQQQ"), "SPY": ("SPY", "UPRO"), "UPRO": ("SPY", "UPRO"), "SOXL": ("SOXX", "SOXL"), "SOXX": ("SOXX", "SOXL")}.get(_sym9(b))
+    if lev:
+        o += ["", "**用哪个做：** 平时用 %s。%s 是三倍杠杆，来回晃的时候会自己磨掉钱，只在信号出来以后快进快出，别拿着过夜太久。" % lev]
     o += ["", "**记住一句：** 两边都想好，是为了到了位置不犹豫，不是为了两边都做。"]
-    out = {"回答就照这个写（专业版：表格、分行、每个数字都照抄）": "\n".join(o)}
+    out = {"回答就照这个写（专业版：表格、分行、每个数字都照抄；下面的「→ 」不再放「给我看专业版」）": "\n".join(o)}
     if ch:
         out["chart_plan"] = ch
     return out
