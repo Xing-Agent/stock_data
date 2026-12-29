@@ -796,8 +796,20 @@ def _pro(v, data, full, n, coin):
         pa[0] = pa[0].replace(h_, "到 %s～%s 站住了，买 %s 股；%s 止损，%s 先卖一半。" % (z_[1], z_[2], n_[1], s_[1], g_[1]))
         k = next((i for i, x in enumerate(pa) if x.startswith("**为什么等这个价：**")), None)
         if k is not None:
-            pa[k] += "我们试过 2005 到 2021 年的美股：等跌回来再买，比随便挑一天买强；冲过去就追，平均小亏。"
+            pa.insert(k, _why_way(full, coin))
     return "\n\n".join(pa)
+
+
+def _why_way(full, coin=False):
+    """V0.33.3（Lin 12-29：人、股票、策略怎么配，还有我们测过的，要让用户看得见）：为什么给他这一套，不给别的。数都出自《1641》甲那一行和它按行情拆的表、《1605》、突破和抄底那两份。"""
+    st = str(full.get("日线行情") or "")
+    w = "在往上走" if "涨" in st or "多" in st else "在往下走" if "跌" in st or "空" in st else "横着走，没有明显方向"
+    r = "2 到 7" if "往上" in w else "3 到 6" if "往下" in w else "2 到 7"
+    who = "你想做几天到几周" if full.get("_swing") else "你没说拿多久，先按几周到几个月"
+    return ("**为什么给你这套做法：** %s，它现在%s。几种买法，我们都拿 2005 到 2021 年的美股试过：\n"
+            "- **冲过去就追：** 平均小亏。\n- **跌深了去抄底：** 两段都没赚到钱。\n"
+            "- **等它跌回来再买：** 两段都赚，一共两万六千多笔，十笔里赚五笔左右。像它这样%s的票，每冒 100 美元的险，平均赚 %s 美元。\n\n所以给你第三种。赚得不多，靠的是每笔都守规矩。%s"
+            % (who, w, w.split("，")[0], r, "币没单独试过。" if coin else ""))
 
 
 def _say_scared(o):
@@ -2500,6 +2512,8 @@ def _a9_新闻财报波动(S):
                     if S.need == "stop" and c9 and n9 >= 4 and px9 < float(c9) * .9 and "卖掉一半" not in S.out[kp_] and "先卖一半" not in S.out[kp_].split("\n\n")[0]:
                         h9 = n9 // 2
                         add9.append("**留多少，差在哪**\n\n| 手里留 | 再跌一成 | 涨回一成 |\n|---|---|---|\n" + "\n".join("| %d 股 | 少约 %s 美元 | 多约 %s 美元 |" % (q9, _m0(q9 * px9 * .1), _m0(q9 * px9 * .1)) for q9 in (n9, n9 - h9)))
+                    if S.swing_ and S.need in ("", "buy") and not S.hold and "**止损：**" in S.out[kp_]:
+                        add9.insert(0, "**拿多久：** 几天到几周。买进以后，15 个交易日还没涨到先卖一半的价，就走，不管赚亏。我们测的时候就是这么定的。")      # 工单 B-1229-14；15 天出自《1641》
                     if add9:
                         pa9 = S.out[kp_].split("\n\n")
                         S.k9 = next((i for i, x in enumerate(pa9) if x.startswith(("**它平常有多晃", "**为什么", "**记住一句"))), len(pa9))
@@ -2541,6 +2555,7 @@ def main(data, params=None):
             S.need = "buy"
         hz_ = str(S.p.pop("horizon", "")).lower()
         S.long_ = hz_ in ("long", "长期")
+        S.swing_ = hz_ in ("short", "swing", "短线", "波段")
         S.dy_ = _div_yield(S.data) if not hz_ and S.need in ("", "buy") and S.p.get("shares") in (None, "") and S.p.get("cost") in (None, "") and not S.stage_ and not S.p.get("_raw") else 0
         if not hz_ and S.need in ("", "buy") and _sym9(S.p) in _BROAD9 | _BOND9 and S.p.get("shares") in (None, "") and S.p.get("cost") in (None, "") and not S.stage_ and not S.p.get("_raw"):
             S.long_ = True                          # V0.30.53：只问「VTI 能买吗」没人会传长期，落进了短线那套（《1620附》十，新测试-1 的改法）
@@ -2598,6 +2613,7 @@ def main(data, params=None):
         S.full["_by_plan"] = str(S.p.get("by_plan", "")).lower() in ("1", "true", "yes")
         S.full["_近线"] = (lambda ln, lp_: _near_line(S.data, S.full, ln, lp_)) if not S.coin else None
         S.full["_D"] = [] if S.coin else _dbars(S.data)
+        S.full["_swing"] = S.swing_
         S.full["_long"], S.full["_win"] = S.long_ and not S.coin, win_p
         S.full["_sym9"] = _sym9(S.p)
         S.full["_dy9"] = _div_yield(S.data) >= .3      # V0.30.58：特斯拉没有分红，也叫人「分红被砍就重新看」（工单 B-1226-09）
