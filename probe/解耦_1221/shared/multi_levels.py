@@ -4032,6 +4032,15 @@ def _pro2(data, q, lite=False):
         now.append("- **不做空：** " + ("还没冲过前高 %s，扫不到上面的止损，这时候空容易被往上插一针。" % r2(B["e"]) if sfp else "还没反弹到 %s，现在追空，止损太远。" % B["zone"] if px < B["e"] else "到位置了，但还没看到涨不动的样子。"))
     if now:
         o += ["", "**现在为什么都不动手**"] + now
+    ml9 = 0 if cn9 else _max_loss(q)
+    if ml9:                                       # 他说过能亏多少：和简单版同一个股数
+        for t in (A, B):
+            if t:
+                try:
+                    v9 = _loss_n(ml9, float(q.get("capital") or 100000), t["e"], t["sl"])
+                    t["n"], t["ls"] = v9, _m0(v9 * abs(float(t["e"]) - float(t["sl"]))) if v9 else None
+                except Exception:
+                    pass
     row = lambda name, k, u="": "| %s | %s | %s |" % (name, (u + str(A[k])) if A else "—", (u + str(B[k])) if B else "—")
     o += ["", "**三、两边的计划**", "", "| | 做多 | 做空 |", "|---|---|---|"]
     if A or B:
@@ -4041,6 +4050,8 @@ def _pro2(data, q, lite=False):
               ("| 数量 | %s | %s |" if cn9 else "| 股数 | %s | %s |") % tuple((t["n"] if "不够" in str(t["n"]) else "%s %s，碰止损约亏 %s 美元" % (t["n"], "枚" if cn9 else "股", t["ls"] or "—")) if t else "—" for t in (A, B)),
               "| 剩下一半 | %s | %s |" % ("止损提到买入价，接着拿" if A else "—", "止损放到开空价，接着拿" if B else "—")]
         o.append("\n%s按%s算。" % ("数量" if cn9 else "股数", "你 %s美元的账户" % ("%g 万" % (float(q["capital"]) / 1e4) if float(q["capital"]) >= 1e4 else "%g " % float(q["capital"])) if q.get("capital") else " 10 万美元的账户"))
+        if ml9:
+            o[-1] = "\n股数按你说的最多亏约 %s 美元算，连一晚上跳空一成也算进去了。" % _m0(ml9)
     else:
         o = o[:-4]
     tn = f(r"(?:收盘价?(?:重新)?(?:涨过|超过)|直接涨过) ([\d.]+)", lt)
@@ -4127,6 +4138,48 @@ def _months(t):
     t = _re.sub(r"；只做几天到两周的，低于 [\d.]+ 就卖。", "。", t)
     t = _re.sub(r"\n- \*\*只做几天到两周：\*\*[^\n]*", "", t)
     return t.replace("**跌到哪卖，看你想拿多久**\n- **想拿几个月（没想好就按这个）：** ", "- **往下：** ")
+
+
+def _loss_n(L, cap, e, sl):
+    """V0.33.39（Lin 12-29 20:21 同意）：用户自己说了能亏多少，就按他的数算股数：碰到止损、或一晚上跳空一成，都不超过他说的数；一只最多用他报的钱的一半。"""
+    e, sl = float(e), float(sl)
+    return int(min(L / max(.10 * e, abs(e - sl)), cap * .5 / e)) if e > 0 else 0
+
+
+def _max_loss(q):
+    """max_loss 填 250，或 "5%"（账户的几成）。看不懂就当没说。"""
+    s = str(q.get("max_loss") or "").replace(",", "").replace("，", "").replace("$", "").replace("美元", "").strip()
+    m = _re.fullmatch(r"(\d+(?:\.\d+)?)\s*([%％])?", s)
+    if not m or float(m[1]) <= 0:
+        return 0.0
+    if m[2]:
+        return float(m[1]) / 100 * float(q["capital"]) if q.get("capital") else 0.0
+    return float(m[1])
+
+
+def _own_loss(t, q):
+    L = _max_loss(q)
+    if not L or not _re.search(r"\n- \*\*买多少：\*\* ", t):
+        return t
+    z = _re.search(r"(?:等它跌到|就在) [\d.]+～([\d.]+)", t) or _re.search(r"从上面跌回 ([\d.]+) 附近", t) or _re.search(r"\*\*在哪买：\*\* [^\n\d]*([\d.]+)", t)
+    s = _re.search(r"\*\*止损：\*\* (?:跌到|收盘价?低于) ([\d.]+) 就卖", t)
+    old = _re.search(r"\n- \*\*买多少：\*\* [^\n]*?买 (\d+) 股", t)
+    if not z or not s:
+        return t
+    e, sl = float(z[1]), float(s[1])
+    n = _loss_n(L, float(q.get("capital") or 100000), e, sl)
+    half = "小仓位" in t[:80]
+    if half:
+        n = n // 2
+    if n < 1:
+        ln = "- **买多少：** 你说最多能亏约 %s 美元。它一股 %s，碰上一晚上跌一成，一股就亏约 %s 美元%s，先不买，换一只便宜点的，或者买宽基。" % (_m0(L), r2(e), _m0(.1 * e), "，超过你说的数" if .1 * e > L else "；算下来买不到 1 股")
+        return _re.sub(r"\n- \*\*买多少：\*\* [^\n]*", lambda m: "\n" + ln, t, count=1)
+    ln = "- **买多少：** 你说最多能亏约 %s 美元，买 %d 股，大约用 %s 美元。碰到止损亏约 %s 美元；万一一开盘就跌一成，亏约 %s 美元，还在你说的数里。%s" % (_m0(L), n, _m0(n * e), _m0(n * (e - sl)), _m0(n * .1 * e), "它还在跌，已经减半了。" if half else "一只最多用你报的钱的一半，剩下的留着。" if (n + 1) * e > .5 * float(q.get("capital") or 100000) else "")
+    t = _re.sub(r"\n- \*\*买多少：\*\* [^\n]*", lambda m: "\n" + ln, t, count=1)
+    t = _re.sub(r"(\*\*止损：\*\* (?:跌到|收盘价?低于) [\d.]+ 就卖)，大约亏 [\d,]+ 美元", r"\1", t)
+    if old:
+        t = _re.sub(r"买 %s 股(?!\d)" % old[1], "买 %d 股" % n, t)
+    return t
 
 
 def _sl_how(sl, zz, up):
@@ -4321,7 +4374,7 @@ def main(data, params=None):
         if _BRIEF[0] and str(k0).startswith("回答就照这个写") and isinstance(out[k0], str) and need in ("", "buy", "stop") and not q.get("_raw") and str(q.get("lang", "")).lower() not in ("en", "both") and not any(q.get(x) for x in ("who", "try_stop", "full")):
             if str(q.get("horizon", "")).lower() in ("months", "month", "几个月"):
                 out = dict(out); out[k0] = _months(out[k0])
-            out = dict(out); out[k0] = _one_share(out[k0])
+            out = dict(out); out[k0] = _one_share(_own_loss(out[k0], q))
             out[k0] = _re.sub(r"^\*\*现在先别买，等它跌回来一点。到 [\d.]+～([\d.]+) 站住了，[^*]*\*\*", r"**现在先别买，等它跌到 \1 以下、站住了再买。**", out[k0])      # 第一行只留一个数（真人测：一行四个数，要重读一遍）
             if str(q.get("again", "")).lower() in ("1", "true", "yes"):      # 同一只刚给过整份，只是换了本金问买几股：三行
                 l9 = [x for x in out[k0].split("\n") if x.startswith(("- **买多少：**", "- **止损：**", "- **赚了怎么办：**", "- **在哪买：**"))]
