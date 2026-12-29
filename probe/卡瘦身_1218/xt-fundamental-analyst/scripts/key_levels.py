@@ -1976,7 +1976,7 @@ def _if_up(full, p, lv):
             a = max(a, sum(max(D_[i]["high"], D_[i - 1]["close"]) - min(D_[i]["low"], D_[i - 1]["close"]) for i in range(len(D_) - 14, len(D_))) / 14.0)
     except Exception:
         pass
-    if not lv or a <= 0:
+    if not lv or a <= 0 or lv > 1.25 * _px(full):      # V0.33.9：要先涨四五成才轮得到的计划，写了也没用
         return ""
     a = 2 * a                                     # V0.30.56：只让 1 倍日常波动，苹果的止损离买价才 1.1%（工单 C-1225-70）；改成海龟原书的 2 倍
     st = lv - a
