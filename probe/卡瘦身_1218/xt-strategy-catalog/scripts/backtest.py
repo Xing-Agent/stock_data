@@ -395,3 +395,25 @@ def main(data, params=None):
         return {"error": "%s: %s" % (type(e).__name__, e), "怎么办": "datasets 要有一份 market 日线，start_date 往前推十年"}
     s_ = _stale(data) if "error" not in out else None
     return {"🔴 先别回答，日期填错了": s_, **out} if s_ else out
+
+
+_main_85 = main
+
+
+def main(data, params=None):
+    """V0.33.35：用户点名问「和一直拿着比」，原来说「这次没算」，要他再问一遍。同一段日子、同一份日线，顺手算好；没点名就不给。"""
+    out = _main_85(data, params)
+    try:
+        q = key_levels._as_params(params) or {}
+        import re as _r
+        if isinstance(out, dict) and "error" not in out and _r.search(r"一直拿|拿着不动|买入持有|buy and hold|buy.?hold", str(q.get("text") or ""), _r.I):
+            d = key_levels._as_data(data) or {}
+            bs = [b for b in ((d.get("market") or {}).get("bars") or []) if b.get("close")]
+            pk, dd = 0.0, 0.0
+            for b in bs:
+                pk = max(pk, float(b["close"])); dd = min(dd, float(b["close"]) / pk - 1)
+            g = float(bs[-1]["close"]) / float(bs[0]["close"]) - 1
+            out = dict(out); out["一直拿着（他点名要比，才写这一行；同一段日子，只按收盘价，没算分红和手续费）"] = {"起": str(bs[0]["date"])[:10], "止": str(bs[-1]["date"])[:10], "总收益": "%+.1f%%" % (g * 100), "最深跌": "%.1f%%" % (dd * 100), "10 万变成": round(100000 * (1 + g))}
+    except Exception:
+        pass
+    return out

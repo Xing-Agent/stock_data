@@ -3124,11 +3124,18 @@ def _pro2(data, q, lite=False):
 _BRIEF = [True]                                  # 几只一起算、估值那边来取价位时要整份的，它们自己关掉
 
 
+def _months(t):
+    """他说了能拿几个月：短的那条线整段不写（12-29 自测：说了几个月，还摆两条线让他挑）。"""
+    t = _re.sub(r"；只做几天到两周的，低于 [\d.]+ 就卖。", "。", t)
+    t = _re.sub(r"\n- \*\*只做几天到两周：\*\*[^\n]*", "", t)
+    return t.replace("**跌到哪卖，看你想拿多久**\n- **想拿几个月（没想好就按这个）：** ", "- **往下：** ")
+
+
 def _brief(t):
     """V0.33.33（Lin 12-29 17:17 同意）：第一份答案只留四块：现在做什么、怎么买、为什么、记住一句。别的收起来，他点了再出。止损、股数、坏消息、财报、买多了，一样不收。
     回来：短的那份，收起来的那些。"""
     ps, plan, hold = t.split("\n\n"), "**怎么买**" in t and "**在哪买：**" in t, "**看两个价：**" in t or t.startswith("**先卖")
-    away = ("它平常有多晃", "别的情况怎么办", "拿多久", "公司：", "为什么给你这套做法", "为什么等这个价", "到了价，非要先卖一半吗", "要想清楚一件事", "线为什么不放近一点", "我们试过")
+    away = ("留多少，差在哪", "它平常有多晃", "别的情况怎么办", "拿多久", "公司：", "为什么给你这套做法", "为什么等这个价", "到了价，非要先卖一半吗", "要想清楚一件事", "线为什么不放近一点", "我们试过")
     away += ("现在什么情况",) if plan or hold or t.startswith("**长期拿") or "**真想买，这么做**" in t else ()
     away += ("大方向", "为什么不现在买") if plan else ()
     kp, ex, on, got = [], [], False, {}
@@ -3263,6 +3270,8 @@ def main(data, params=None):
     try:
         k0 = next(iter(out), "") if isinstance(out, dict) else ""
         if _BRIEF[0] and str(k0).startswith("回答就照这个写") and isinstance(out[k0], str) and need in ("", "buy", "stop") and not q.get("_raw") and str(q.get("lang", "")).lower() not in ("en", "both") and not any(q.get(x) for x in ("who", "try_stop", "full")):
+            if str(q.get("horizon", "")).lower() in ("months", "month", "几个月"):
+                out = dict(out); out[k0] = _months(out[k0])
             a9, b9 = _brief(out[k0])
             if b9 and len(a9) < len(out[k0]):
                 v9 = "它平常有多晃" in b9
@@ -3271,7 +3280,7 @@ def main(data, params=None):
                 for k, v in out.items():
                     new9[k] = a9 if k == k0 else v
                     if k == k0:
-                        new9["最后给这几条下一步（照抄；这段对话没给过专业版入口的，再加一条「→ 想看细一点的专业版？」）"] = "\n".join(nx9)
+                        new9["最后给这几条下一步（照抄；这段对话没给过专业版入口的，再加一条「→ 想看细一点的专业版？」；这几条后面什么都不再写，查到的坏消息放在第一句下面的「先知道一件事」）"] = "\n".join(nx9)
                         new9["收起来的（第一次不写，也别提「还有别的」；他点了、问到了，才把对应那一段照抄）"] = b9
                 out = new9
     except Exception:
