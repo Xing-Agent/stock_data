@@ -1032,7 +1032,7 @@ def _say_plan(full, six, sp, dead, p, times=None, watch=None):
             o.append("- **买多少：** %s，买 %d 股。%s%s" % (acc, q, ("大盘的数这次没取到，稳一点，先按平时一半买。" if len(_RK) > 1 else "大盘还没站稳，比平时少买，免得一起跌的时候亏太多。") if _RK[0] < .005 and hi > stop and q < int(min(cap * .005 / (hi - stop), cap * .25 / hi)) else "", ""))
         elif hi > stop:                           # 小本金：别只说「买 0 股」（《1557》第 3 段）
             o.append("- **买多少：** %s，照每笔最多亏 %g%% 算，买不到 1 股。%s" % (acc, _RK[0] * 100, "真想试就买 1 股，最多亏约 %s 美元；不想担这个险，就先不买。" % _m0(hi - stop) if cap >= hi else "这笔钱也不够买 1 股，先不买。"))
-        o.append("- **止损：** 跌到 %s 就卖%s。%s" % (r2(stop), "，大约亏 %s 美元" % _m0(q * (((hi + lo) / 2.0 if p.get("_coin") else hi) - stop)) if q > 0 else "", _near(full, hi, stop)))
+        o.append("- **止损：** 跌到 %s 就卖%s。%s" % (r2(stop), "，大约亏 %s 美元" % _m0(q * (hi - stop)) if q > 0 else "", _near(full, hi, stop)))
         o.append("- **赚了怎么办：** 涨到 %s 先卖一半，剩下的把止损提到你的买入价。%s" % (r2(tgt), "中间 %s 附近可能会卡一下，过不去可以先收三分之一。" % mid[0] if mid else ""))
         if hi > stop and tgt > hi:
             k_ = (tgt - hi) / (hi - stop)
@@ -2980,7 +2980,7 @@ def _pro2(data, q, lite=False):
         z = _re.search(r"\*\*在哪[买空]：\*\*[^\n]*?([\d.]+)～([\d.]+)", t)
         two = "分两步" in t
         one = f(r"从上面跌回 ([\d.]+)", t) if two else f(r"\*\*在哪[买空]：\*\*[^\n]*?([\d.]+) 附近", t)
-        zone = "%s～%s" % (z[1], z[2]) if z else one
+        zone = ("%s～%s" % (z[1], z[2]) if z[1] != z[2] else "%s 附近" % z[1]) if z else one
         e = num(z[2] if up else z[1]) if z else num(one)
         sl = num(f(r"\*\*止损：\*\*[^\n]*?([\d.]+) 就", t)); tg = num(f(r"\*\*赚了怎么办：\*\*[^\n]*?(?:涨|跌)到 ([\d.]+)", t))
         n = f(r"\*\*[买空]多少：\*\*[^\n]*?[买空] ([\d.]+) ", t); ls = f(r"大约亏 ([\d,]+) 美元", t)
@@ -3198,6 +3198,19 @@ def main(data, params=None):
     except Exception:
         pass
     out = _main_gate(data, params)
+    try:                                      # V0.33.32：同一份里另有一个按 10 万、按 0.5% 算的股数，小星念了出来，一份答案两个股数（22 和 45）
+        def _one(o):
+            if isinstance(o, dict):
+                return {k: _one(v) for k, v in o.items()}
+            if isinstance(o, list):
+                return [_one(v) for v in o]
+            if isinstance(o, str) and _re.search(r"举个例子：\d+ 万本金|按你说的本金|最多够买 \d+ 股", o) and not o.startswith("**"):
+                return "买几股，只用上面那一份的数，这里不另给。"
+            return o
+        if isinstance(out, dict) and not q.get("_raw") and next(iter(out), "").startswith("回答就照这个写"):
+            k0 = next(iter(out)); out = {k: (v if k == k0 else _one(v)) for k, v in out.items()}
+    except Exception:
+        pass
     try:
         if miss and isinstance(out, dict):
             k = next(iter(out), "")
