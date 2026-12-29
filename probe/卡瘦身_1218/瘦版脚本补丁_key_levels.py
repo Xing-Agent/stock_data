@@ -2908,7 +2908,7 @@ def _stack(bs, lo, hi, da, fib=""):
             W.append((bs[i]["date"], bs[i]["low"]))
     if H or W:                                    # 前高前低是同一类，只算一样（Lin 定的：同一大类只计一次）
         z9 = max(H + W, key=lambda z: str(z[0]))
-        o.append("前高前低：过去一年" + "、".join((["%d 次涨到这附近掉头" % len(H)] if H else []) + (["%d 次跌到这附近停住" % len(W)] if W else [])) + "，最近一次在 %s，%s" % (_md(z9[0]), r2(z9[1])))
+        o.append("前高前低：过去一年有 " + "、".join((["%d 次涨到这附近掉头" % len(H)] if H else []) + (["%d 次跌到这附近停住" % len(W)] if W else [])) + "，最近一次在 %s，%s" % (_md(z9[0]), r2(z9[1])))
     for i in range(len(bs) - 1, 0, -1):
         u, v, z = bs[i - 1]["high"], bs[i]["low"], bs[i + 1:]
         if v - u >= .3 * da and min([q["low"] for q in z] or [v]) > u and u <= b and v >= a:
@@ -3095,7 +3095,8 @@ def _pro2(data, q, lite=False):
     if A and not A["wait"] and (sfp and B or tn):
         o.append("- **直接涨过 %s 站住了：** 当天不追，等它跌回来守住，再问我要新的价。" % (r2(B["e"]) if sfp and B else tn))
     if box and B and box[1] < px:
-        o.append("- **收盘跌破 %s（箱子下沿）：** 当天也不追空，等它弹回来又过不去，再问我要新的价。" % box[1])
+        lw9 = A and not A["wait"] and float(A["sl"]) < float(box[1])      # V0.33.19：箱子下沿 130.35 夹在做多那段 128.82～132.09 里，一边叫买一边说跌破了
+        o.append("- **收盘跌破 %s（%s）：** 当天也不追空，等它弹回来又过不去，再问我要新的价。" % ((A["sl"], "做多的止损，箱子也破了") if lw9 else (box[1], "箱子下沿")))
     o.append("- **两头都没到：** 不动手。")
     lev = {"QQQ": ("QQQ", "TQQQ"), "TQQQ": ("QQQ", "TQQQ"), "SPY": ("SPY", "UPRO"), "UPRO": ("SPY", "UPRO"), "SOXL": ("SOXX", "SOXL"), "SOXX": ("SOXX", "SOXL")}.get(_sym9(b))
     if lev:
