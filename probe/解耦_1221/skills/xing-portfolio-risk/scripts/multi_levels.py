@@ -3792,6 +3792,7 @@ def _pro2(data, q):
     H = _main_gate(copy.deepcopy(data), dict(b, need="short"))
     lt = next((v for k, v in L.items() if str(k).startswith("回答就照这个写") and isinstance(v, str)), "")
     st = next(((v.get("中文") if isinstance(v, dict) else v) for k, v in H.items() if "做空条件单" in str(k)), "") or next((v for k, v in H.items() if str(k).startswith("回答就照这个写") and isinstance(v, str)), "")
+
     x = L.get(next((k for k in L if str(k).startswith("追问才看")), ""), {}) or {}
     ch = L.get("chart_plan") or {}
     px = float(ch.get("last") or 0) or _px(_MAIN9(copy.deepcopy(data), dict(b, need="buy", _raw=1)))
@@ -3816,20 +3817,20 @@ def _pro2(data, q):
     lean = "做多" if reg.startswith("上涨") else "做空" if reg.startswith("下跌") else "两边都行，看先到哪头"
     if lean == "做多" and not A or lean == "做空" and not B:
         lean = "先等"
-    head = {"做多": "**偏多：日线在涨，主要找买点，空单只是备用。**", "做空": "**偏空：日线在跌，反弹上去再空；想买的，先等它转强。**", "先等": "**先等：现在顺着方向的那一边没有好位置。**"}.get(lean, "**没有明显方向：上面冲不动才空，下面跌不动才买，中间不动手。**")
+    head = {"做多": "**偏多：日线在涨，主要找买点，空单只是备用。**", "做空": "**偏空：日线在跌，反弹上去再空；想买的，先等它转强。**" if "下面" in str(next((l for l in lt.split("\n") if "30 周平均价" in l), "")) else "**短的偏空，长的还没坏：日线在跌，周线还站得住。空单只当短线做，别拿久。**", "先等": "**先等：现在顺着方向的那一边没有好位置。**"}.get(lean, "**没有明显方向：上面冲不动才空，下面跌不动才买，中间不动手。**")
     wk = next((l for l in lt.split("\n") if "30 周平均价" in l), "")
     wk = f(r"(周线[^。]*。)", wk) or "周线这次没算出来。"
     mk = f(r"((?:大盘|标普)[^。]*。)", lt) or ""
     ind = str(L.get(next((k for k in L if str(k).startswith("图上的数")), ""), "") or "")
     pos = str((x.get(next((k for k in x if str(k).startswith("位置一行")), "")) or {}).get("近 20 个交易日") or "")
     R, S_ = [str(r2(v)) for v in (ch.get("resistance") or [])[:3]], [str(r2(v)) for v in (ch.get("support") or [])[:3]]
-    o = [head + "现价 %s。" % r2(px), "", "**一、大势，从大到小**", "- **周线：** " + wk.replace("周线", "", 1), "- **日线：** %s%s。" % (reg or "没算出来", "，近 20 个交易日 %s" % pos if pos else "")]
+    o = [head + "现价 %s。" % r2(px), "", "**一、大势，从大到小**", "- **周线：** " + wk.replace("周线也", "", 1).replace("周线", "", 1), "- **日线：** %s%s。" % (reg or "没算出来", "，近 20 个交易日 %s" % pos if pos else "")]
     if ind:
         o.append("- **指标：** " + ind)
     if x.get("ATR14"):
         o.append("- **波动：** ATR(14) %s（%s）。" % (x["ATR14"], "4 小时线" if "4 小时" in str(x.get("结构用的周期")) else "日线"))
     if mk:
-        o.append("- **大盘：** " + mk)
+        o.append("- **大盘：** " + mk.replace("大盘", "", 1))
     if R or S_:
         o += ["", "**二、关键价位**", "- **上方阻力，由近到远：** " + ("、".join(R) or "一年内没有"), "- **下方支撑，由近到远：** " + ("、".join(S_) or "一年内没有")]
     row = lambda name, k, u="": "| %s | %s | %s |" % (name, (u + str(A[k])) if A else "—", (u + str(B[k])) if B else "—")
@@ -3841,15 +3842,45 @@ def _pro2(data, q):
               "| 股数 | %s | %s |" % tuple("%s 股，碰止损约亏 %s 美元" % (t["n"], t["ls"] or "—") if t else "—" for t in (A, B)),
               "| 剩下一半 | %s | %s |" % ("止损提到买入价，接着拿" if A else "—", "止损放到开空价，接着拿" if B else "—")]
         o.append("\n股数按%s算。" % ("你 %s美元的账户" % ("%g 万" % (float(q["capital"]) / 1e4) if float(q["capital"]) >= 1e4 else "%g " % float(q["capital"])) if q.get("capital") else " 10 万美元的账户"))
-    for t, w in ((A, "做多"), (B, "做空")):
-        if not t:
-            o += ["", "**%s这边现在没有计划：** 位置不划算，或者这一波已经走坏了，不硬给。" % w]
-    o += ["", "**四、哪边先来，做哪边**"]
+    else:
+        o = o[:-4]
+    tn = f(r"(?:收盘价?(?:重新)?(?:涨过|超过)|直接涨过) ([\d.]+)", lt)
+    if not A:
+        o += ["", "**做多现在没有计划：** 位置不划算，或者这一波已经走坏了，不硬给。" + ("收盘涨过 %s，才算转强，到时候再看。" % tn if tn else "")]
+    if not B:
+        o += ["", "**做空现在没有计划：** 往上的反弹没有像样的位置可以等，不硬给。"]
+    why = []
+    dn9 = lambda v: "（%s）" % _md(v) if v else ""
+    try:
+        P = {}
+        for w, sd9 in (("long", "buy"), ("short", "short")):
+            r9 = _MAIN9(copy.deepcopy(data), {"symbol": q.get("symbol"), "need": sd9, "lang": "zh", "_raw": 1})
+            P[w] = ((r9.get("计划") or {}) if isinstance(r9.get("计划"), dict) else {}).get(w) or {}
+        for t, w, up in ((A, "long", True), (B, "short", False)):
+            if not t:
+                continue
+            sg = P[w].get("用的这一段") or {}
+            a9, b9, lv9 = sg.get("起点") or {}, sg.get("终点") or {}, P[w].get("回撤档位") or {}
+            if up and t["wait"]:
+                why.append("- **做多等 %s：** 这是上面最近的一道坎。先涨过去，再跌回来守住，压力就变成了支撑，比在下面猜底可靠。止损放在两倍日常波动以外，免得被晃出去。" % r2(t["e"]))
+            elif a9.get("价位") and b9.get("价位") and any(str(r2(v)) in t["zone"] for v in lv9.values()):
+                ks = [k for k, v in lv9.items() if str(r2(v)) in t["zone"]]
+                fib = "%s～%s" % (min(ks), max(ks)) if len(ks) > 1 else ks[0]
+                why.append(("- **做多等 %s：** 这一波从 %s%s涨到 %s%s，这里是回撤 %s 的位置。回到这里还守得住，涨势就没坏；跌破了，说明这波不行了，所以止损放在下面一点。" if up else "- **做空等 %s：** 这一波从 %s%s跌到 %s%s，这里是反弹 %s 的位置。弱的票常在这里就弹不动了；收盘涨过去，说明跌势可能完了，所以止损放在上面一点。") % (t["zone"], r2(a9["价位"]), dn9(a9.get("日期")), r2(b9["价位"]), dn9(b9.get("日期")), fib))
+                if str(r2(b9["价位"])) == str(t["tg"]):
+                    why.append("- **目标 %s：** 就是这一波的%s，很多人会在那里%s，先收一半稳妥。" % (t["tg"], "最高点" if up else "最低点", "卖" if up else "买"))
+            elif up:
+                why.append("- **做多等 %s：** 下面离得最近、以前跌到就停住的价。这是逆着大势抢反弹，所以只用平时一半的量。目标 %s 是上面最近的压力。" % (t["zone"], t["tg"]))
+    except Exception:
+        pass
+    if why:
+        o += ["", "**四、为什么是这几个价**"] + why
+    o += ["", "**%s、哪边先来，做哪边**" % ("五" if why else "四")]
     if A:
         o.append("- **%s：** 做多那份生效，空的不做。" % ("收盘涨过 %s，再跌回来站住" % r2(A["e"]) if A["wait"] else "跌到 %s 站住" % A["zone"]))
     if B:
         o.append("- **涨到 %s 冲不动：** 做空那份生效。收盘涨过 %s，空的作废。" % (B["zone"], f(r"收盘价涨过 ([\d.]+)", st) or B["sl"]))
-        o.append("- **做空先知道：** 要保证金账户、付借股票的利息，亏损没有上限，跳空会跳过止损。")
+        o.append("- **做空先知道：** 要保证金账户、付借股票的利息，亏损没有上限，跳空会跳过止损。我们测过，这种空法只有 2008 年那样的长熊市才赚，别的年份多半亏，所以量要小。")
     o.append("- **两头都没到：** 不动手。")
     o += ["", "**记住一句：** 两边都想好，是为了到了位置不犹豫，不是为了两边都做。"]
     out = {"回答就照这个写（专业版：表格、分行、每个数字都照抄）": "\n".join(o)}
@@ -3870,7 +3901,7 @@ def _acct(q, px=0):
     if _re.search(r"没|无|默认|不知道|unknown|none", str(a), _re.I):
         q.pop("capital", None); q.pop("account_value", None)
         return True
-    if "总" not in str(a) and "+" not in str(a) and "＋" not in str(a):      # V0.33.10：手里还有苹果、微软，只填了能动的 25,000（12-29 线上两遍错一遍）
+    if not _re.search("[总共]", str(a)) and "+" not in str(a) and "＋" not in str(a):      # V0.33.10：手里还有苹果、微软，只填了能动的 25,000（12-29 线上两遍错一遍）
         return False
     t = _re.sub(r"[,，$\s:：]|美元|美金|元|股|账户|本金|总额|总共|总数|一共|总", "", str(a)).replace("×", "*").replace("＋", "+").split("=")[0]
     t = _re.sub(r"(\d+(?:\.\d+)?)万", lambda m: "%.2f" % (float(m.group(1)) * 1e4), t)
