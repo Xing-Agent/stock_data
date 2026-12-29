@@ -2134,7 +2134,8 @@ def _a2_做空(S):
                 da_ = max(S.a_, _dayatr(D9_, S.a_))
                 top_ = max([float(b["high"]) for b in D9_[-20:]] or [0])
                 en_ = top_ if S.ups[0] <= top_ <= S.ups[0] + da_ else S.ups[0]
-                st_, tg_ = en_ + da_, (S.dns[0] if S.dns else None)
+                st_ = en_ + da_
+                tg_ = next((v for v in sorted(S.dns, reverse=True) if en_ - v >= 1.3 * da_), en_ - 1.5 * da_)      # 紧挨着的支撑不当目标：冒 4.8 只赚 2.2，不划算
                 where = "冲过前高 %s 又收回来以后，在它附近" % r2(en_)
                 off_, sfp_ = en_, True
             else:
@@ -2853,7 +2854,8 @@ def _pro2(data, q):
     lean = "做多" if reg.startswith("上涨") else "做空" if reg.startswith("下跌") else "两边都行，看先到哪头"
     if lean == "做多" and not A or lean == "做空" and not B:
         lean = "先等"
-    head = {"做多": "**偏多：日线在涨，主要找买点，空单只是备用。**", "做空": "**偏空：日线在跌，反弹上去再空；想买的，先等它转强。**" if "下面" in str(next((l for l in lt.split("\n") if "30 周平均价" in l), "")) else "**短的偏空，长的还没坏：日线在跌，周线还站得住。空单只当短线做，别拿久。**", "先等": "**先等：现在顺着方向的那一边没有好位置。**"}.get(lean, "**没有明显方向：上面冲不动才空，下面跌不动才买，中间不动手。**")
+    mid9 = "**没有明显方向：上面冲过又掉回来才空，下面跌不动才买，中间不动手。**" if sfp else "**没有明显方向：上面冲不动才空，下面跌不动才买，中间不动手。**"
+    head = {"做多": "**偏多：日线在涨，主要找买点，空单只是备用。**", "做空": "**偏空：日线在跌，反弹上去再空；想买的，先等它转强。**" if "下面" in str(next((l for l in lt.split("\n") if "30 周平均价" in l), "")) else "**短的偏空，长的还没坏：日线在跌，周线还站得住。空单只当短线做，别拿久。**", "先等": "**先等：现在顺着方向的那一边没有好位置。**"}.get(lean, mid9)
     wk = next((l for l in lt.split("\n") if "30 周平均价" in l), "")
     wk = f(r"(周线[^。]*。)", wk) or "周线这次没算出来。"
     mk = f(r"((?:大盘|标普)[^。]*。)", lt) or ""
@@ -2917,7 +2919,7 @@ def _pro2(data, q):
                     why.append("- **目标 %s：** 就是这一波的%s，很多人会在那里%s，先收一半稳妥。" % (t["tg"], "最高点" if up else "最低点", "卖" if up else "买"))
             elif not up and sfp:
                 why.append("- **做空等冲过 %s 再跌回来：** 这是最近的前高，上面堆着很多人的止损。冲上去扫掉、又站不住，说明买的人用完了。止损放在那次冲高的最高点上面：再过去，就是真突破。" % r2(t["e"]))
-                why.append("- **目标 %s：** 下面最近的支撑，跌到那里常有人买，先收一半。" % t["tg"])
+                why.append(("- **目标 %s：** 下面的支撑，跌到那里常有人买，先收一半。" if str(t["tg"]) in S_ else "- **目标 %s：** 按赚的是亏的 1.5 倍算的，先收一半。") % t["tg"])
             elif up:
                 why.append("- **做多等 %s：** 下面离得最近、以前跌到就停住的价。这是逆着大势抢反弹，所以只用平时一半的量。目标 %s 是上面最近的压力。" % (t["zone"], t["tg"]))
     except Exception:
