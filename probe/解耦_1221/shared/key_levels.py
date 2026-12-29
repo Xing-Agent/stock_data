@@ -3802,6 +3802,64 @@ _GATE = True
 _main_gate = main
 
 
+def _stack(bs, lo, hi, da, fib=""):
+    """V0.33.16（Lin 12-29：只讲 0.5、0.618 太单薄）：同一个位置上叠着几样。全用日线算，一样一句；没有就不写，不凑数。"""
+    lo, hi = min(lo, hi), max(lo, hi)
+    a, b = lo - .3 * da, hi + .3 * da
+    o = [fib] if fib else []
+    c = [float(z["close"]) for z in bs]
+    hit = lambda v: a <= v <= b
+    ma = ["%d 日线 %s" % (k, r2(sum(c[-k:]) / k)) for k in (20, 50, 100, 200) if len(c) >= k and hit(sum(c[-k:]) / k)]
+    wk = {}
+    try:
+        import datetime as D9
+        for z in bs:
+            y = D9.date(*map(int, str(z["date"])[:10].split("-"))).isocalendar()
+            wk[(y[0], y[1])] = float(z["close"])
+        w = [wk[k] for k in sorted(wk)]
+        if len(w) >= 30 and hit(sum(w[-30:]) / 30):
+            ma.append("30 周均线 %s" % r2(sum(w[-30:]) / 30))
+    except Exception:
+        pass
+    if ma:
+        o.append("均线：" + "、".join(ma))
+    H, W = [], []
+    for i in range(3, len(bs) - 3):
+        p = bs[i - 3:i + 4]
+        if bs[i]["high"] >= max(z["high"] for z in p) and hit(bs[i]["high"]):
+            H.append((bs[i]["date"], bs[i]["high"]))
+        if bs[i]["low"] <= min(z["low"] for z in p) and hit(bs[i]["low"]):
+            W.append((bs[i]["date"], bs[i]["low"]))
+    for L, n in ((H, "前高"), (W, "前低")):
+        if L:
+            o.append("%s：过去一年在这附近%s %d 次，最近一次 %s 的 %s" % (n, "掉过头" if n == "前高" else "止过跌", len(L), _md(L[-1][0]), r2(L[-1][1])))
+    for i in range(len(bs) - 1, 0, -1):
+        u, v, z = bs[i - 1]["high"], bs[i]["low"], bs[i + 1:]
+        if v - u >= .3 * da and min([q["low"] for q in z] or [v]) > u and u <= b and v >= a:
+            o.append("缺口：%s 往上跳空，%s～%s 还没补" % (_md(bs[i]["date"]), r2(u), r2(min([q["low"] for q in z] + [v])))); break
+        u, v = bs[i]["high"], bs[i - 1]["low"]
+        if v - u >= .3 * da and max([q["high"] for q in z] or [u]) < v and u <= b and v >= a:
+            o.append("缺口：%s 往下跳空，%s～%s 还没补" % (_md(bs[i]["date"]), r2(max([q["high"] for q in z] + [u])), r2(v))); break
+    try:
+        rec = [z for z in bs[-120:] if float(z.get("volume") or 0) > 0]
+        if len(rec) >= 80:
+            tot, step, bins = sum(float(z["volume"]) for z in rec), .5 * da, {}
+            for z in rec:
+                k0, k1 = int(z["low"] / step), int(z["high"] / step)
+                for k in range(k0, k1 + 1):
+                    bins[k] = bins.get(k, 0) + float(z["volume"]) / (k1 - k0 + 1)
+            top = sorted(bins, key=bins.get, reverse=True)[:max(2, len(bins) // 8)]
+            if any(a <= (k + .5) * step <= b for k in top):
+                o.append("成交密集：近半年 %.0f%% 的成交在这一带" % (sum(v for k, v in bins.items() if a <= (k + .5) * step <= b) / tot * 100))
+    except Exception:
+        pass
+    g = 100 if hi >= 1000 else 50 if hi >= 300 else 10 if hi >= 50 else 5
+    v = round((lo + hi) / 2 / g) * g
+    if v > 0 and hit(v):
+        o.append("整数关 %d" % v)
+    return o
+
+
 def _both(t, A, B):
     """两边版：问「做多还是做空」时给，只留最要紧的几块。"""
     ps = t.split("\n\n")
@@ -3910,6 +3968,19 @@ def _pro2(data, q, lite=False):
     if not B:
         o += ["", "**做空现在没有计划：** 往上的反弹没有像样的位置可以等，不硬给。"]
     why = []
+    adj = adjust_for_splits([dict(z) for z in bs], (data.get("market") or {}).get("actions"))[0] if bs else []
+    adj = sorted(adj, key=lambda z: str(z["date"]))[-252:]
+    da9 = _dayatr(adj, da) or 0
+
+    def stk(name, lo_, hi_, fib, tail):
+        try:
+            L9 = _stack(adj, lo_, hi_, da9, fib) if da9 else ([fib] if fib else [])
+        except Exception:
+            L9 = [fib] if fib else []
+        n9 = len(L9)
+        gd = "，叠得多，是要紧的位置" if n9 >= 4 else "" if n9 == 3 else "，只叠了 %d 样，位置一般，信号要更干净才做" % n9 if n9 else "，没有别的叠在一起，位置偏弱，信号要更干净才做"
+        why.append("- **%s%s。**%s%s" % (name, ("，这里叠了 %d 样" % n9 + gd.replace("只叠了 %d 样，" % n9, "")) if n9 else gd, "；".join("%s %s" % ("①②③④⑤⑥⑦⑧"[i], z) for i, z in enumerate(L9)) + "。" if L9 else "", tail))
+
     dn9 = lambda v: "（%s）" % _md(v) if v else ""
     try:
         P = {}
@@ -3922,22 +3993,23 @@ def _pro2(data, q, lite=False):
             sg = P[w].get("用的这一段") or {}
             a9, b9, lv9 = sg.get("起点") or {}, sg.get("终点") or {}, P[w].get("回撤档位") or {}
             if up and t["wait"]:
-                why.append("- **做多等 %s：** 这是上面最近的一道坎。先涨过去，再跌回来守住，压力就变成了支撑，比在下面猜底可靠。止损放在两倍日常波动以外，免得被晃出去。" % r2(t["e"]))
+                stk("做多等先涨过 %s 再跌回来" % r2(t["e"]), t["e"], t["e"], "", "涨过去再守住，压力就变成了支撑，比在下面猜底可靠。止损放在两倍日常波动以外。")
             elif a9.get("价位") and b9.get("价位") and any(str(r2(v)) in t["zone"] for v in lv9.values()):
                 ks = [k for k, v in lv9.items() if str(r2(v)) in t["zone"]]
                 fib = "%s～%s" % (min(ks), max(ks)) if len(ks) > 1 else ks[0]
-                why.append(("- **做多等 %s：** 这一波从 %s%s涨到 %s%s，这里是回撤 %s 的位置。回到这里还守得住，涨势就没坏；跌破了，说明这波不行了，所以止损放在下面一点。" if up else "- **做空等 %s：** 这一波从 %s%s跌到 %s%s，这里是反弹 %s 的位置。弱的票常在这里就弹不动了；收盘涨过去，说明跌势可能完了，所以止损放在上面一点。") % (t["zone"], r2(a9["价位"]), dn9(a9.get("日期")), r2(b9["价位"]), dn9(b9.get("日期")), fib))
+                zz = [float(v) for k, v in lv9.items() if k in ks]
+                stk(("做多等 %s" if up else "做空等 %s") % t["zone"], min(zz), max(zz), "斐波那契 %s：%s%s到 %s%s这一波的%s" % (fib, r2(a9["价位"]), dn9(a9.get("日期")), r2(b9["价位"]), dn9(b9.get("日期")), "回撤" if up else "反弹"), "守得住，涨势就没坏；收盘跌破，这波就不行了，所以止损放在下面一点。" if up else "弱的票常在这里就弹不动；收盘涨过去，跌势可能就完了，所以止损放在上面一点。")
                 if str(r2(b9["价位"])) == str(t["tg"]):
-                    why.append("- **目标 %s：** 就是这一波的%s，很多人会在那里%s，先收一半稳妥。" % (t["tg"], "最高点" if up else "最低点", "卖" if up else "买"))
+                    stk("目标 %s" % t["tg"], t["tg"], t["tg"], "", "这一波的%s，很多人会在那里%s，先收一半。" % ("最高点" if up else "最低点", "卖" if up else "买"))
             elif not up and sfp:
-                why.append("- **做空等冲过 %s 再跌回来：** 这是最近的前高，上面堆着很多人的止损。冲上去扫掉、又站不住，说明买的人用完了。止损放在那次冲高的最高点上面：再过去，就是真突破。" % r2(t["e"]))
-                why.append(("- **目标 %s：** 下面的支撑，跌到那里常有人买，先收一半。" if str(t["tg"]) in S_ else "- **目标 %s：** 按赚的是亏的 1.5 倍算的，先收一半。") % t["tg"])
+                stk("做空等冲过 %s 再跌回来" % r2(t["e"]), t["e"], t["e"], "", "前高上面堆着很多人的止损，冲上去扫掉、又站不住，说明买的人用完了。止损放在那次冲高的最高点上面：再过去，就是真突破。")
+                stk("目标 %s" % t["tg"], t["tg"], t["tg"], "", "跌到那里常有人买，先收一半。" if str(t["tg"]) in S_ else "按赚的是亏的 1.5 倍算的，先收一半。")
             elif up:
-                why.append("- **做多等 %s：** 下面离得最近、以前跌到就停住的价。这是逆着大势抢反弹，所以只用平时一半的量。目标 %s 是上面最近的压力。" % (t["zone"], t["tg"]))
+                stk("做多等 %s" % t["zone"], t["e"], t["e"], "", "这是逆着大势抢反弹，所以只用平时一半的量。目标 %s 是上面最近的压力。" % t["tg"])
     except Exception:
         pass
     if why:
-        o += ["", "**四、为什么是这几个价**"] + why
+        o += ["", "**四、为什么是这几个价**"] + why + ["- **怎样算有信号：** 1 小时图上，" + "；".join((["做多看长下影（下影至少是实体的两倍），或者一根阳线包住前一根阴线，最好放量"] if A else []) + (["做空看冲高后收盘跌回来，留下长上影，之后几根都过不去"] if B else [])) + "。没有信号，到了价也不做。"]
     o += ["", "**%s、哪边先来，做哪边**" % ("五" if why else "四")]
     if A:
         o.append("- **%s：** 做多那份生效，空的不做。" % ("收盘涨过 %s，再跌回来站住" % r2(A["e"]) if A["wait"] else "跌到 %s 站住" % A["zone"]))
@@ -3954,7 +4026,7 @@ def _pro2(data, q, lite=False):
         o += ["", "**用哪个做：** 平时用 %s。%s 是三倍杠杆，来回晃的时候会自己磨掉钱，只在信号出来以后快进快出，别拿着过夜太久。" % lev]
     o += ["", "**记住一句：** 两边都想好，是为了到了位置不犹豫，不是为了两边都做。"]
     if lite:
-        r_ = {"回答就照这个写（两边一起给：表格、分行、每个数字都照抄；后面他追问其中一边，价位、股数就用这一份的，不另算；下面的「→ 」放一条「给我看专业版」）": _both("\n".join(o), A, B)}
+        r_ = {"回答就照这个写（两边一起给：表格、分行、每个数字都照抄；后面他追问其中一边，价位、股数就用这一份的，不另算；这段对话里没提过专业版的，下面的「→ 」放一条「想看细一点的专业版？」）": _both("\n".join(o), A, B)}
         if ch:
             r_["chart_plan"] = ch
         return r_
