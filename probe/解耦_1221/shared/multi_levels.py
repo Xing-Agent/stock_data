@@ -3854,7 +3854,7 @@ def _pro2(data, q):
     try:
         P = {}
         for w, sd9 in (("long", "buy"), ("short", "short")):
-            r9 = _MAIN9(copy.deepcopy(data), {"symbol": q.get("symbol"), "need": sd9, "lang": "zh", "_raw": 1})
+            r9 = _MAIN9(copy.deepcopy(data), {"symbol": q.get("symbol"), "need": sd9, "lang": "zh", "_raw": 1, "full": 1})
             P[w] = ((r9.get("计划") or {}) if isinstance(r9.get("计划"), dict) else {}).get(w) or {}
         for t, w, up in ((A, "long", True), (B, "short", False)):
             if not t:
