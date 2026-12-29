@@ -1791,6 +1791,9 @@ def _pro(v, data, full, n, coin):
         k = next((i for i, x in enumerate(pa) if x.startswith("**为什么等这个价：**")), None)
         if k is not None:
             pa.insert(k, _why_way(full, coin))
+    elif "小仓位" in pa[0] and not coin:
+        k = next((i for i, x in enumerate(pa) if x.startswith(("**记住一句", "**别的情况"))), len(pa))
+        pa.insert(k, "**为什么只让你小仓位试：** 跌着的时候去接，我们拿 2005 到 2021 年的美股试过，两段都没赚到钱。更稳的是等它重新转强、跌回来再买，那种买法两段都赚，十笔里赚五笔左右。")
     return "\n\n".join(pa)
 
 
