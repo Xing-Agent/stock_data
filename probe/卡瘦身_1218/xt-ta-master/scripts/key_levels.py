@@ -4072,6 +4072,7 @@ def _pro2(data, q, lite=False):
             a9, b9, lv9 = sg.get("起点") or {}, sg.get("终点") or {}, P[w].get("回撤档位") or {}
             if up and t["wait"]:
                 stk("做多等先涨过 %s 再跌回来" % r2(t["e"]), t["e"], t["e"], "", "涨过去再守住，压力就变成了支撑，比在下面猜底可靠。止损放在两倍日常波动以外。")
+                why.append("- **目标 %s：** 按赚的是亏的 1.5 倍算出来的，不是阻力位；到了先卖一半。" % t["tg"])
             elif a9.get("价位") and b9.get("价位") and any(str(r2(v)) in t["zone"] for v in lv9.values()):
                 ks = [k for k, v in lv9.items() if str(r2(v)) in t["zone"]]
                 fib = "%s～%s" % (min(ks), max(ks)) if len(ks) > 1 else ks[0]
