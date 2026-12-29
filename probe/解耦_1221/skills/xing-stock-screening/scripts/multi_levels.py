@@ -3802,7 +3802,25 @@ _GATE = True
 _main_gate = main
 
 
-def _pro2(data, q):
+def _both(t, A, B):
+    """两边版：问「做多还是做空」时给，只留最要紧的几块。"""
+    ps = t.split("\n\n")
+    keep, on = [], False
+    for x in ps:
+        m = _re.match(r"\*\*(?:[一二三四五]、)?([^*]+)\*\*", x)
+        if m and m[1].startswith(("现在为什么都不动手", "两边的计划", "哪边先来", "做多现在没有计划", "做空现在没有计划", "记住一句", "用哪个做")):
+            keep.append(_re.sub(r"^\*\*[一二三四五]、", "**", x)); on = m[1].startswith("两边的计划")
+        elif not m and on:
+            keep.append(x)
+        else:
+            on = False
+    w = "；".join([("做多等%s" % (A["zone"] if A["wait"] else " " + A["zone"])) if A else "做多先没有位置", ("做空等" + (B["zone"] if "先" in B["zone"] else " " + B["zone"])) if B else "做空先没有位置"])
+    wk = _re.search(r"- \*\*周线：\*\* ([^\n。：]*)", t); dy = _re.search(r"- \*\*日线：\*\* ([^\n。]*)", t)
+    big = "**大势：** 周线%s；日线%s。" % (wk[1], dy[1]) if wk and dy else ""
+    return "\n\n".join([x for x in ["**现在先别动手：%s。**%s" % (w, _re.sub(r"^\*\*[^*]*\*\*", "", ps[0])), big] if x] + keep)
+
+
+def _pro2(data, q, lite=False):
     """V0.33.10（Lin 12-29：像 Gemini 那样多空两边都摆出来，用户想看复杂的也给得了）：专业版。价位、股数全取自平常那两份，一个不另算。"""
     b = {k: v for k, v in q.items() if k not in ("shares", "cost", "need", "side")}
     if s_ := _sym9(b):
@@ -3935,6 +3953,11 @@ def _pro2(data, q):
     if lev:
         o += ["", "**用哪个做：** 平时用 %s。%s 是三倍杠杆，来回晃的时候会自己磨掉钱，只在信号出来以后快进快出，别拿着过夜太久。" % lev]
     o += ["", "**记住一句：** 两边都想好，是为了到了位置不犹豫，不是为了两边都做。"]
+    if lite:
+        r_ = {"回答就照这个写（两边一起给：表格、分行、每个数字都照抄；后面他追问其中一边，价位、股数就用这一份的，不另算；下面的「→ 」放一条「给我看专业版」）": _both("\n".join(o), A, B)}
+        if ch:
+            r_["chart_plan"] = ch
+        return r_
     out = {"回答就照这个写（专业版：表格、分行、每个数字都照抄；下面的「→ 」不再放「给我看专业版」）": "\n".join(o)}
     if ch:
         out["chart_plan"] = ch
@@ -3994,7 +4017,11 @@ def main(data, params=None):
         ck_ = str(q.pop("checked", "")).lower() in ("1", "true", "yes")
         bars_ = (d.get("market") or {}).get("bars") or []
         had_ = "acct" in q
-        pro_ = str(q.pop("detail", "")).lower() in ("pro", "专业", "true", "1")
+        dt_ = str(q.pop("detail", "")).lower()
+        pro_ = dt_ in ("pro", "专业", "true", "1", "both", "两边")
+        # V0.33.15（Lin 12-29）：问「做多还是做空」，追问做多时，QQQ 被当成买来长期放着的基金，给了三个月定投，和前面的空单对不上
+        if _GATE and not ck_ and not pro_ and not q.get("_raw") and s in _BROAD9 and need in ("", "buy") and not any(q.get(k) for k in ("horizon", "who", "shares", "weight_pct", "side")) and bars_:
+            return {"🔴 先别回答，还差一步": "没带 horizon。翻一遍这段对话：他说过做多、做空、这个位置、止损、几天到几周的，放 \"horizon\":\"short\"；只是想买来放着、定投、几年不动的，放 \"horizon\":\"long\"。一句里做多做空都问的，改放 \"detail\":\"both\"。补上以后，别的不动，再调一次。"}
         ac_ = _acct(q, float((bars_[-1] or {}).get("close") or 0) if bars_ else 0)
         if _GATE and not ck_ and ("news" not in q or not ac_) and not q.get("_raw") and need in ("", "buy", "stop", "add") and str(q.get("lang", "")).lower() not in ("en", "both") and s not in _BROAD9 | _BOND9 | _LEV9 and infer_kind(q) != "etf" and s not in ("BTC", "ETH") and str(q.get("asset_type", "")).lower() != "crypto" and (d.get("market") or {}).get("bars"):
             w_ = [] if ac_ else [("acct 没看懂。" if had_ else "没带 acct。") + "翻一遍这段对话：用户说过账户或本金一共多少钱，acct 填「总额 100000」；报过几只持仓和现金，手里的股票也算他的钱，填一条加法，股数乘现价再加现金，一样都不能少，不许只填现金，像 \"50*271+20*481+30000\"，不用自己加；都没说，或者只报了这一只，填「没说」。别拿 10 万当他的钱。"]
@@ -4006,7 +4033,7 @@ def main(data, params=None):
         miss = False
     try:
         if pro_ and str(q.get("lang", "")).lower() not in ("en", "both"):
-            return _pro2(data, q)
+            return _pro2(data, q, dt_ in ("both", "两边"))
     except Exception:
         pass
     out = _main_gate(data, params)
