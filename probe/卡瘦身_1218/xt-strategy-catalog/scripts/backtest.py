@@ -437,7 +437,8 @@ def main(data, params=None):
         sc = (r or {}).get("成绩") or {}
         if (tr or near) and sc.get("笔数"):
             z, n, w = r.get("按计划的仓位算") or {}, int(sc["笔数"]), sc.get("胜率")
-            say = "从 %s 到 %s，一共做了 %d 笔%s。" % (str(r.get("起"))[:7], str(r.get("止"))[:7], n, "，十笔里约 %.0f 笔赚" % (10.0 * float(w)) if w is not None else "")
+            nm = str(q.get("symbol") or "").upper()
+            say = "拿%s试，从 %s 到 %s，一共做了 %d 笔%s。" % (" " + nm + " " if nm else "这只票", str(r.get("起"))[:7], str(r.get("止"))[:7], n, "，十笔里约 %.0f 笔赚" % (10.0 * float(w)) if w is not None else "")
             if z.get("笔数"):
                 g, dd = float(str(z["总收益"]).strip("+%")), abs(float(str(z["最深回撤（按每笔了结时算）"]).strip("%")))
                 say += "按一笔最多亏 0.5%% 来放，10 万变成约 %s，中途最多从高点回吐 %.1f%%，最多连亏 %s 笔。" % (format(int(round(100000 * (1 + g / 100), -2)), ","), dd, z["最多连亏几笔"])
