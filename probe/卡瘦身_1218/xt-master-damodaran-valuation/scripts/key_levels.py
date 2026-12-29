@@ -2019,7 +2019,7 @@ def _say_plan(full, six, sp, dead, p, times=None, watch=None):
         o += ["", "**什么时候放弃：** 还没买，收盘就跌破了 %s，那就不买了，这波涨势坏了。已经买了，就只看 %s 这一条止损。" % (r2(lo), r2(stop)),]
         if r2(lo) == r2(hi):
             o = [x.replace("%s～%s 这一段" % (r2(lo), r2(hi)), "%s 附近" % r2(lo)).replace("%s～%s" % (r2(lo), r2(hi)), str(r2(lo))) for x in o]
-        return "\n".join(o) + (up if watch and watch > tgt * 1.002 else "") + "\n\n**记住一句：** 先想好最多亏多少，再决定买多少。范·撒普教人管仓位，头一条就是这个。" + ("" if p.get("capital") else "\n\n**告诉我三样，我按你的重算：** 有多少本金、打算拿多久、最多能亏多少。")
+        return "\n".join(o) + (up if watch and watch > tgt * 1.002 else "") + "\n\n**记住一句：** 先想好最多亏多少，再决定买多少。专讲仓位的老师范·撒普，头一条就是这个。" + ("" if p.get("capital") else "\n\n**告诉我三样，我按你的重算：** 有多少本金、打算拿多久、最多能亏多少。")
     if sp:
         b, s, t = sp["买点"], sp["止损"], sp["第一目标"]
         q = min(cap * 0.0025 / (b - s), cap * 0.125 / b) if b > s else 0
@@ -3510,7 +3510,7 @@ def _a9_新闻财报波动(S):
                         h9 = n9 // 2
                         add9.append("**留多少，差在哪**\n\n| 手里留 | 再跌一成 | 涨回一成 |\n|---|---|---|\n" + "\n".join("| %d 股 | 少约 %s 美元 | 多约 %s 美元 |" % (q9, _m0(q9 * px9 * .1), _m0(q9 * px9 * .1)) for q9 in (n9, n9 - h9)))
                     if S.swing_ and S.need in ("", "buy") and not S.hold and "**止损：**" in S.out[kp_]:
-                        add9.insert(0, "**拿多久：** 几天到几周。买进以后，15 个交易日还没涨到先卖一半的价，就走，不管赚亏。我们测的时候就是这么定的。")      # 工单 B-1229-14；15 天出自《1641》
+                        add9.insert(0, "**拿多久：** 几天到几周。买进以后，15 个交易日还没涨到先卖一半的价，就走，不管赚亏。我们测的时候就是这么定的。" + (("**过不过财报：** %d 月 %d 日出财报。前一天还没涨到先卖一半的价，就先走；已经卖过一半的，剩下的可以留。财报那天可能一开盘就跳过止损。" % (int(em9[2]), int(em9[3]))) if em9 and 0 < dd9 <= 60 else ""))      # 工单 B-1229-14；15 天出自《1641》
                     if add9:
                         pa9 = S.out[kp_].split("\n\n")
                         S.k9 = next((i for i, x in enumerate(pa9) if x.startswith(("**它平常有多晃", "**为什么", "**记住一句"))), len(pa9))
