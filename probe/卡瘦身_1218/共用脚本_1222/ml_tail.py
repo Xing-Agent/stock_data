@@ -32,7 +32,7 @@ def _sub(data, sym):
 
 def _say_pick(rows, risk):
     """选股名单出来以后，每只一行：在哪买、几股、跌到哪走、涨到哪先卖（V0.30.50；Gemini 判卷第 13、16 题输在「只扔名单，没法照做」）。rows = [(代码, 那只的整份买入计划)]"""
-    L, ok, wait = [], [], []
+    L, ok, wait, T, N = [], [], [], [], []      # V0.33.37：有买点的排成一张表，一眼看完；没买点的一行一句
     for s, t in rows:
         g = lambda q: (_re.search(q, t) or [None, None])[1]
         px, stop, tgt, n = g(r"现价 (\d+(?:\.\d+)?)"), g(r"(?:跌到|收盘价低于) (\d+(?:\.\d+)?) 就卖"), g(r"涨到 (\d+(?:\.\d+)?) 先卖一半"), g(r"买 (\d+) 股")
@@ -43,6 +43,10 @@ def _say_pick(rows, risk):
             hi = float(z[2]) if z else float(z1)
             weak = "小仓位" in t[:80]
             (wait if weak else ok).append((abs(float(px) / hi - 1), s))
+            T.append((s, px, "跌到 %s" % ("%s～%s" % (z[1], z[2]) if z else z1 + " 附近") if float(px) > hi else "已经到了", n, ("收盘低于 " if weak else "跌到 ") + stop, tgt))
+            if weak:
+                N.append("%s 还在跌，只能小试。" % s)
+            continue
             L.append("- **%s：** 现价 %s，%s，买 %s 股。%s %s 就走，大约亏 %s 美元；涨到 %s 先卖一半。%s" % (s, px, ("等它跌到 %s" % ("%s～%s" % (z[1], z[2]) if z else z1 + " 附近")) if float(px) > hi else "已经到了能买的价", n, "收盘低于" if weak else "跌到", stop, _m0(int(n) * (hi - float(stop))), tgt, "它还在跌，只能小试。" if weak else ""))
         elif "正在被收购" in t[:60]:
             L.append("- **%s：** 不买。它看着像正在被收购，价格钉住了，涨幅是过去的。先查一下有没有这回事。" % s)
@@ -59,6 +63,8 @@ def _say_pick(rows, risk):
             except Exception:
                 pass
             L.append("- **%s：** 现价 %s，现在没有好买点，先不买。%s" % (s, px or "没取到", "收盘涨过 %s 再来看。" % (up or g(r"三个月最高 (\d+(?:\.\d+)?)")) if (up or "三个月最高" in t) else ""))
+    if T:
+        L = ["| 股票 | 现价 | 等到哪买 | 买几股 | 哪里走 | 哪里先卖一半 |", "|---|---|---|---|---|---|"] + ["| **%s** | %s | %s | %s | %s | %s |" % x for x in T] + ([""] + L if L else []) + (["", "".join(N)] if N else [])
     if not L:
         return None
     first = min(ok)[1] if ok else None

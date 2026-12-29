@@ -2886,7 +2886,8 @@ _main_gate = main
 def _stack(bs, lo, hi, da, fib=""):
     """V0.33.16（Lin 12-29：只讲 0.5、0.618 太单薄）：同一个位置上叠着几样。全用日线算，一样一句；没有就不写，不凑数。"""
     lo, hi = min(lo, hi), max(lo, hi)
-    a, b = lo - .3 * da, hi + .3 * da
+    tl = .3 * da if hi - lo < .1 * da else .02 * da      # V0.33.37（Sophie/Cheyenne 12-29 真人测）：买区 437.16～442.88，把 446.13 也算「叠在这里」，追问才承认不重合
+    a, b = lo - tl, hi + tl
     o = [fib] if fib else []
     c = [float(z["close"]) for z in bs]
     hit = lambda v: a <= v <= b
@@ -2898,6 +2899,8 @@ def _stack(bs, lo, hi, da, fib=""):
             y = D9.date(*map(int, str(z["date"])[:10].split("-"))).isocalendar()
             wk[(y[0], y[1])] = float(z["close"])
         w = [wk[k] for k in sorted(wk)]
+        if _wk_open(D9.date(*map(int, str(bs[-1]["date"])[:10].split("-")))):      # 没走完的这一周不算，和大势那句同一个数（一份里出过 468.06 和 469.62）
+            w = w[:-1]
         if len(w) >= 30 and hit(sum(w[-30:]) / 30):
             ma.append("30 周均线 %s" % r2(sum(w[-30:]) / 30))
     except Exception:
@@ -3039,7 +3042,7 @@ def _pro2(data, q, lite=False):
     o += ["", "**三、两边的计划**", "", "| | 做多 | 做空 |", "|---|---|---|"]
     if A or B:
         o += [row("在哪进", "zone"), "| 进场信号 | %s | %s |" % ("1 小时线跌不动、转头往上" if A else "—", ("1 小时收盘跌回前高下面" if sfp else "1 小时线涨不动、转头往下") if B else "—"),
-              "| 止损 | %s | %s |" % (("收盘低于 %s" if A["close"] else "跌到 %s") % A["sl"] if A else "—", ("先按 %s 估，出信号后放在冲高的最高点上面" if sfp else "涨到 %s") % B["sl"] if B else "—"),
+              "| 止损 | %s | %s |" % (("收盘低于 %s" if A["close"] else "跌到 %s") % A["sl"] if A else "—", ("先挂 %s；真冲过去又跌回来，就改到那次最高点上面一点" if sfp else "涨到 %s") % B["sl"] if B else "—"),
               row("第一目标，先平一半", "tg"), "| 每%s冒多少，先赚多少 | %s | %s |" % tuple(["枚" if cn9 else "股"] + ["冒 %s，赚 %s，%s 倍" % (t["r"], t["g"], t["k"]) if t else "—" for t in (A, B)]),
               ("| 数量 | %s | %s |" if cn9 else "| 股数 | %s | %s |") % tuple((t["n"] if "不够" in str(t["n"]) else "%s %s，碰止损约亏 %s 美元" % (t["n"], "枚" if cn9 else "股", t["ls"] or "—")) if t else "—" for t in (A, B)),
               "| 剩下一半 | %s | %s |" % ("止损提到买入价，接着拿" if A else "—", "止损放到开空价，接着拿" if B else "—")]
@@ -3130,6 +3133,16 @@ def _months(t):
     t = _re.sub(r"；只做几天到两周的，低于 [\d.]+ 就卖。", "。", t)
     t = _re.sub(r"\n- \*\*只做几天到两周：\*\*[^\n]*", "", t)
     return t.replace("**跌到哪卖，看你想拿多久**\n- **想拿几个月（没想好就按这个）：** ", "- **往下：** ")
+
+
+def _one_share(t):
+    """V0.33.37（真人测：5,000 美元买 1 股，还写「先卖一半」）：只买得起 1 股的，到价就整股卖。"""
+    if not _re.search(r"买 1 股(?!\d)", t):
+        return t
+    t = _re.sub(r"涨到 ([\d.]+) 先卖一半，剩下的把止损提到你的买入价。", r"涨到 \1 就卖掉（只有 1 股，不分两次）。", t)
+    t = t.replace("；另一半接着拿，不封顶", "").replace("先卖一半以后，剩下的不看日子，只看止损。", "到价或者到止损就卖。")
+    t = t.replace("前一天还没涨到先卖一半的价，就先走；已经卖过一半的，剩下的可以留。", "前一天还没卖掉，就先走。").replace("前一天还没涨到先卖一半的价，就先走。", "前一天还没卖掉，就先走。")
+    return _re.sub(r"([\d.]+) 先卖一半", r"\1 卖掉", t)
 
 
 def _brief(t):
@@ -3304,6 +3317,13 @@ def main(data, params=None):
         if _BRIEF[0] and str(k0).startswith("回答就照这个写") and isinstance(out[k0], str) and need in ("", "buy", "stop") and not q.get("_raw") and str(q.get("lang", "")).lower() not in ("en", "both") and not any(q.get(x) for x in ("who", "try_stop", "full")):
             if str(q.get("horizon", "")).lower() in ("months", "month", "几个月"):
                 out = dict(out); out[k0] = _months(out[k0])
+            out = dict(out); out[k0] = _one_share(out[k0])
+            out[k0] = _re.sub(r"^\*\*现在先别买，等它跌回来一点。到 [\d.]+～([\d.]+) 站住了，[^*]*\*\*", r"**现在先别买，等它跌到 \1 以下、站住了再买。**", out[k0])      # 第一行只留一个数（真人测：一行四个数，要重读一遍）
+            if str(q.get("again", "")).lower() in ("1", "true", "yes"):      # 同一只刚给过整份，只是换了本金问买几股：三行
+                l9 = [x for x in out[k0].split("\n") if x.startswith(("- **买多少：**", "- **止损：**", "- **赚了怎么办：**", "- **在哪买：**"))]
+                if len(l9) >= 3:
+                    n9_ = _re.search(r"买 (\d+) 股", "\n".join(l9))
+                    return {k0: "**%s**\n\n%s" % ("按你这笔钱，买 %s 股。" % n9_[1] if n9_ else "按你这笔钱，先不买。", "\n".join(sorted(l9, key=lambda x: 0 if "买多少" in x else 1)))}
             a9, b9 = _brief(out[k0])
             if b9 and len(a9) < len(out[k0]):
                 v9 = "它平常有多晃" in b9
