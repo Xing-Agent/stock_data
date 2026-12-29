@@ -997,6 +997,7 @@ def _main(data, params=None):
 # ① 输出里的「原样写」「一样不许少」这类管说法的字样去掉：数照旧，话交给模型自己说。
 # ② 用户说了持仓（params 里有 shares）：算出「到哪卖多少股、剩下的止损放哪、跌破哪全走」，按他的股数给。
 import re as _re
+import copy
 
 _strict_main = main
 _KEY_RENAME = (
@@ -1465,7 +1466,7 @@ def _firm_line(data, sym, px):
                 if m9 and px / eps >= 2:
                     lo9, hi9, md9 = (float(x) for x in m9.groups())
                     e9 = px / eps
-                    L[-1] += "，它自己前几年多在 %s 倍，%s" % ("%.0f～%.0f" % (lo9, hi9) if round(lo9) != round(hi9) else "%.0f" % md9, "**现在比过去贵**，赚钱跟不上就容易跌" if e9 > hi9 * 1.03 else "**现在比过去便宜**，先弄清是不是生意变差了" if e9 < lo9 * .97 else "**现在不贵也不便宜**")
+                    L[-1] += "，它自己前几年多在 %s 倍，%s" % ("%.0f～%.0f" % (lo9, hi9) if round(lo9) != round(hi9) else "%.0f" % md9, "**现在比过去贵**，赚钱跟不上就容易跌" if e9 > hi9 * 1.03 else ("**现在比过去便宜**，可生意没变差，说明大家在担心别的事，先弄清是什么" if (g or 0) >= 1 else "**现在比过去便宜**，先弄清是不是生意变差了") if e9 < lo9 * .97 else "**现在不贵也不便宜**")
             except Exception:
                 pass
         elif isinstance(pe, str):
@@ -1810,12 +1811,14 @@ def _why_way(full, coin=False):
     """V0.33.3（Lin 12-29：人、股票、策略怎么配，还有我们测过的，要让用户看得见）：为什么给他这一套，不给别的。数都出自《1641》甲那一行和它按行情拆的表、《1605》、突破和抄底那两份。"""
     st = str(full.get("日线行情") or "")
     w = "在往上走" if "涨" in st or "多" in st else "在往下走" if "跌" in st or "空" in st else "横着走，没有明显方向"
+    if "一路跌下来" in _say_trend(full) and "往下" not in w:      # V0.33.10：谷歌上面说「一路跌下来」，这里又说「横着走」，自己打自己
+        w = "还没从那波大跌里缓过来，最近在横着走，没有明显方向"
     r = "2 到 7" if "往上" in w else "3 到 6" if "往下" in w else "2 到 7"
     who = "你想做几天到几周" if full.get("_swing") else "你没说拿多久，先按几周到几个月"
     return ("**为什么给你这套做法：** %s，它现在%s。几种买法，我们都拿 2005 到 2021 年的美股试过：\n"
             "- **冲过去就追：** 平均小亏。\n- **跌深了去抄底：** 两段都没赚到钱。\n"
             "- **等它跌回来再买：** 两段都赚，一共两万六千多笔，十笔里赚五笔左右。像它这样%s的票，每冒 100 美元的险，平均赚 %s 美元。\n\n所以给你第三种。赚得不多，靠的是每笔都守规矩。%s"
-            % (who, w, w.split("，")[0], r, "币没单独试过。" if coin else ""))
+            % (who, w, "最近横着走" if "缓过来" in w else w.split("，")[0], r, "币没单独试过。" if coin else ""))
 
 
 def _say_scared(o):
@@ -1957,7 +1960,7 @@ def _near(full, hi, stop):
         D_ = full.get("_D") or []
         a = sum(max(D_[i]["high"], D_[i - 1]["close"]) - min(D_[i]["low"], D_[i - 1]["close"]) for i in range(len(D_) - 14, len(D_))) / 14.0
         if hi - stop < 2 * a:
-            return "这条线离得近，它平常一天就要走 %s，被晃出去是常有的事。所以一笔只冒一点钱，别自己加量。" % r2(a)
+            return "这条线离得近，它平常一天里高低就差 %s，被晃出去是常有的事。所以一笔只冒一点钱，别自己加量。" % r2(a)
     except Exception:
         pass
     return "放在这一段下面一点，是留点余地，免得被小晃动甩出去。"
@@ -3779,6 +3782,82 @@ _GATE = True
 _main_gate = main
 
 
+def _pro2(data, q):
+    """V0.33.10（Lin 12-29：像 Gemini 那样多空两边都摆出来，用户想看复杂的也给得了）：专业版。价位、股数全取自平常那两份，一个不另算。"""
+    b = {k: v for k, v in q.items() if k not in ("shares", "cost", "need", "side")}
+    if s_ := _sym9(b):
+        if s_ in _BROAD9 | _BOND9 | _LEV9:
+            b["horizon"] = "short"
+    L = _main_gate(copy.deepcopy(data), dict(b, need="buy", side="long"))
+    H = _main_gate(copy.deepcopy(data), dict(b, need="short"))
+    lt = next((v for k, v in L.items() if str(k).startswith("回答就照这个写") and isinstance(v, str)), "")
+    st = next(((v.get("中文") if isinstance(v, dict) else v) for k, v in H.items() if "做空条件单" in str(k)), "") or next((v for k, v in H.items() if str(k).startswith("回答就照这个写") and isinstance(v, str)), "")
+    x = L.get(next((k for k in L if str(k).startswith("追问才看")), ""), {}) or {}
+    ch = L.get("chart_plan") or {}
+    px = float(ch.get("last") or 0) or _px(_MAIN9(copy.deepcopy(data), dict(b, need="buy", _raw=1)))
+    f = lambda pat, t: (_re.search(pat, t) or [None, None])[1]
+    num = lambda v: float(v.replace(",", "")) if v else None
+
+    def side(t, up):
+        z = _re.search(r"\*\*在哪[买空]：\*\*[^\n]*?([\d.]+)～([\d.]+)", t)
+        two = "分两步" in t
+        one = f(r"从上面跌回 ([\d.]+)", t) if two else f(r"\*\*在哪[买空]：\*\*[^\n]*?([\d.]+) 附近", t)
+        zone = "%s～%s" % (z[1], z[2]) if z else one
+        e = num(z[2] if up else z[1]) if z else num(one)
+        sl = num(f(r"\*\*止损：\*\*[^\n]*?([\d.]+) 就", t)); tg = num(f(r"\*\*赚了怎么办：\*\*[^\n]*?(?:涨|跌)到 ([\d.]+)", t))
+        n = f(r"\*\*[买空]多少：\*\*[^\n]*?[买空] ([\d.]+) ", t); ls = f(r"大约亏 ([\d,]+) 美元", t)
+        if not (e and sl and tg and n) or n == "0":
+            return None
+        r, g = abs(e - sl), abs(tg - e)
+        return dict(zone=("先涨过 %s，再跌回它附近" % one) if two else zone, wait=two, sl=r2(sl), close="收盘" in (f(r"\*\*止损：\*\*([^\n]*?)就", t) or ""), tg=r2(tg), n=n, ls=ls, r=r2(r), g=r2(g), k="%.1f" % (g / r) if r else "—", e=e)
+
+    A, B = side(lt, True), side(st, False)
+    reg = str(x.get("日线行情") or "")
+    lean = "做多" if reg.startswith("上涨") else "做空" if reg.startswith("下跌") else "两边都行，看先到哪头"
+    if lean == "做多" and not A or lean == "做空" and not B:
+        lean = "先等"
+    head = {"做多": "**偏多：日线在涨，主要找买点，空单只是备用。**", "做空": "**偏空：日线在跌，反弹上去再空；想买的，先等它转强。**", "先等": "**先等：现在顺着方向的那一边没有好位置。**"}.get(lean, "**没有明显方向：上面冲不动才空，下面跌不动才买，中间不动手。**")
+    wk = next((l for l in lt.split("\n") if "30 周平均价" in l), "")
+    wk = f(r"(周线[^。]*。)", wk) or "周线这次没算出来。"
+    mk = f(r"((?:大盘|标普)[^。]*。)", lt) or ""
+    ind = str(L.get(next((k for k in L if str(k).startswith("图上的数")), ""), "") or "")
+    pos = str((x.get(next((k for k in x if str(k).startswith("位置一行")), "")) or {}).get("近 20 个交易日") or "")
+    R, S_ = [str(r2(v)) for v in (ch.get("resistance") or [])[:3]], [str(r2(v)) for v in (ch.get("support") or [])[:3]]
+    o = [head + "现价 %s。" % r2(px), "", "**一、大势，从大到小**", "- **周线：** " + wk.replace("周线", "", 1), "- **日线：** %s%s。" % (reg or "没算出来", "，近 20 个交易日 %s" % pos if pos else "")]
+    if ind:
+        o.append("- **指标：** " + ind)
+    if x.get("ATR14"):
+        o.append("- **波动：** ATR(14) %s（%s）。" % (x["ATR14"], "4 小时线" if "4 小时" in str(x.get("结构用的周期")) else "日线"))
+    if mk:
+        o.append("- **大盘：** " + mk)
+    if R or S_:
+        o += ["", "**二、关键价位**", "- **上方阻力，由近到远：** " + ("、".join(R) or "一年内没有"), "- **下方支撑，由近到远：** " + ("、".join(S_) or "一年内没有")]
+    row = lambda name, k, u="": "| %s | %s | %s |" % (name, (u + str(A[k])) if A else "—", (u + str(B[k])) if B else "—")
+    o += ["", "**三、两边的计划**", "", "| | 做多 | 做空 |", "|---|---|---|"]
+    if A or B:
+        o += [row("在哪进", "zone"), "| 进场信号 | %s | %s |" % ("1 小时线跌不动、转头往上" if A else "—", "1 小时线涨不动、转头往下" if B else "—"),
+              "| 止损 | %s | %s |" % (("收盘低于 %s" if A["close"] else "跌到 %s") % A["sl"] if A else "—", "涨到 %s" % B["sl"] if B else "—"),
+              row("第一目标，先平一半", "tg"), "| 每股冒多少，先赚多少 | %s | %s |" % tuple("冒 %s，赚 %s，%s 倍" % (t["r"], t["g"], t["k"]) if t else "—" for t in (A, B)),
+              "| 股数 | %s | %s |" % tuple("%s 股，碰止损约亏 %s 美元" % (t["n"], t["ls"] or "—") if t else "—" for t in (A, B)),
+              "| 剩下一半 | %s | %s |" % ("止损提到买入价，接着拿" if A else "—", "止损放到开空价，接着拿" if B else "—")]
+        o.append("\n股数按%s算。" % ("你 %s美元的账户" % ("%g 万" % (float(q["capital"]) / 1e4) if float(q["capital"]) >= 1e4 else "%g " % float(q["capital"])) if q.get("capital") else " 10 万美元的账户"))
+    for t, w in ((A, "做多"), (B, "做空")):
+        if not t:
+            o += ["", "**%s这边现在没有计划：** 位置不划算，或者这一波已经走坏了，不硬给。" % w]
+    o += ["", "**四、哪边先来，做哪边**"]
+    if A:
+        o.append("- **%s：** 做多那份生效，空的不做。" % ("收盘涨过 %s，再跌回来站住" % r2(A["e"]) if A["wait"] else "跌到 %s 站住" % A["zone"]))
+    if B:
+        o.append("- **涨到 %s 冲不动：** 做空那份生效。收盘涨过 %s，空的作废。" % (B["zone"], f(r"收盘价涨过 ([\d.]+)", st) or B["sl"]))
+        o.append("- **做空先知道：** 要保证金账户、付借股票的利息，亏损没有上限，跳空会跳过止损。")
+    o.append("- **两头都没到：** 不动手。")
+    o += ["", "**记住一句：** 两边都想好，是为了到了位置不犹豫，不是为了两边都做。"]
+    out = {"回答就照这个写（专业版：表格、分行、每个数字都照抄）": "\n".join(o)}
+    if ch:
+        out["chart_plan"] = ch
+    return out
+
+
 def _acct(q, px=0):
     """V0.33.7（B-1229-16、17）：账户多大，模型自己填，三遍填了三种；用户没说也填默认的 10 万，还拿「占 31%」叫人先卖。
     改成写出处：acct 填「没说」，或一条加法「50*271+20*481+30000」，加总这里算。回来：填得对不对。"""
@@ -3791,7 +3870,9 @@ def _acct(q, px=0):
     if _re.search(r"没|无|默认|不知道|unknown|none", str(a), _re.I):
         q.pop("capital", None); q.pop("account_value", None)
         return True
-    t = _re.sub(r"[,，$\s]|美元|美金|元|股", "", str(a)).replace("×", "*").replace("＋", "+").split("=")[0]
+    if "总" not in str(a) and "+" not in str(a) and "＋" not in str(a):      # V0.33.10：手里还有苹果、微软，只填了能动的 25,000（12-29 线上两遍错一遍）
+        return False
+    t = _re.sub(r"[,，$\s:：]|美元|美金|元|股|账户|本金|总额|总共|总数|一共|总", "", str(a)).replace("×", "*").replace("＋", "+").split("=")[0]
     t = _re.sub(r"(\d+(?:\.\d+)?)万", lambda m: "%.2f" % (float(m.group(1)) * 1e4), t)
     if not _re.fullmatch(r"\d+(?:\.\d+)?(?:[*+]\d+(?:\.\d+)?)*", t):
         return False
@@ -3830,15 +3911,21 @@ def main(data, params=None):
         ck_ = str(q.pop("checked", "")).lower() in ("1", "true", "yes")
         bars_ = (d.get("market") or {}).get("bars") or []
         had_ = "acct" in q
+        pro_ = str(q.pop("detail", "")).lower() in ("pro", "专业", "true", "1")
         ac_ = _acct(q, float((bars_[-1] or {}).get("close") or 0) if bars_ else 0)
         if _GATE and not ck_ and ("news" not in q or not ac_) and not q.get("_raw") and need in ("", "buy", "stop", "add") and str(q.get("lang", "")).lower() not in ("en", "both") and s not in _BROAD9 | _BOND9 | _LEV9 and infer_kind(q) != "etf" and s not in ("BTC", "ETH") and str(q.get("asset_type", "")).lower() != "crypto" and (d.get("market") or {}).get("bars"):
-            w_ = [] if ac_ else [("acct 没看懂。" if had_ else "没带 acct。") + "翻一遍这段对话：用户说过账户或本金有多少钱，acct 填那个数；报过几只持仓和现金，填一条加法，股数乘现价再加现金，一样都不能少，像 \"50*271+20*481+30000\"，不用自己加；都没说，或者只报了这一只，填「没说」。别拿 10 万当他的钱。"]
+            w_ = [] if ac_ else [("acct 没看懂。" if had_ else "没带 acct。") + "翻一遍这段对话：用户说过账户或本金一共多少钱，acct 填「总额 100000」；报过几只持仓和现金，手里的股票也算他的钱，填一条加法，股数乘现价再加现金，一样都不能少，不许只填现金，像 \"50*271+20*481+30000\"，不用自己加；都没说，或者只报了这一只，填「没说」。别拿 10 万当他的钱。"]
             if "news" not in q:
                 w_.append("没带 news。把查到的伤到这家公司的事写成一句放进 news（哪天、什么事、谁说的；这段对话里讲过了、或者真没有，就填「没有」），查到的下次财报日放进 earn（像 2027-01-14，没有就不放），实在没法查，加 \"checked\":true。")
             return {"🔴 先别回答，还差一步": "".join(w_) + "补上以后，别的不动，再调一次。"}
         params = dict(q)
     except Exception:
         miss = False
+    try:
+        if pro_ and str(q.get("lang", "")).lower() not in ("en", "both"):
+            return _pro2(data, q)
+    except Exception:
+        pass
     out = _main_gate(data, params)
     try:
         if miss and isinstance(out, dict):
