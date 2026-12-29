@@ -3121,6 +3121,9 @@ def _pro2(data, q, lite=False):
     return out
 
 
+_BRIEF = [True]                                  # 几只一起算、估值那边来取价位时要整份的，它们自己关掉
+
+
 def _brief(t):
     """V0.33.33（Lin 12-29 17:17 同意）：第一份答案只留四块：现在做什么、怎么买、为什么、记住一句。别的收起来，他点了再出。止损、股数、坏消息、财报、买多了，一样不收。
     回来：短的那份，收起来的那些。"""
@@ -3143,6 +3146,8 @@ def _brief(t):
             ex.append(p)
         else:
             kp.append(p)
+    if hold:                                      # 运营 12-29：看完知道会怎样，不知道自己现在要干嘛
+        kp = [_re.sub(r"^\*\*看两个价：\*\* 涨到 ([\d.]+) 先卖 (\d+) 股；收盘低于 ([\d.]+)(，手里剩多少)?全卖[^\n]*$", r"**现在就做两件事：** 挂一张卖单，涨到 \1 卖 \2 股；再设一个提醒，收盘低于 \3，剩下的全卖。", x) for x in kp]
     if plan:
         g = lambda k: next((v for a, v in got.items() if a.startswith(k)), "")
         big = g("大方向") or g("现在什么情况")
@@ -3257,7 +3262,7 @@ def main(data, params=None):
         pass
     try:
         k0 = next(iter(out), "") if isinstance(out, dict) else ""
-        if str(k0).startswith("回答就照这个写") and isinstance(out[k0], str) and need in ("", "buy", "stop") and not q.get("_raw") and str(q.get("lang", "")).lower() not in ("en", "both") and not any(q.get(x) for x in ("who", "try_stop", "full")):
+        if _BRIEF[0] and str(k0).startswith("回答就照这个写") and isinstance(out[k0], str) and need in ("", "buy", "stop") and not q.get("_raw") and str(q.get("lang", "")).lower() not in ("en", "both") and not any(q.get(x) for x in ("who", "try_stop", "full")):
             a9, b9 = _brief(out[k0])
             if b9 and len(a9) < len(out[k0]):
                 v9 = "它平常有多晃" in b9

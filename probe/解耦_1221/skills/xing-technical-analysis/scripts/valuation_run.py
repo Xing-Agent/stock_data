@@ -208,6 +208,7 @@ def _prices(data):
     """买在哪、跌到哪走：用技术分析那支程序，和用户单问「能不能买」是同一套价位。没带那支程序就不写。"""
     try:
         import key_levels as K
+        getattr(K, "_BRIEF", [0])[0] = False
         mk = data.get("market") or {}
         bars = mk.get("bars") or []
         d = {"market": dict(mk, bars=bars[-260:])}
