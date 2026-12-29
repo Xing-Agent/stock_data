@@ -3121,6 +3121,50 @@ def _pro2(data, q, lite=False):
     return out
 
 
+def _brief(t):
+    """V0.33.33（Lin 12-29 17:17 同意）：第一份答案只留四块：现在做什么、怎么买、为什么、记住一句。别的收起来，他点了再出。止损、股数、坏消息、财报、买多了，一样不收。
+    回来：短的那份，收起来的那些。"""
+    ps, plan, hold = t.split("\n\n"), "**怎么买**" in t and "**在哪买：**" in t, "**看两个价：**" in t or t.startswith("**先卖")
+    away = ("它平常有多晃", "别的情况怎么办", "拿多久", "公司：", "为什么给你这套做法", "为什么等这个价", "到了价，非要先卖一半吗", "要想清楚一件事", "线为什么不放近一点", "我们试过")
+    away += ("现在什么情况",) if plan or hold or t.startswith("**长期拿") or "**真想买，这么做**" in t else ()
+    away += ("大方向", "为什么不现在买") if plan else ()
+    kp, ex, on, got = [], [], False, {}
+    for i, p in enumerate(ps):
+        m = _re.match(r"\*\*([^*]+)\*\*", p)
+        if m:
+            on = i > 0 and m[1].startswith(away)
+            got[m[1].strip("：")] = _re.sub(r"^\*\*[^*]+\*\*\s*", "", p)
+        elif p.startswith(("- **往上", "- **往下", "- **眼前")):
+            on = False
+        if on:
+            f_ = _re.search(r"\*\*过不过财报：\*\*[^\n]*", p)
+            if f_:
+                kp.append(f_[0]); p = p.replace(f_[0], "")
+            ex.append(p)
+        else:
+            kp.append(p)
+    if plan:
+        g = lambda k: next((v for a, v in got.items() if a.startswith(k)), "")
+        big = g("大方向") or g("现在什么情况")
+        w = [big.split("，反弹")[0].split("。")[0] + "。" if big else ""]
+        if "大方向没转过来" in big:
+            w.append("大方向还没转过来。")
+        if g("为什么不现在买"):
+            w.append(g("为什么不现在买"))
+        body = "\n\n".join(kp)
+        r_ = _re.search(r"\n- \*\*划不划算：\*\*[^\n]*?赚的是亏的 ([\d.]+) 倍[^\n]*", body)
+        if r_:
+            body = body.replace(r_[0], ""); w.append("等到了位置再买，赚的是亏的 %s 倍。" % r_[1]); ex.append(r_[0].strip())
+        if "等它跌回来再买：** 两段都赚" in t:
+            w.append("我们拿 2005 到 2021 年的美股试过，等它跌回来再买，两段时间都赚。")
+        w = "".join(x for x in w if x)
+        if w:
+            wt = "**为什么：** " + w
+            body = body.replace("\n\n**记住一句：**", "\n\n" + wt + "\n\n**记住一句：**", 1) if "\n\n**记住一句：**" in body else body + "\n\n" + wt
+        kp = [body]
+    return "\n\n".join(kp), "\n\n".join(x for x in ex if x.strip())
+
+
 def _acct(q, px=0):
     """V0.33.7（B-1229-16、17）：账户多大，模型自己填，三遍填了三种；用户没说也填默认的 10 万，还拿「占 31%」叫人先卖。
     改成写出处：acct 填「没说」，或一条加法「50*271+20*481+30000」，加总这里算。回来：填得对不对。"""
@@ -3209,6 +3253,22 @@ def main(data, params=None):
             return o
         if isinstance(out, dict) and not q.get("_raw") and next(iter(out), "").startswith("回答就照这个写"):
             k0 = next(iter(out)); out = {k: (v if k == k0 else _one(v)) for k, v in out.items()}
+    except Exception:
+        pass
+    try:
+        k0 = next(iter(out), "") if isinstance(out, dict) else ""
+        if str(k0).startswith("回答就照这个写") and isinstance(out[k0], str) and need in ("", "buy", "stop") and not q.get("_raw") and str(q.get("lang", "")).lower() not in ("en", "both") and not any(q.get(x) for x in ("who", "try_stop", "full")):
+            a9, b9 = _brief(out[k0])
+            if b9 and len(a9) < len(out[k0]):
+                v9 = "它平常有多晃" in b9
+                nx9 = (["→ 它平常有多晃，我拿得住吗？"] if v9 else []) + (["→ 要是一直不跌回来，怎么办？"] if "别的情况怎么办" in b9 else ["→ 这条线是怎么来的？"] if "看两个价" in a9 else [])
+                new9 = {}
+                for k, v in out.items():
+                    new9[k] = a9 if k == k0 else v
+                    if k == k0:
+                        new9["最后给这几条下一步（照抄；这段对话没给过专业版入口的，再加一条「→ 想看细一点的专业版？」）"] = "\n".join(nx9)
+                        new9["收起来的（第一次不写，也别提「还有别的」；他点了、问到了，才把对应那一段照抄）"] = b9
+                out = new9
     except Exception:
         pass
     try:
