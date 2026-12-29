@@ -1934,6 +1934,12 @@ def _if_up(full, p, lv):
         cap = float(p.get("capital") or 100000)
     except Exception:
         cap = 100000.0
+    try:                                          # V0.33.2（工单 B-1229-01）：海龟的 2 倍说的是日线的日常波动；有 5 分钟线时 a 是 4 小时的，止损窄一半、股数翻倍，同一句问两遍 20 股对 43 股
+        D_ = full.get("_D") or []
+        if len(D_) >= 15:
+            a = max(a, sum(max(D_[i]["high"], D_[i - 1]["close"]) - min(D_[i]["low"], D_[i - 1]["close"]) for i in range(len(D_) - 14, len(D_))) / 14.0)
+    except Exception:
+        pass
     if not lv or a <= 0:
         return ""
     a = 2 * a                                     # V0.30.56：只让 1 倍日常波动，苹果的止损离买价才 1.1%（工单 C-1225-70）；改成海龟原书的 2 倍

@@ -28,7 +28,7 @@ display_description: 看走势和关键价位，给带条件的进场、止损�
  "source_skill_files":["skills/xing-technical-analysis/scripts/key_levels.py"],
  "params_json":"{\"symbol\":\"TSLA\",\"need\":\"buy\",\"lang\":\"zh\",\"news\":\"<先联网查到的那一句；查了没有，填 没有>\",\"earn\":\"<下次财报日 2027-01-14；没有就删>\"}"}
 ```
-🔴 **个股先查再跑，两样同一步发**：① 平台的公司文件，翻最新 10-Q、8-K 有没有内控重大缺陷、调查、推迟申报；② 联网搜「公司名 stock news 本月 investigation filing delay lawsuit」。文件里有的就算核实过，伤到公司的事写成一句填 `news`（哪天、什么事、谁报的）。ETF、币不查。
+🔴 **个股先查再跑，两样同一步发**：① 平台的公司文件，翻最新 10-Q、8-K 有没有内控重大缺陷、调查、推迟申报；② 联网搜「公司名 stock news 本月 investigation filing delay lawsuit」。文件里有的就算核实过，伤到公司的事写成一句填 `news`（哪天、什么事、谁报的）。ETF、币不查。**财报日只查一次，查不到就不放；查新闻、文件一共不超过三次，没查到就填「没有」，马上跑程序。**
 **问个股「能不能买」（`need` 放 `buy`，不是 ETF、不是币）时，`datasets` 再加这两份，`source_skill_files` 再加 `"skills/xing-technical-analysis/scripts/fin_run.py"`**，算出来会多一行「公司」：
 ```
 {"key":"fin_TSLA","type":"financial","symbol":"TSLA","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"NetIncome","basis":"annual","period_count":4},{"metric":"DilutedEPS","basis":"annual","period_count":4}]},
@@ -48,7 +48,7 @@ display_description: 看走势和关键价位，给带条件的进场、止损�
 | `add_shares` | 他说了想再加几股（「想再加 5 股」），`need` 放 `add`，这里放 5；`shares` 还是他现在手里的股数 |
 | `in_profit` | 他说「赚了想加」却没报成本，`need` 放 `add`，这里放 `true` |
 | `lang` | 用户说中文放 `zh`，说英文放 `en` |
-| `capital` | 用户说了本金或账户有多少钱（「我有 10 万」放 100000）。和 `shares` 一起放时，这一只超过账户 25% 脚本会算出先减多少股 |
+| `capital` | 用户说了本金或账户有多少钱（「我有 10 万」放 100000）；**报过持仓和现金的，放两样加起来的总数，后面每只都放，不用默认的 10 万，也不只放剩下的现金**。和 `shares` 一起放时，这一只超过账户 25% 脚本会算出先减多少股 |
 | `shares`、`cost` | 用户说了手里有多少股、成本多少（「300 股，成本 95」）。放了以后脚本会给「持仓动作」：到哪卖多少股、剩下的止损放哪、跌破哪全走 |
 | `side` | 要指定方向时放 `long` 或 `short` |
 

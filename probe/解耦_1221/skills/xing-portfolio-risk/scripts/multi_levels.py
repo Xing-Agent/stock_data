@@ -1934,6 +1934,12 @@ def _if_up(full, p, lv):
         cap = float(p.get("capital") or 100000)
     except Exception:
         cap = 100000.0
+    try:                                          # V0.33.2（工单 B-1229-01）：海龟的 2 倍说的是日线的日常波动；有 5 分钟线时 a 是 4 小时的，止损窄一半、股数翻倍，同一句问两遍 20 股对 43 股
+        D_ = full.get("_D") or []
+        if len(D_) >= 15:
+            a = max(a, sum(max(D_[i]["high"], D_[i - 1]["close"]) - min(D_[i]["low"], D_[i - 1]["close"]) for i in range(len(D_) - 14, len(D_))) / 14.0)
+    except Exception:
+        pass
     if not lv or a <= 0:
         return ""
     a = 2 * a                                     # V0.30.56：只让 1 倍日常波动，苹果的止损离买价才 1.1%（工单 C-1225-70）；改成海龟原书的 2 倍
@@ -3949,7 +3955,7 @@ def _template(data, p):
             k_ = 6 if kind == "retire" else 4
             fst_ = cap * nb_ / 100 / k_
             if kind == "starter":
-                tail = tail.replace("分 4 次买，每月一次，每次 %s 美元" % mon(cap / 4), "股票那八成分 4 次买，每月一次，每次 %s 美元" % mon(fst_))
+                tail = tail.replace("分 4 次买，每月一次，每次 %s 美元" % mon(cap / 4), "股票那八成一共分 4 次买（这次算第一次），每月一次，每次 %s 美元" % mon(fst_))
             tail = "**大盘现在还没站稳，股票先放第一次（%s 美元）。** 后面几次等标普连着 10 天收在 200 日线上面，再按月买；短债现在就能买。\n\n**站稳以后：** " % mon(fst_) + tail.replace("，跌了照买", "").replace("；短债现在就能买", "").replace("；短债那一半现在就能买", "")
     except Exception:
         pass
@@ -4156,7 +4162,7 @@ def main(data, params=None):
                 if len(d9_) == 3:
                     c9_ = float((((_sub(data, rows[0]["symbol"]) or {}).get("market") or {}).get("bars") or [{}])[-1].get("close") or 0)
                     # V0.32.3（工单 C-1228-28）：用的是盘前价，却写成收盘价，同一天 SPY 冒出四个「收盘」
-                    say[0] += ("（按 %d 月 %d 日收盘价算。）" if c9_ and abs(float(rows[0]["price"]) / c9_ - 1) < .0002 else "（按现在的最新价算，不是收盘价；最近一个收盘是 %d 月 %d 日。）") % (int(d9_[1]), int(d9_[2]))
+                    say[0] += ("（按 %d 月 %d 日收盘价算。）" if c9_ and all(abs(float(q_["price"]) - float((((_sub(data, q_["symbol"]) or {}).get("market") or {}).get("bars") or [{}])[-1].get("close") or 0)) < .006 for q_ in rows) else "（按现在的最新价算，不是收盘价；最近一个收盘是 %d 月 %d 日。）") % (int(d9_[1]), int(d9_[2]))
             except Exception:
                 pass
             say += ["", "**留下的怎么办**"]
