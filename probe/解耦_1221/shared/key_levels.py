@@ -4380,7 +4380,7 @@ def main(data, params=None):
                 l9 = [x for x in out[k0].split("\n") if x.startswith(("- **买多少：**", "- **止损：**", "- **赚了怎么办：**", "- **在哪买：**"))]
                 if len(l9) >= 3:
                     n9_ = _re.search(r"买 (\d+) 股", "\n".join(l9))
-                    return {k0: "**%s**\n\n%s" % ("按你这笔钱，买 %s 股。" % n9_[1] if n9_ else "按你这笔钱，先不买。", "\n".join(sorted(l9, key=lambda x: 0 if "买多少" in x else 1)))}
+                    return {k0: "**%s**\n\n%s" % (("按你这笔钱，买 %s 股。" % n9_[1] + "".join("%s。" % x for x in [_re.sub(r"[，（].*", "", m9) for m9 in _re.findall(r"\*\*(?:赚了怎么办|止损)：\*\* ([^。]*)", "\n".join(l9))])) if n9_ else "按你这笔钱，先不买。", "\n".join(sorted(l9, key=lambda x: 0 if "买多少" in x else 1)))}
             a9, b9 = _brief(out[k0])
             if b9 and len(a9) < len(out[k0]):
                 v9 = "它平常有多晃" in b9
@@ -4390,7 +4390,7 @@ def main(data, params=None):
                 for k, v in out.items():
                     new9[k] = a9 if k == k0 else v
                     if k == k0:
-                        new9["最后给这几条下一步（照抄；这段对话没给过专业版入口的，再加一条「→ 想看细一点的专业版？」；这几条后面什么都不再写，查到的坏消息放在第一句下面的「先知道一件事」）"] = "\n".join(nx9)
+                        new9["最后给这几条下一步（照抄；这段对话没给过专业版入口的，再加一条「→ 想看细一点的专业版？」；这几条后面什么都不再写；「先知道一件事」上面有就照抄，上面没有就是没有，不自己补）"] = "\n".join(nx9)
                         new9["收起来的（第一次不写，也别提「还有别的」；他点了、问到了，才把对应那一段照抄）"] = b9
                 out = new9
     except Exception:
