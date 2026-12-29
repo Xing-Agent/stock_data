@@ -3135,6 +3135,37 @@ def _brief(t):
     """V0.33.33（Lin 12-29 17:17 同意）：第一份答案只留四块：现在做什么、怎么买、为什么、记住一句。别的收起来，他点了再出。止损、股数、坏消息、财报、买多了，一样不收。
     回来：短的那份，收起来的那些。"""
     ps, plan, hold = t.split("\n\n"), "**怎么买**" in t and "**在哪买：**" in t, "**看两个价：**" in t or t.startswith("**先卖")
+    if t.startswith(("**现在没有合适的买点", "**现在别买")) and "**以后怎么买，分两步**" in t:      # V0.33.36（12-29 18:01 苹果实测）：先别买的那种，也只留四块
+        keep, ex, why = [], [], ""
+        for i, p in enumerate(ps):
+            if i == 0:
+                h_ = _re.match(r"(\*\*[^*]+\*\*现价 [\d.]+(?:（[^）]*）)?。)(.*)$", p, _re.S)
+                keep.append(h_[1] if h_ else p)
+                if h_ and h_[2].strip():
+                    ex.append("**大方向：** " + h_[2].strip())
+            elif p.startswith("**现在什么情况"):
+                why = _re.sub(r"^\*\*[^*]+\*\*\s*", "", p).split("。")[0] + "。" + why; ex.append(p)
+            elif p.startswith("前面那波涨势断了"):
+                why += p
+            elif p.startswith(("**为什么：**", "**为什么不划算：**")):
+                why += _re.sub(r"^\*\*[^*]+\*\*\s*", "", p)
+            elif p.startswith(("**什么时候再看", "**已经拿着的", "**大方向", "**它平常有多晃", "**公司：")):
+                ex.append(p)
+            elif "**以后怎么买，分两步**" in p:
+                r_ = _re.search(r"\n- \*\*划不划算：\*\*[^\n]*", p)
+                if r_:
+                    p = p.replace(r_[0], ""); ex.append(r_[0].strip())
+                keep.append(p)
+            elif p.startswith("**记住一句") and why:
+                keep += ["**为什么：** " + why, p]; why = ""
+            else:
+                keep.append(p)
+        if why:
+            keep.append("**为什么：** " + why)
+        u_ = _re.search(r"先等它转强：\*\* 收盘涨过 ([\d.]+)", t)
+        if u_:                                    # 第一行就让人知道在等什么（B-1229-26）
+            keep[0] = _re.sub(r"^\*\*[^*]+\*\*", "**现在先不买，等它收盘涨过 %s 再说。**" % u_[1], keep[0])
+        return "\n\n".join(keep), "\n\n".join(ex)
     away = ("留多少，差在哪", "它平常有多晃", "别的情况怎么办", "拿多久", "公司：", "为什么给你这套做法", "为什么等这个价", "到了价，非要先卖一半吗", "要想清楚一件事", "线为什么不放近一点", "我们试过")
     away += ("现在什么情况",) if plan or hold or t.startswith("**长期拿") or "**真想买，这么做**" in t else ()
     away += ("大方向", "为什么不现在买") if plan else ()
@@ -3275,7 +3306,8 @@ def main(data, params=None):
             a9, b9 = _brief(out[k0])
             if b9 and len(a9) < len(out[k0]):
                 v9 = "它平常有多晃" in b9
-                nx9 = (["→ 它平常有多晃，我拿得住吗？"] if v9 else []) + (["→ 要是一直不跌回来，怎么办？"] if "别的情况怎么办" in b9 else ["→ 这条线是怎么来的？"] if "看两个价" in a9 else [])
+                u9 = _re.match(r"\*\*现在先不买，等它收盘涨过 ([\d.]+)", a9)
+                nx9 = (["→ 涨过 %s 提醒我" % u9[1]] if u9 else []) + (["→ 它平常有多晃，我拿得住吗？"] if v9 else []) + (["→ 要是一直不跌回来，怎么办？"] if "别的情况怎么办" in b9 else ["→ 这条线是怎么来的？"] if "看两个价" in a9 else [])
                 new9 = {}
                 for k, v in out.items():
                     new9[k] = a9 if k == k0 else v
