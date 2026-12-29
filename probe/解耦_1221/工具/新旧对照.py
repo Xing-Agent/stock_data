@@ -28,8 +28,8 @@ def cmp_(name, which, d, p):
 for sd in range(1, 41):
     d = series(sd, random.Random(sd).uniform(-.004, .004), 300); i = m5(d); px = d[-1]["close"]
     D = {"market": {"symbol": "N", "bars": d}, "intraday": {"symbol": "N", "bars": i}, "bench": {"symbol": "SPY", "bars": up}}
-    for nd in ("buy", "stop", "add", "levels", "stage"): cmp_(nd, "k", D, {"symbol": "N", "need": nd, "lang": "zh"})
-    for r in (.8, 1.1): cmp_("stop 带成本", "k", D, {"symbol": "N", "need": "stop", "lang": "zh", "shares": 100, "cost": round(px*r, 2)})
+    for nd in ("buy", "stop", "add", "levels", "stage"): cmp_(nd, "k", D, {"symbol": "N", "need": nd, "lang": "zh", "news": "没有"})
+    for r in (.8, 1.1): cmp_("stop 带成本", "k", D, {"symbol": "N", "need": "stop", "lang": "zh", "news": "没有", "shares": 100, "cost": round(px*r, 2)})
     cmp_("buy 英文", "k", D, {"symbol": "N", "need": "buy", "lang": "en"})
     e = series(sd+500, random.Random(sd+9).uniform(-.003, .004), 300)
     cmp_("两只比", "m", {"market_A": {"symbol": "A", "bars": d}, "market_B": {"symbol": "B", "bars": e}, "bench": {"symbol": "SPY", "bars": up}}, {"symbols": ["A", "B"], "lang": "zh"})

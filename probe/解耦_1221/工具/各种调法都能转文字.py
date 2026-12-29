@@ -27,7 +27,7 @@ def find(o,p=''):
 for prm in [dict(shares=100,cost=120),dict(cost=120),dict(cost=120,shares=100,need='stop'),dict(cost=600,shares=100),dict(cost=120,shares=100,need='buy'),dict(cost=120,shares=100,need='add'),dict(need='buy')]:
     data=dict(market=dict(bars=[dict(x) for x in m],actions=[],symbol='NVDA',latest_price=140.86,latest_at='2026-12-24T21:59:59+00:00',price_phase='post'),intraday=dict(bars=[dict(x) for x in fv],interval='5min'),bench=dict(bars=mk(2,740)))
     try:
-        r=k.main(data,dict(prm,symbol='NVDA',lang='zh'))
+        r=k.main(data,dict(prm,symbol='NVDA',lang='zh',checked=True))
         try: json.dumps(r); e='ok'
         except Exception as x: e=str(x)+' '+str(find(r)[:4]); bad=1
         if isinstance(r,dict) and r.get('error'): e='ERR '+str(r)[:160]; bad=1

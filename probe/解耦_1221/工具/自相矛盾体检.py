@@ -16,11 +16,11 @@ for sd in range(1, N + 1):
     d = series(sd, random.Random(sd).uniform(-.002, .003), 300); px = d[-1]["close"]
     D = {"market": {"symbol": "N", "bars": d}, "intraday": {"symbol": "N", "bars": m5(d)}}
     def run(**p):                                 # 12-25 晚：一处括号写错，33/59 整份回答没了，程序只是悄悄退回一堆原始数，体检照样报全过
-        r = RAW(json.loads(json.dumps(D, default=str)), dict(p, symbol="N", lang="zh")); k = str(next(iter(r)))
+        r = RAW(json.loads(json.dumps(D, default=str)), dict(p, symbol="N", lang="zh", checked=True)); k = str(next(iter(r)))
         chk("整份回答在，没掉", "照这个写" in k or "照抄" in k, sd, (p, k[:12])); chk("没有漏填的记号", "@@" not in json.dumps(r, ensure_ascii=False), sd, p)
         return one(r)
     for w in ({"who": "retire"}, {"weight_pct": 60}):   # 12-25 晚：退休、重仓的那份写好了，后面又把短线计划放回去
-        r9 = RAW(json.loads(json.dumps(D, default=str)), dict(w, symbol="N", lang="zh", need="buy")); s9 = json.dumps(r9, ensure_ascii=False)
+        r9 = RAW(json.loads(json.dumps(D, default=str)), dict(w, symbol="N", lang="zh", checked=True, need="buy")); s9 = json.dumps(r9, ensure_ascii=False)
         chk("退休、重仓：结果里没有短线买入计划", "chart_plan" not in r9 and "先卖一半，剩下的把止损提到你的买入价" not in s9 and "1 小时" not in s9, sd, w)
     if sd <= 5:                                       # 12-26：VTI 被叫去「等下一季财报」、收购票照给买点、报价比收盘多两位小数变成 40.01.01
         for f9, w9 in (("VTI", "need"), ("QQQ", "need"), ("XLK", "need")):
