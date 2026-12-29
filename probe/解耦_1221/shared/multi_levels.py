@@ -3506,7 +3506,7 @@ def _a9_新闻财报波动(S):
                         if 0 < dd9 <= 21:
                             add9.append("**快出财报了：** %d 月 %d 日，还有 %d 天。那天它可能一开盘就跳过止损，会比算的多亏。" % (int(em9[2]), int(em9[3]), dd9) + ("离财报三天以内才买的，股数再减一半。" if S.need in ("", "buy", "add") else ("%d 股跳空跌一成，就是约 %s 美元，受不了就提前少留一点。" % (n9, _m0(n9 * px9 * .1)) if n9 else "")))
                     c9 = S.hold.get("成本") or S.p.get("cost") if S.hold else None
-                    if S.need == "stop" and c9 and n9 >= 4 and px9 < float(c9) * .9 and "卖掉一半" not in S.out[kp_] and "先卖一半" not in S.out[kp_].split("\n\n")[0]:
+                    if S.need == "stop" and c9 and n9 >= 4 and px9 < float(c9) * .9 and not (S.hold or {}).get("占账户比例") and "卖掉一半" not in S.out[kp_] and "先卖一半" not in S.out[kp_].split("\n\n")[0]:
                         h9 = n9 // 2
                         add9.append("**留多少，差在哪**\n\n| 手里留 | 再跌一成 | 涨回一成 |\n|---|---|---|\n" + "\n".join("| %d 股 | 少约 %s 美元 | 多约 %s 美元 |" % (q9, _m0(q9 * px9 * .1), _m0(q9 * px9 * .1)) for q9 in (n9, n9 - h9)))
                     if S.swing_ and S.need in ("", "buy") and not S.hold and "**止损：**" in S.out[kp_]:
@@ -3751,6 +3751,40 @@ _GATE = True
 _main_gate = main
 
 
+def _acct(q, px=0):
+    """V0.33.7（B-1229-16、17）：账户多大，模型自己填，三遍填了三种；用户没说也填默认的 10 万，还拿「占 31%」叫人先卖。
+    改成写出处：acct 填「没说」，或一条加法「50*271+20*481+30000」，加总这里算。回来：填得对不对。"""
+    a = q.pop("acct", None)
+    n = float(q.get("shares") or 0)
+    if a in (None, ""):
+        if n > 0 and float(q.get("capital") or 0) == 100000:      # 没写出处、又正好等于默认数：当他没说
+            q.pop("capital")
+        return False
+    if _re.search(r"没|无|默认|不知道|unknown|none", str(a), _re.I):
+        q.pop("capital", None); q.pop("account_value", None)
+        return True
+    t = _re.sub(r"[,，$\s]|美元|美金|元|股", "", str(a)).replace("×", "*").replace("＋", "+").split("=")[0]
+    t = _re.sub(r"(\d+(?:\.\d+)?)万", lambda m: "%.2f" % (float(m.group(1)) * 1e4), t)
+    if not _re.fullmatch(r"\d+(?:\.\d+)?(?:[*+]\d+(?:\.\d+)?)*", t):
+        return False
+    v = 0.0
+    for part in t.split("+"):
+        m = 1.0
+        for x in part.split("*"):
+            m *= float(x)
+        v += m
+    if v <= 0:
+        return False
+    if n > 0 and px and "+" not in t and abs(v / (n * px) - 1) < .1:      # 只把手里这一只当成整个账户：等于没说
+        q.pop("capital", None); q.pop("account_value", None)
+        return True
+    if q.get("cash") not in (None, "") and str(q.get("need") or "") == "add":
+        return True
+    q["capital"] = float(round(v, -2)) if v >= 10000 else round(v)
+    q.pop("account_value", None)
+    return True
+
+
 def main(data, params=None):
     miss = False
     try:
@@ -3766,9 +3800,15 @@ def main(data, params=None):
             return {"🔴 先别回答，还差一份数据": "少了 5 分钟线，算出来会换成另一套计划，同一只票前后对不上。照模板把 market、intraday、bench 三份一起放进 datasets 再调一次；不要用 get_market_data 取回来的行情代替，那份是复权的。平台说 5 分钟线取不到，先换 1h；还取不到，才在 params_json 里加 \"daily_only\":true 再调。"}
         # V0.33.0：没先查新闻就算，计划里会印一句「我这次没查」，结尾又说查到了，财报日也丢在外面（摩根大通，12-29 两遍都这样）
         ck_ = str(q.pop("checked", "")).lower() in ("1", "true", "yes")
-        if _GATE and not ck_ and "news" not in q and not q.get("_raw") and need in ("", "buy", "stop", "add") and str(q.get("lang", "")).lower() not in ("en", "both") and s not in _BROAD9 | _BOND9 | _LEV9 and infer_kind(q) != "etf" and s not in ("BTC", "ETH") and str(q.get("asset_type", "")).lower() != "crypto" and (d.get("market") or {}).get("bars"):
-            return {"🔴 先别回答，还差一步": "没带 news。把查到的伤到这家公司的事写成一句放进 news（哪天、什么事、谁说的；这段对话里讲过了、或者真没有，就填「没有」），查到的下次财报日放进 earn（像 2027-01-14，没有就不放），再原样调一次。实在没法查，加 \"checked\":true 再调。"}
-        params = dict(q) if (only or ck_) else params
+        bars_ = (d.get("market") or {}).get("bars") or []
+        had_ = "acct" in q
+        ac_ = _acct(q, float((bars_[-1] or {}).get("close") or 0) if bars_ else 0)
+        if _GATE and not ck_ and ("news" not in q or not ac_) and not q.get("_raw") and need in ("", "buy", "stop", "add") and str(q.get("lang", "")).lower() not in ("en", "both") and s not in _BROAD9 | _BOND9 | _LEV9 and infer_kind(q) != "etf" and s not in ("BTC", "ETH") and str(q.get("asset_type", "")).lower() != "crypto" and (d.get("market") or {}).get("bars"):
+            w_ = [] if ac_ else [("acct 没看懂。" if had_ else "没带 acct。") + "翻一遍这段对话：用户说过账户或本金有多少钱，acct 填那个数；报过几只持仓和现金，填一条加法，股数乘现价再加现金，一样都不能少，像 \"50*271+20*481+30000\"，不用自己加；都没说，或者只报了这一只，填「没说」。别拿 10 万当他的钱。"]
+            if "news" not in q:
+                w_.append("没带 news。把查到的伤到这家公司的事写成一句放进 news（哪天、什么事、谁说的；这段对话里讲过了、或者真没有，就填「没有」），查到的下次财报日放进 earn（像 2027-01-14，没有就不放），实在没法查，加 \"checked\":true。")
+            return {"🔴 先别回答，还差一步": "".join(w_) + "补上以后，别的不动，再调一次。"}
+        params = dict(q)
     except Exception:
         miss = False
     out = _main_gate(data, params)
