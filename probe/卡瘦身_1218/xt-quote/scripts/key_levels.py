@@ -1814,7 +1814,7 @@ def _why_way(full, coin=False):
     if "一路跌下来" in _say_trend(full) and "往下" not in w:      # V0.33.10：谷歌上面说「一路跌下来」，这里又说「横着走」，自己打自己
         w = "还没从那波大跌里缓过来，最近在横着走，没有明显方向"
     r = "2 到 7" if "往上" in w else "3 到 6" if "往下" in w else "2 到 7"
-    who = "你想做几天到几周" if full.get("_swing") else "你没说拿多久，先按几周到几个月"
+    who = "你想拿几周到几个月" if full.get("_swing") == "几周到几个月" else "你想做几天到几周" if full.get("_swing") else "你没说拿多久，先按几周到几个月"
     return ("**为什么给你这套做法：** %s，它现在%s。几种买法，我们都拿 2005 到 2021 年的美股试过：\n"
             "- **冲过去就追：** 平均小亏。\n- **跌深了去抄底：** 两段都没赚到钱。\n"
             "- **等它跌回来再买：** 两段都赚，一共两万六千多笔，十笔里赚五笔左右。像它这样%s的票，每冒 100 美元的险，平均赚 %s 美元。\n\n所以给你第三种。赚得不多，靠的是每笔都守规矩。%s"
@@ -3085,6 +3085,70 @@ def _dayatr(D_, fb=0):
         return fb
 
 
+def _hold_line(S):
+    """手里这只，现在看的那条走人的线。做几天到两周的用近的，别的用远的。"""
+    h = S.hold; dn = h.get("往下") or {}
+    if h.get("按哪一套"):
+        return float(h["止损（那一套的）"])
+    if S.swing_ and not S.mon_ and h.get("近的那条"):
+        return float(h["近的那条"]["价"])
+    return float(dn.get("收盘跌破") or (_first(dn, "第二道") or {}).get("收盘跌破") or dn["第一道（保护线）"]["收盘跌破"])
+
+
+def _too_big(S):
+    """V0.33.18：忍不住追进去、买多了，原来不提醒（12-29 自测：5 万美元买 20 股英伟达，碰到止损亏 355，是账户的 0.7%）。"""
+    try:
+        h, cap = S.hold, float(S.p.get("capital") or 0)
+        c, n, px = float(h.get("成本") or h.get("买入价") or 0), int(h["股数"]), float(h["现价"])
+        if cap <= 0 or c <= 0 or n < 2 or S.long_ or S.coin or h.get("占账户比例") or h.get("_long") or px > c * 1.05 or _sym9(S.p) in _BROAD9 | _BOND9:
+            return ""
+        ln = _hold_line(S); los = (c - ln) * n
+        if ln >= min(c, px) or los < .0065 * cap:
+            return ""
+        ok = max(1, int(.005 * cap / (c - ln)))
+        if ok >= n:
+            return ""
+        t = "**这笔买得多了点：** 真跌到 %s，大约亏 %s 美元，是你账户的 %.1f%%。一笔最多亏 0.5%% 比较稳，也就是 %d 股。" % (r2(ln), _m0(los), los / cap * 100, ok)
+        return t + "不用慌着卖，涨上去先卖一半，自然就减下来了。想睡得踏实，现在先卖 %d 股也行。" % min(n - ok, n // 2) + "下一笔，先算股数再买。"
+    except Exception:
+        return ""
+
+
+def _try_stop(S, v):
+    """V0.33.18：「我想把止损改成跌 8% 就走，好不好」。原来拿这一只十年里的两笔成绩来答，等于没答。改成拿他手里这一笔，两条线并排算。"""
+    try:
+        h = S.hold; n, px = int(h["股数"]), float(h["现价"]); c = float(h.get("成本") or h.get("买入价") or px)
+        t = str(v).strip().replace("％", "%"); x = float(_re.sub(r"[^\d.]", "", t))
+        if "%" in t or x < 1:
+            x = x * 100 if x < 1 and "%" not in t else x
+            u, nm = c * (1 - x / 100.0), "跌 %g%% 就走" % x
+        else:
+            u, nm = x, "跌到 %s 就走" % r2(x)
+        ln = _hold_line(S); a = _dayatr(_dbars(S.data)); 
+        if not a or u <= 0:
+            return ""
+        lo = lambda p: ("亏约 %s 美元" if p < c else "赚约 %s 美元") % _m0(abs(c - p) * n)
+        dy = lambda p: "%.1f 天" % ((px - p) / a) if p < px else "已经到了"
+        if u >= px:
+            hd = "**按「%s」，这笔现在就该卖了。**线在 %s，现价 %s。" % (nm, r2(u), r2(px))
+        elif abs(u - ln) < .35 * a:
+            hd = "**可以，两条线差不多，用哪条都行。**你的是 %s，我给的是 %s。" % (r2(u), r2(ln))
+        elif u > ln:
+            hd = "**可以改，但我更建议守住 %s，少拿几股。**「%s」是 %s，离现在太近。" % (r2(ln), nm, r2(u)) if (px - u) / a < 2 else "**可以改。「%s」就是 %s，早一点走，亏得少一点，被晃出去的机会多一点。**" % (nm, r2(u))
+        else:
+            hd = "**别改，还是守 %s。**「%s」要到 %s 才卖，比我给的线还低，错了会多亏。" % (r2(ln), nm, r2(u))
+        q = "\n".join([hd, "", "**你这 %d 股，两条线差在哪**" % n, "", "| | %s | 我给的线 |" % nm, "|---|---|---|",
+                       "| 卖出价 | %s | %s |" % (r2(u), r2(ln)), "| 到那里 | %s | %s |" % (lo(u), lo(ln)), "| 离现价，等于它平常晃几天 | %s | %s |" % (dy(u), dy(ln)), ""])
+        q += "\n**为什么：** 它平常一天晃 %s 美元左右。%s我给的线，是它前面跌到那里就停住的地方，跌破了才说明看错。" % (r2(a), "「%s」是按你的买价算的，可市场不知道你多少钱买的。" % nm if "%" in nm else "")
+        if u > ln and u < px and c > ln:
+            m = max(1, int(n * (c - u) / (c - ln))) if c > u else 0
+            if 0 < m < n:
+                q += "\n\n**想亏得少，还有个更好的办法：** 线不动，少拿几股。留 %d 股、守 %s，错了也只亏约 %s 美元，和你那条一样多，还不容易被晃出去。" % (m, r2(ln), _m0((c - ln) * m))
+        return q + "\n\n**我们试过（2005 到 2021 年的美股）：** 碰到止损那天，一半多收盘又回到了上面。所以别贴太近；放远一点、股数少一点，亏的钱一样多。\n\n**记住一句：** 止损放在你看错的地方，不是放在你怕疼的地方。"
+    except Exception:
+        return ""
+
+
 def _a2_做空(S):
     try:                                      # v0.28：拿着空单（short_cost）：程序直接判保护线破没破（《1470》B：TQQQ 空单早破线却说「算不出止损」）
         if S.short_cost not in (None, ""):
@@ -3560,7 +3624,11 @@ def _a9_新闻财报波动(S):
                     if S.hold and not (S.p.get("capital") or S.p.get("account_value") or S.wp_ not in (None, "")) and not S.hold.get("占账户比例") and hd9.startswith(("**先拿着", "**先别急着割")) and "四分之一" not in hd9:
                         S.out[kp_] = S.out[kp_].replace(hd9, hd9 + "\n\n**先对一下它占你多少钱：** 不到账户的四分之一，照下面做；超过了，先减到四分之一，剩下的再照下面做。告诉我账户一共多少钱，我直接算出先卖几股。", 1)
                     if S.swing_ and S.need in ("", "buy") and not S.hold and "**止损：**" in S.out[kp_]:
-                        add9.insert(0, "**拿多久：** 几天到几周。买进以后，15 个交易日还没涨到先卖一半的价，就走，不管赚亏。我们测的时候就是这么定的。" + (("**过不过财报：** %d 月 %d 日@@出财报。前一天还没涨到先卖一半的价，就先走；已经卖过一半的，剩下的可以留。财报那天可能一开盘就跳过止损。" % (int(em9[2]), int(em9[3]))).replace("@@", "" if S.eok_ else "前后（公司还没正式公布，可能差几天）") if em9 and 0 < dd9 <= 60 else ""))      # 工单 B-1229-14；15 天出自《1641》
+                        add9.insert(0, ("**拿多久：** 几周到几个月都行。先卖一半以后，剩下的不看日子，只看止损。" if S.mon_ else "**拿多久：** 几天到几周。买进以后，15 个交易日还没涨到先卖一半的价，就走，不管赚亏。我们测的时候就是这么定的。") + (("**过不过财报：** %d 月 %d 日@@出财报。前一天还没涨到先卖一半的价，就先走；已经卖过一半的，剩下的可以留。财报那天可能一开盘就跳过止损。" % (int(em9[2]), int(em9[3]))).replace("@@", "" if S.eok_ else "前后（公司还没正式公布，可能差几天）") if em9 and 0 < dd9 <= 60 else ""))      # 工单 B-1229-14；15 天出自《1641》
+                    if S.hold and _too_big(S):
+                        add9.insert(0, _too_big(S))
+                    if S.hold and S.ts_ not in (None, "") and _try_stop(S, S.ts_):
+                        S.out[kp_], add9 = _try_stop(S, S.ts_), []
                     if add9:
                         pa9 = S.out[kp_].split("\n\n")
                         S.k9 = next((i for i, x in enumerate(pa9) if x.startswith(("**它平常有多晃", "**为什么", "**记住一句"))), len(pa9))
@@ -3602,7 +3670,9 @@ def main(data, params=None):
             S.need = "buy"
         hz_ = str(S.p.pop("horizon", "")).lower()
         S.long_ = hz_ in ("long", "长期")
-        S.swing_ = hz_ in ("short", "swing", "短线", "波段")
+        S.mon_ = hz_ in ("months", "month", "几个月")      # V0.33.18：他说了「能拿几个月」，还写「你没说拿多久」
+        S.swing_ = S.mon_ or hz_ in ("short", "swing", "短线", "波段")
+        S.ts_ = S.p.pop("try_stop", None)
         S.dy_ = _div_yield(S.data) if not hz_ and S.need in ("", "buy") and S.p.get("shares") in (None, "") and S.p.get("cost") in (None, "") and not S.stage_ and not S.p.get("_raw") else 0
         if not hz_ and S.need in ("", "buy") and _sym9(S.p) in _BROAD9 | _BOND9 and S.p.get("shares") in (None, "") and S.p.get("cost") in (None, "") and not S.stage_ and not S.p.get("_raw"):
             S.long_ = True                          # V0.30.53：只问「VTI 能买吗」没人会传长期，落进了短线那套（《1620附》十，新测试-1 的改法）
@@ -3661,7 +3731,7 @@ def main(data, params=None):
         S.full["_by_plan"] = str(S.p.get("by_plan", "")).lower() in ("1", "true", "yes")
         S.full["_近线"] = (lambda ln, lp_: _near_line(S.data, S.full, ln, lp_)) if not S.coin else None
         S.full["_D"] = [] if S.coin else _dbars(S.data)
-        S.full["_swing"] = S.swing_
+        S.full["_swing"] = "几周到几个月" if S.mon_ else S.swing_
         S.full["_long"], S.full["_win"] = S.long_ and not S.coin, win_p
         S.full["_sym9"] = _sym9(S.p)
         S.full["_dy9"] = _div_yield(S.data) >= .3      # V0.30.58：特斯拉没有分红，也叫人「分红被砍就重新看」（工单 B-1226-09）
