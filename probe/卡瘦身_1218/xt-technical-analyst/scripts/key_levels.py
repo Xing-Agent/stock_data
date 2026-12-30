@@ -4038,7 +4038,7 @@ def _pro2(data, q, lite=False):
         up9, dn9_ = (A["tg"] / px - 1) * 100, (1 - A["sl"] / px) * 100
         now.append("- **不做多：** " + ("还没转强，要先涨过 %s。" % r2(A["e"]) if A["wait"] else "现在追，往上到 %s 只有 %.1f%%，往下到止损要跌 %.1f%%，不划算。" % (A["tg"], up9, dn9_) if 0 < up9 < 1.5 * dn9_ else "现在追，已经过了第一目标。" if up9 <= 0 else "还没跌到好位置，等 %s。" % A["zone"] if px > A["e"] else "到位置了，但还没看到跌不动的样子。"))
     if B:
-        now.append("- **不做空：** " + ("还没冲过前高 %s，这时候做空，容易先被它冲一下打出去。" % r2(B["e"]) if sfp else "还没反弹到 %s，现在追空，止损太远。" % B["zone"] if px < B["e"] else "到位置了，但还没看到涨不动的样子。"))
+        now.append("- **不做空：** " + ("还没冲过前高 %s。这时候做空，它要是先涨一下，你会先亏，还可能碰到止损。" % r2(B["e"]) if sfp else "还没反弹到 %s，现在追空，止损太远。" % B["zone"] if px < B["e"] else "到位置了，但还没看到涨不动的样子。"))
     if now:
         o += ["", "**现在为什么都不动手**"] + now
     ml9 = 0 if cn9 else _max_loss(q)
