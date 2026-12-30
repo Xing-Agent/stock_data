@@ -31,7 +31,7 @@ description: 按条件选股（瘦版试验）。用户给了明确的数字条�
 > **怎么拿：** 这几只先研究。真要照这种办法拿，得买一篮子二三十只，每只差不多一样多，单只别超过 5%，一年换一次。
 > **最惨会怎样：** 过去这类办法最惨跌过一半多，熬不住就少放点。
 
-他说拿几个月的强势股，「怎么拿」换成：「**怎么拿：** 最多拿半年。涨到第一个目标先卖一半，剩下的止损提到买入价，满半年就换。这套我们试过，2005～2014、2015～2021 两段都站得住；可只追涨得最猛的那一成，反而变差。大盘收盘跌破 200 日线，就先不开新的。同一个行业最多两只，药、生物科技、医疗设备合起来最多一只，出一个消息就能跌一大截。」他要稳、吃分红、能长拿的，「怎么拿」换成：「**怎么拿：** 挑三到五只分开放，一只最多放四分之一，分三次买。」
+他说拿几个月的强势股，「怎么拿」换成：「**怎么拿：** 最多拿半年。涨到第一个目标先卖一半，剩下的止损提到买入价，满半年就换。这套我们试过，2005～2014、2015～2021 两段都站得住；可只追涨得最猛的那一成，反而变差。大盘没站稳的时候，股数减半。同一个行业最多两只，药、生物科技、医疗设备合起来最多一只，出一个消息就能跌一大截。」他要稳、吃分红、能长拿的，「怎么拿」换成：「**怎么拿：** 挑三到五只分开放，一只最多放四分之一，分三次买。」
 
 用户说的是偏好不是数字（「便宜的」「好公司」），**直接照下表换成条件，不再去读别的卡**：
 
@@ -39,7 +39,7 @@ description: 按条件选股（瘦版试验）。用户给了明确的数字条�
 |---|---|
 | 便宜、低估 | 市盈率 < 25，自由现金流为正 |
 | 增长快、在增长 | 最近 12 个月营收同比 > 15%，净利润为正 |
-| 🔴 **想买长得快、明年能涨的（「快速增长的科技股」「成长股，回报好一点」「推荐股票和策略」）** | **这套叫「强势成长」，是单边策略。** **`screen_stocks` 照抄这一份，一个字不改，不先查指标目录、不加载策略回测：** `{"spec":{"conditions":[{"left":{"kind":"financial","metric":"revenue_growth_yoy","basis":"ttm"},"op":"gt","right":0.15},{"left":{"kind":"financial","metric":"NetIncome","basis":"ttm"},"op":"gt","right":0},{"left":{"kind":"technical","metric":"close"},"op":"gt","right":{"kind":"technical","metric":"ma","period":50}},{"left":{"kind":"technical","metric":"close"},"op":"gt","right":{"kind":"technical","metric":"ma","period":200}},{"left":{"kind":"technical","metric":"return","period":120},"op":"gt","right":0},{"left":{"kind":"technical","metric":"return","period":120},"op":"lt","right":1}]},"sort_by_condition":5,"ascending":false,"limit":40}`。按涨幅从高到低。**科技的，按返回的先后一行一行对这张单子，在单子里的就收，收满 3 只停；不在的跳过，不自己判断、不换顺序：** AAOI AAPL ACIW ACLS ACMR ACN ADBE ADI ADSK AEIS AGYS AKAM ALAB ALGM ALRM AMAT AMBA AMD AMKR ANET APLD APP APPF APPN ARM ASML ASX AVGO AVPT AXTI BB BIDU BL BOX BRZE BSY CAMT CDNS CDW CFLT CHKP CIEN CLS COHR CRDO CRM CRUS CRWD CRWV CSCO CTSH CVLT CWAN CYBR DBX DDOG DELL DIOD DOCN DOCU DT DUOL ENTG EPAM ESTC FFIV FICO FN FORM FROG FRSH FSLY FTNT GDDY GEN GFS GLBE GOOG GOOGL GTLB GWRE HPE HPQ HUBS IBM INFY INTA INTC INTU IONQ IOT JBL KEYS KLAC KLIC KVYO LITE LOGI LRCX LSCC MCHP MDB META MGNI MKSI MNDY MPWR MRVL MSFT MSI MSTR MTSI MU MXL NBIS NET NICE NOW NTAP NTNX NTSK NVDA NVMI NXPI OKTA ON ONTO ORCL P PANW PATH PCOR PCTY PEGA PI PINS PLTR PLXS PSTG PTC PYCR QBTS QCOM QLYS QRVO QTWO RBLX RBRK RDDT RGTI RMBS RNG S SAIL SANM SAP SHOP SITM SMCI SMTC SNAP SNDK SNOW SNPS SPSC STM STX SWKS TEAM TENB TER TOST TSEM TSM TTAN TTD TTMI TWLO TXN TYL U UI UMC VIAV VRNS VRSN WDAY WDC WIX WK YOU ZETA ZM ZS。不够 3 只，先去掉「50 日均线上方」。**第一行就说策略叫什么，再点名先看哪只；名单上面用三句讲清：** ① 长得快：用来圈范围，光看这一条，我们试过，没看出能多赚；② 够强：只留最近半年走得强的，这一步我们拿 2005～2021 年的美股测过，两段都比随便挑好；③ 等跌回来再买，也测过，两段都好。三步合起来还没单独测，说一句就行。「怎么拿」用「最多拿半年」那一份 |
+| 🔴 **想买长得快、明年能涨的（「快速增长的科技股」「成长股，回报好一点」「推荐股票和策略」）** | **这套叫「强势成长」，是单边策略。** **`screen_stocks` 照抄这一份，一个字不改，不先查指标目录、不加载策略回测：** `{"spec":{"conditions":[{"left":{"kind":"financial","metric":"revenue_growth_yoy","basis":"ttm"},"op":"gt","right":0.15},{"left":{"kind":"financial","metric":"NetIncome","basis":"ttm"},"op":"gt","right":0},{"left":{"kind":"technical","metric":"close"},"op":"gt","right":{"kind":"technical","metric":"ma","period":50}},{"left":{"kind":"technical","metric":"close"},"op":"gt","right":{"kind":"technical","metric":"ma","period":200}},{"left":{"kind":"technical","metric":"return","period":120},"op":"gt","right":0},{"left":{"kind":"technical","metric":"return","period":120},"op":"lt","right":1}]},"sort_by_condition":5,"ascending":false,"limit":40}`。按涨幅从高到低。**科技的，按返回的先后一行一行对这张单子，在单子里的就收，收满 3 只停；不在的跳过，不自己判断、不换顺序：** AAOI AAPL ACIW ACLS ACMR ACN ADBE ADI ADSK AEIS AGYS AKAM ALAB ALGM ALRM AMAT AMBA AMD AMKR ANET APLD APP APPF APPN ARM ASML ASX AVGO AVPT AXTI BB BIDU BL BOX BRZE BSY CAMT CDNS CDW CFLT CHKP CIEN CLS COHR CRDO CRM CRUS CRWD CRWV CSCO CTSH CVLT CWAN CYBR DBX DDOG DELL DIOD DOCN DOCU DT DUOL ENTG EPAM ESTC FFIV FICO FN FORM FROG FRSH FSLY FTNT GDDY GEN GFS GLBE GOOG GOOGL GTLB GWRE HPE HPQ HUBS IBM INFY INTA INTC INTU IONQ IOT JBL KEYS KLAC KLIC KVYO LITE LOGI LRCX LSCC MCHP MDB META MGNI MKSI MNDY MPWR MRVL MSFT MSI MSTR MTSI MU MXL NBIS NET NICE NOW NTAP NTNX NTSK NVDA NVMI NXPI OKTA ON ONTO ORCL P PANW PATH PCOR PCTY PEGA PI PINS PLTR PLXS PSTG PTC PYCR QBTS QCOM QLYS QRVO QTWO RBLX RBRK RDDT RGTI RMBS RNG S SAIL SANM SAP SHOP SITM SMCI SMTC SNAP SNDK SNOW SNPS SPSC STM STX SWKS TEAM TENB TER TOST TSEM TSM TTAN TTD TTMI TWLO TXN TYL U UI UMC VIAV VRNS VRSN WDAY WDC WIX WK YOU ZETA ZM ZS。不够 3 只，先去掉「50 日均线上方」。**开头照这个写，括号里的由你填，别的字不改，不出现「均线」「120 日」「圈范围」：**「**先看（代码），等它跌到（买入区上沿）以下、站住了再买，现在不追。** 这套叫「强势成长」，就三步：① **挑公司：** 生意一年多做了 15% 以上，而且在赚钱。② **看股价：** 最近半年一直在往上走，但还没涨疯。③ **等便宜一点：** 不追，等它跌回来、站住了再买。**管用吗：** 后两步我们拿 2005～2021 年的美股各试过，都站得住；第一步只用来挑好公司，光看它没多赚；三步合起来还没试过。」他问细节再报数。P 是 Everpure，就是原来的 Pure Storage，做数据存储。「怎么拿」用「最多拿半年」那一份 |
 | 最近强、走势好、某个行业里最强的 | **一定调筛选工具，不拿网上的涨幅榜、年内涨幅顶替**；筛不了行业，就先按涨幅筛出 20 只，再挑是这个行业的，说明一句。收盘在 50 日和 200 日均线上方，按过去 120 天涨幅排，**涨幅只要 0%～100% 的**，涨了一倍以上的跳过，说明一句「涨疯了的先跳过」。答案里带一句我们试过的（2005～2021）：挑半年涨幅前两成，比不挑的好；只追最前面那一成，反而变差 |
 | 大公司、龙头 | 市值 100 亿美元以上；筛选工具没有市值条件就用最近 12 个月营收 > 50 亿美元代替，并说一句 |
 | 又便宜又在涨 | 五条，次序别动：市盈率 < 25、最近 12 个月自由现金流为正、收盘在 50 日均线上方、收盘在 200 日均线上方、过去 120 天涨幅 > 0（`sort_by_condition` 填 5，`ascending` 填 false，才排得成涨幅从高到低）。「怎么拿」只用上面「一年换一次」那句，不写半年 |
@@ -95,7 +95,7 @@ description: 按条件选股（瘦版试验）。用户给了明确的数字条�
 
 ## 二、回答不能漏的
 
-- **名单上面加一句：「下面系统自带的那张筛选卡是全市场的结果，我按公司业务只挑了 ×× 类。」**（他没限行业就不写）名单排成一张表，一只一行：股票、做什么的（几个字）、他关心的那一两个数（表头写财报期）、最要小心什么（几个字）。不再一只写一段。
+- **名单上面加一句：「下面系统自带的那张筛选卡是全市场的结果，我按公司业务只挑了 ×× 类。」**（他没限行业就不写）名单排成一张表，一只一行：股票、做什么的（几个字，**认不准的写「业务没查到」，也不拿猜的业务写风险**）、他关心的那一两个数（表头写财报期）、最要小心什么（几个字）。不再一只写一段。
 - 一句范围：从多少只里筛的**照筛选工具返回的数写**（不要同时写「约 1,000 只」和工具的数）；行情到哪天；一共符合几只。数看着离谱（净利润比营收还大、增速几百倍），标一句「这个数待核」，不照抄。**一年跌了六成以上的，先联网查一次是不是分拆或拆股：** 是，就不拿这个跌幅说事，换一只（科迪华 CTVA 2026 年 10 月 1 日分拆出 Vylor，旧价和新价不能直接比）。
 - 名单后面依次是：每只怎么买（算出来的那份）→ 怎么拿 → 最惨会怎样。
 - **不到 3 只：不回答、不问他**，照上面「快」那条放宽一档再筛；第一句说明放宽了哪条、从多少到多少。放宽一档还不够，有几只给几只。**筛选工具出错、一只都没拿到：也不许只说「没拿到名单」**，先把这种股票怎么挑讲全（看哪几个数、买几只、多久换一次、最惨会跌多少），再给一句「→ 再筛一次」。**没有名单，就不写「这几只先研究」那三行。**
@@ -105,7 +105,7 @@ description: 按条件选股（瘦版试验）。用户给了明确的数字条�
 - **「拿十年」「能一直拿」**（只管这两种说法；「又便宜又稳」「能长期拿着」照表里五条，不另查多年财报、不另删）：不只看最近一年。连续几年都赚钱、都有自由现金流的才放；刚开始赚钱的不放，拿不准的标出来。
 - **问「这几只各放多少」：** 给的钱数、股数是上限，写明「这是最多放多少」；还没到买点的，注明「现在先不买」。
 - **吃分红的，**他接着问「第一只能买吗、买多少」，还是吃分红那件事：技术分析里 `horizon` 放 `long`，不给几天几周的短线买法。
-- 结尾 2~3 个能直接点的调整，每个一行，以「→ 」开头（「→ 把增长门槛提到 40%」「→ 只看科技的」「→ 细看第一只」）。
+- 结尾 2~3 个能直接点的调整，每个一行，以「→ 」开头（「→ 只看芯片的，再筛一遍？」「→ 细看第一只？」「→ 用我自己的条件回测一下这套？」）。
 
 ## 三、底线
 
