@@ -4036,7 +4036,7 @@ def _pro2(data, q, lite=False):
         up9, dn9_ = (A["tg"] / px - 1) * 100, (1 - A["sl"] / px) * 100
         now.append("- **不做多：** " + ("还没转强，要先涨过 %s。" % r2(A["e"]) if A["wait"] else "现在追，往上到 %s 只有 %.1f%%，往下到止损要跌 %.1f%%，不划算。" % (A["tg"], up9, dn9_) if 0 < up9 < 1.5 * dn9_ else "现在追，已经过了第一目标。" if up9 <= 0 else "还没跌到好位置，等 %s。" % A["zone"] if px > A["e"] else "到位置了，但还没看到跌不动的样子。"))
     if B:
-        now.append("- **不做空：** " + ("还没冲过前高 %s，扫不到上面的止损，这时候空容易被往上插一针。" % r2(B["e"]) if sfp else "还没反弹到 %s，现在追空，止损太远。" % B["zone"] if px < B["e"] else "到位置了，但还没看到涨不动的样子。"))
+        now.append("- **不做空：** " + ("还没冲过前高 %s，这时候做空，容易先被它冲一下打出去。" % r2(B["e"]) if sfp else "还没反弹到 %s，现在追空，止损太远。" % B["zone"] if px < B["e"] else "到位置了，但还没看到涨不动的样子。"))
     if now:
         o += ["", "**现在为什么都不动手**"] + now
     ml9 = 0 if cn9 else _max_loss(q)
@@ -4122,6 +4122,7 @@ def _pro2(data, q, lite=False):
         lw9 = A and not A["wait"] and float(A["sl"]) < float(box[1])      # V0.33.19：箱子下沿 130.35 夹在做多那段 128.82～132.09 里，一边叫买一边说跌破了
         o.append("- **收盘跌破 %s（%s）：** 当天也不追空，等它弹回来又过不去，再问我要新的价。" % ((A["sl"], "做多的止损，箱子也破了") if lw9 else (box[1], "箱子下沿")))
     o.append("- **两头都没到：** 不动手。")
+    etf9 = []
     lev = {"QQQ": ("QQQ", "TQQQ"), "TQQQ": ("QQQ", "TQQQ"), "SPY": ("SPY", "UPRO"), "UPRO": ("SPY", "UPRO"), "SOXL": ("SOXX", "SOXL"), "SOXX": ("SOXX", "SOXL"), "SQQQ": ("QQQ", "TQQQ"), "SOXS": ("SOXX", "SOXL")}.get(_sym9(b))
     if lev:
         o += ["", "**用哪个做：** 平时用 %s。%s 是三倍杠杆，来回晃的时候会自己磨掉钱，只在信号出来以后快进快出，别拿着过夜太久。" % lev]
@@ -4134,10 +4135,32 @@ def _pro2(data, q, lite=False):
                     e9, s9, g9 = float(t9["e"]), float(t9["sl"]), float(t9["tg"])
                     x9, y9 = 3 * (e9 - s9) / e9 * sg9 * 100, 3 * (g9 - e9) / e9 * sg9 * 100
                     if x9 > 0 and y9 > 0:
+                        etf9.append((nm9, sg9, t9, x9, y9, _m0(round((float(str(t9.get("ls")).replace(",", "")) if str(t9.get("ls") or "").replace(",", "").isdigit() else 250 * float(q.get("capital") or 1e5) / 1e5) / (x9 / 100), -2)), _m0(float(str(t9.get("ls")).replace(",", "")) if str(t9.get("ls") or "").replace(",", "").isdigit() else 250)))
                         o.append("- **想用 %s %s：** 看 %s 的价出手，不看它自己的价。%s那份生效了再买；从买的价跌约 %.0f%% 就全卖，涨约 %.0f%% 先卖一半。最多买约 %s 美元，亏的钱才和上面一样多。" % (nm9, "做多" if sg9 > 0 else "押跌", lev[0], "做多" if sg9 > 0 else "做空", x9, y9, _m0(round((float(str(t9.get("ls")).replace(",", "")) if str(t9.get("ls") or "").replace(",", "").isdigit() else 250 * float(q.get("capital") or 1e5) / 1e5) / (x9 / 100), -2))))
         except Exception:
             pass
     o += ["", "**记住一句：** 两边都想好，是为了到了位置不犹豫，不是为了两边都做。"]
+    want9 = str(q.get("etf") or "").upper()         # V0.33.46（Tomas）：他点名用 SQQQ，第一屏先说 SQQQ，不先铺 QQQ 的多空两边
+    hit9 = next((z for z in etf9 if z[0] == want9), None)
+    if hit9:
+        nm9, sg9, t9, x9, y9, mx9, ls9 = hit9
+        wait9 = ("%s 先冲过 %s，又跌回它下面" % (lev[0], r2(t9["e"]))) if sg9 < 0 and sfp else ("%s 收盘涨过 %s，再跌回来站住" % (lev[0], r2(t9["e"]))) if t9.get("wait") else "%s %s %s，%s" % (lev[0], "跌到" if sg9 > 0 else "涨到", t9["zone"], "站住了" if sg9 > 0 else "冲不动了")
+        void9 = ("%s 收盘站在 %s 上面不回来，就是真往上了，这笔不做。" % (lev[0], r2(t9["e"]))) if sg9 < 0 and sfp else "%s 没到这个位置，就不买。" % lev[0]
+        say9 = "\n".join(["**现在先别买 %s，等 %s，再买。**%s 现价 %s。" % (nm9, wait9, lev[0], px), "", "**怎么做**",
+            "- **什么时候买：** %s，1 小时图收盘%s。看 %s 的价，不看 %s 自己的价。" % (wait9, "跌回去了" if sg9 < 0 else "转头往上了", lev[0], nm9),
+            "- **买多少：** 先按 10 万美元举例，最多买约 %s 美元。" % mx9 if not q.get("capital") else "- **买多少：** 按你的本金，最多买约 %s 美元。" % mx9,
+            "- **止损：** 从买的价跌约 %.0f%%，全卖，大约亏 %s 美元。" % (x9, ls9),
+            "- **赚了怎么办：** 涨约 %.0f%%，先卖一半，剩下的把止损提到买入价。" % y9,
+            "- **什么情况不做：** " + void9, "",
+            "**为什么要等：** " + ("%s 还没冲过上面那道坎。现在就押跌，容易先被它涨一下打出去。等它冲上去又站不住，说明买的人用完了。" % lev[0] if sg9 < 0 and sfp else "现在离好位置还远，先买，赚的少，亏的多。"), "",
+            "**别拿太久：** %s 是三倍的，每天重新算。指数跌 10%%、再涨 11%% 回到原位，它只剩九成三。" % nm9, "",
+            "**记住一句：** 方向看对了，也要等到位置才动手。"])
+        r_ = {"回答就照这个写（从头到尾照抄，只讲他点名的这一只；另一个方向他问了才说）": say9,
+              "最后给这几条下一步（照抄）": ("→ 要是看反了，往上那边怎么做？" if sg9 < 0 else "→ 要是看反了，往下那边怎么做？") + "\n→ 按 5 万美元算，最多买多少？\n→ 想看细一点的专业版？",
+              "收起来的（两边都有的那一份，他问了才照抄）": "\n".join(o)}
+        if ch:
+            r_["chart_plan"] = ch
+        return r_
     if lite:
         r_ = {"回答就照这个写（两边一起给：表格、分行、每个数字都照抄；后面他追问其中一边，价位、股数就用这一份的，不另算；这段对话里没提过专业版的，下面的「→ 」放一条「想看细一点的专业版？」）": _both("\n".join(o), A, B)}
         if ch:
@@ -4478,6 +4501,15 @@ def main(data, params=None):
                             a9 = a9.replace("\n\n**记住一句：**", "\n\n**大资金：** " + mo9 + "\n\n**记住一句：**", 1)
                 except Exception:
                     pass
+                if need != "stop" and str(q.get("ask", "")).lower() in ("both", "buy_or_sell"):      # V0.33.46：问「该买还是该卖」，手里有的怎么办也给一行
+                    try:
+                        h9 = _main_gate(copy.deepcopy(data), {"symbol": q.get("symbol"), "need": "stop", "shares": 100, "cost": float(bars_[-1]["close"]), "lang": "zh", "news": "没有", "acct": "没说"})
+                        h9 = str(h9.get(next(iter(h9))))
+                        ln9, up9 = _re.search(r"收盘(?:价)?低于 ([\d.]+)", h9), _re.search(r"涨到 ([\d.]+) (?:先)?卖", h9)
+                        if ln9:
+                            a9 = a9.replace("\n\n**为什么**", "\n\n**手里已经有的：** 先拿着。%s收盘低于 %s，全卖。告诉我成本和股数，我给你算到几股。\n\n**为什么**" % ("涨到 %s，先卖一半；" % up9[1] if up9 else "", ln9[1]), 1)
+                    except Exception:
+                        pass
                 v9 = "它平常有多晃" in b9
                 u9 = _re.match(r"\*\*现在先不买，等它收盘涨过 ([\d.]+)", a9)
                 bt9 = "**试过：**" in a9                     # V0.33.45（Lin 12-30 14:03）：策略、框架、回测是别家没有的，第一份就给他入口

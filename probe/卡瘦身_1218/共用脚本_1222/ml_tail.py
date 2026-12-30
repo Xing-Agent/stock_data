@@ -200,8 +200,12 @@ def _template(data, p):
             k_ = 6 if kind == "retire" else 4
             fst_ = cap * nb_ / 100 / k_
             if kind == "starter":
+                pass
+            if kind == "edu":
+                tail = tail.replace("股票那六成分 4 次买，每月一次，每次 %s 美元" % mon(fst_), "剩下 3 次，每月一次，每次 %s 美元" % mon(fst_))
+            if kind == "starter":
                 tail = tail.replace("分 4 次买，每月一次，每次 %s 美元" % mon(cap / 4), "股票那八成一共分 4 次买（这次算第一次），每月一次，每次 %s 美元" % mon(fst_))
-            tail = "**大盘现在还没站稳，股票先放第一次（%s 美元）。** 后面几次等标普连着 10 天收在 200 日线上面，再按月买；短债现在就能买。\n\n**站稳以后：** " % mon(fst_) + tail.replace("，跌了照买", "").replace("；短债现在就能买", "").replace("；短债那一半现在就能买", "")
+            tail = ("**股票一共 %s 美元，分 4 次买。大盘还没站稳，现在只买第一次（%s 美元）。** " % (mon(cap * nb_ / 100), "@F@") if kind == "edu" else "**大盘现在还没站稳，股票先放第一次（@F@ 美元）。** ").replace("@F@", mon(fst_)) + "后面几次等标普连着 10 天收在 200 日线上面，再按月买；短债现在就能买。\n\n**站稳以后：** " + tail.replace("，跌了照买", "").replace("；短债现在就能买", "").replace("；短债那一半现在就能买", "")
     except Exception:
         pass
     say = "\n".join(["**%s。**%s" % (head, "你没说多少钱，先按 %s 美元算。" % mon(cap) if default else "")] + [""] + (["**放之前，先办三件事：** 高息的欠债先还掉；留够半年的生活费；该交的税先留出来。剩下的，再照下面放。", ""] if kind == "starter" else []) +
