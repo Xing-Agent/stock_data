@@ -2048,7 +2048,7 @@ def _say_plan(full, six, sp, dead, p, times=None, watch=None):
         o += ["", "**什么时候放弃：** 还没买，收盘就跌破了 %s，那就不买了，这波涨势坏了。已经买了，就只看 %s 这一条止损。" % (r2(lo), r2(stop)),]
         if r2(lo) == r2(hi):
             o = [x.replace("%s～%s 这一段" % (r2(lo), r2(hi)), "%s 附近" % r2(lo)).replace("%s～%s" % (r2(lo), r2(hi)), str(r2(lo))) for x in o]
-        return "\n".join(o) + (up if watch and watch > tgt * 1.002 else "") + "\n\n**记住一句：** 先想好最多亏多少，再决定买多少。" + ("" if p.get("capital") else "\n\n**告诉我三样，我按你的重算：** 有多少本金、打算拿多久、最多能亏多少。")
+        return "\n".join(o) + (up if watch and watch > tgt * 1.002 else "") + ("" if p.get("capital") else "\n\n**告诉我三样，我按你的重算：** 有多少本金、打算拿多久、最多能亏多少。") + "\n\n**记住一句：** 先想好最多亏多少，再决定买多少。"
     if sp:
         b, s, t = sp["买点"], sp["止损"], sp["第一目标"]
         q = min(cap * 0.0025 / (b - s), cap * 0.125 / b) if b > s else 0
@@ -4561,6 +4561,15 @@ def main(data, params=None):
             k = next(iter(out), "")
             if str(k).startswith("回答就照这个写") and isinstance(out[k], str) and str(q.get("lang", "")).lower() not in ("en", "both"):
                 out[k] += "\n\n这次分钟线没取到，只用日线算的；等取到了再问一遍，价位可能会变。" if not fl_ else ""
+    except Exception:
+        pass
+    try:                                          # V0.33.74：「记住一句」永远放最后，后面不再有别的（工单 C-1230-06）
+        k = next(iter(out), "") if isinstance(out, dict) else ""
+        if str(k).startswith("回答就照这个写") and isinstance(out[k], str) and out[k].count("**记住一句：**") == 1:
+            ps_ = out[k].strip().split("\n\n")
+            i_ = next((i for i, x in enumerate(ps_) if x.startswith("**记住一句：**") and "\n" not in x), None)
+            if i_ is not None and i_ < len(ps_) - 1:
+                out[k] = "\n\n".join(ps_[:i_] + ps_[i_ + 1:] + [ps_[i_]])
     except Exception:
         pass
     return out
