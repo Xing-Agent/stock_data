@@ -4587,7 +4587,7 @@ def _say_pick(rows, risk):
             hi = float(z[2]) if z else float(z1)
             weak = "小仓位" in t[:80]
             (wait if weak else ok).append((abs(float(px) / hi - 1), s))
-            T.append((s, px, "跌到 %s" % ("%s～%s" % (z[1], z[2]) if z else z1 + " 附近") if float(px) > hi else "已经到了", n, ("收盘低于 " if weak else "跌到 ") + stop, tgt))
+            T.append((s, px, "跌到 %s" % ("%s～%s" % (z[1], z[2]) if z else z1 + " 附近") if float(px) > hi else "已经到了", n, ("收盘低于 " if weak else "跌到 ") + stop, "%s，卖 %d 股" % (tgt, (int(n) + 1) // 2)))
             if weak:
                 N.append("%s 还在跌，只能小试。" % s)
             continue
@@ -4608,7 +4608,7 @@ def _say_pick(rows, risk):
                 pass
             L.append("- **%s：** 现价 %s，现在没有好买点，先不买。%s" % (s, px or "没取到", "收盘涨过 %s 再来看。" % (up or g(r"三个月最高 (\d+(?:\.\d+)?)")) if (up or "三个月最高" in t) else ""))
     if T:
-        L = ["| 股票 | 现价 | 等到哪买 | 买几股 | 跌到哪全卖 | 涨到哪先卖一半 |", "|---|---|---|---|---|---|"] + ["| **%s** | %s | %s | %s | %s | %s |" % x for x in T] + ([""] + L if L else []) + (["", "".join(N)] if N else [])
+        L = ["| 股票 | 最近收盘 | 等到哪买 | 买几股 | 跌到哪全卖 | 涨到哪先卖一半 |", "|---|---|---|---|---|---|"] + ["| **%s** | %s | %s | %s | %s | %s |" % x for x in T] + ([""] + L if L else []) + (["", "".join(N)] if N else [])
     if not L:
         return None
     first = min(ok)[1] if ok else None
