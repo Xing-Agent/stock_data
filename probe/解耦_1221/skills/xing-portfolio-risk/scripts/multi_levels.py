@@ -4786,6 +4786,27 @@ def main(data, params=None):
             syms, miss = [s for s in syms if s not in miss], []      # 选股：一只没取到，别的照给
         if miss:
             return {"error": "没收到这几只的行情：" + "、".join(miss), "怎么办": "datasets 里每只票两份，key 写成 market_代码、intraday_代码（比如 market_NVDA、intraday_NVDA），照卡里的模板重调一次。"}
+        if not pos and p.get("best"):                  # ---------- V0.33.63：先看十来只，只留现在有买点、离得近的（Lin 12-30：三只都没买点等于白挑）
+            got_, no_ = [], []
+            for s in syms[:15]:
+                try:
+                    r_ = _one_main(_sub(data, s), {"symbol": s, "need": "buy", "horizon": "short", "lang": "zh", "daily_only": True})
+                    cp_ = r_.get("chart_plan") or {}
+                    pl_ = (cp_.get("plans") or [{}])[0]
+                    e_ = next((l for l in pl_.get("lines") or [] if str(l.get("type")).startswith("entry")), None)
+                    if not e_ or pl_.get("kind") == "bounce":
+                        no_.append(s); continue
+                    top_ = float(e_.get("price_high") or e_.get("price"))
+                    got_.append((max(0.0, float(cp_["last"]) / top_ - 1), s))
+                except Exception:
+                    no_.append(s)
+            got_.sort()
+            near_ = [s for d, s in got_ if d <= .08][:int(p["best"])]
+            n_ = len(got_) + len(no_)
+            if near_:
+                return {"下一步": "把这 %d 只放进「名单出来以后」那一段，按这个先后算买点：%s" % (len(near_), "、".join(near_)),
+                        "名单上面加这一句": "看了 %d 只，现在有买点、离得近的是这 %d 只，离买价最近的排前面。" % (n_, len(near_))}
+            return {"下一步": "不用再算买点了。第一行写：**今天先不买个股。** 接着写：我看了 %d 只最强的，没有一只跌到好买的位置。名单照列，只当观察；下一步里放「→ 那这笔钱现在放哪？」和「→ 不想自己挑，有没有更省心的？」" % n_}
         if not pos and p.get("pick"):                  # ---------- 选股名单每只怎么买
             rows_ = []
             for s in syms[:5]:
