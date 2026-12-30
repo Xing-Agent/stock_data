@@ -58,3 +58,13 @@ if __name__ == "__main__":
         for n in (8, 10, 12): print("甲 标普+%d月线 " % n, run("spy", 0, n, a, b), "| 晚一天:", run("spy", 0, n, a, b, 1))
         for sw in (10, 0):
             for n in (3, 6, 12): print("乙 " if sw else "丙 ", "前三行业 看%d月" % n, run("sec", n, sw, a, b), "| 晚一天:", run("sec", n, sw, a, b, 1))
+
+    # 丁（12-30 Lin：标普、纳指都行）：只拿 QQQ，信号看标普的线 / 看它自己的线，两种都跑都报
+    D["QQQ"] = load("QQQ"); v = [1.0]
+    for i in range(1, len(DAYS)): v.append(v[-1] * fac("QQQ", i, "on", 0) * fac("QQQ", i, "id", 0))
+    S, Ds = TR["SPY"], D["SPY"]
+    for lab, own in (("看标普的线", False), ("看纳指自己的线", True)):
+        D["SPY"], TR["SPY"] = D["QQQ"], v if own else S
+        for a, b in (("2005-01-01", "2014-12-31"), ("2015-01-01", END)):
+            for n in (8, 10, 12): print("丁 QQQ", lab, a[:4], n, run("spy", 0, n, a, b))
+        D["SPY"], TR["SPY"] = Ds, S
