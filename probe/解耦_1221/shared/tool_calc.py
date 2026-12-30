@@ -1261,6 +1261,8 @@ def tc__main(data, params=None):
             idx = [b for b in idx if b['date'][:10] <= str(p['as_of'])[:10]]
     ctx = {'p': p, 'bars': bars, 'closes': [b['close'] for b in bars], 'atr': a, 'last': last, 'entry': entry, 'stop': stop, 'side': side, 'capital': float(p['capital']) if p.get('capital') else None, 'risk_pct': float(p.get('risk_pct', 0.5)), 'since': tc__since(bars, p.get('entry_date')), 'held': bool(p.get('entry_date')), 'daily_all': daily, 'm5': m5, 'h1': K.merge(m5, 12) if m5 else [], 'index': idx, 'K': K}
     out = fn(ctx)
+    if p.get('switch') and len(out) == 1:
+        return out
     res = {'工具': zh, '哪一类': cat, '数据到': bars[-1]['date'][:10], '现价': tc_r2(last), 'ATR（14 天）': tc_r2(a), '用的进场价': tc_r2(entry), '用的止损': tc_r2(stop) if not p.get('stop') or stop_note else '%s（用户给的）' % tc_r2(stop), '我们试的结果（回答里必须带这一句）': status}
     res.update(out)
     if stop_note:
@@ -2759,6 +2761,32 @@ def t4_mkt_lights(ctx):
             src, bars = (sym, ctx['daily_all'])
     if not bars:
         return t4__no_index(name)
+    sw_ = str(ctx['p'].get('switch') or '').lower()
+    if sw_ in ('m10', 'd200'):                # V0.33.47：八套现成办法里第 8 套、第 5 套的开关
+        px_, dt_ = bars[-1]['close'], bars[-1]['date'][:10]
+        day_ = '%d 月 %d 日' % (int(dt_[5:7]), int(dt_[8:10]))
+        if sw_ == 'm10':
+            m_ = {}
+            for b_ in bars:
+                m_[b_['date'][:7]] = b_['close']
+            v_ = [m_[k_] for k_ in sorted(m_)][-10:]
+            av_, nm_ = sum(v_) / len(v_), '最近 10 个月月底收盘价的平均'
+        else:
+            av_, nm_ = sum(b_['close'] for b_ in bars[-200:]) / 200, '最近 200 天的平均价'
+        on_, g_ = px_ > av_, abs(px_ / av_ - 1) * 100
+        cap_ = float(ctx['p'].get('capital') or 1e5)
+        if sw_ == 'm10':
+            L_ = ['**按这套，现在该%s。**%s' % ('拿着' if on_ else '躲着', '钱放 SPY，什么都不用做。' if on_ else '钱先放短期国债（SGOV），SPY 先不买。'), '',
+                  '- **标普 ETF（SPY）：** %.2f（%s收盘）' % (px_, day_), '- **%s：** %.2f' % (nm_, av_), '- **差多少：** 比平均价%s %.1f%%%s' % ('高' if on_ else '低', g_, '，离得很近，月底可能会变' if g_ < 2 else ''), '',
+                  '**接下来怎么做**', '- **现在：** ' + (('手里没买的，可以买；%s美元大约买 %d 股。' % (('你的 ' if ctx['p'].get('capital') else '先按 10 万举例，') + format(int(cap_), ',') + ' ', int(cap_ // px_))) if on_ else '手里有 SPY 的，月底收盘还在平均价下面，第二天就全卖，换成 SGOV；没买的，先等。'),
+                  '- **月底最后一个交易日，再看一次才算数。** 月中不管涨跌，都不动。', '- **什么时候反过来：** 月底收盘%s平均价，第二天就%s。' % ('跌到' if on_ else '站上', '全卖，换成 SGOV' if on_ else '买回来'), '',
+                  '**记住一句：** 一个月只看一次，中间忍住不动，才算照着做。']
+        else:
+            L_ = ['**这个开关现在是%s。**%s' % ('开着' if on_ else '关着', '标普没走坏，好公司照常拿。' if on_ else '标普在长期均价下面，照这套先退出来，钱放短期国债（SGOV）。'), '',
+                  '- **标普 ETF（SPY）：** %.2f（%s收盘）' % (px_, day_), '- **%s：** %.2f' % (nm_, av_), '- **差多少：** 比平均价%s %.1f%%' % ('高' if on_ else '低', g_), '',
+                  '**什么时候反过来：** 哪天收盘%s平均价，第二天就%s。' % ('跌到' if on_ else '站上', '先卖掉' if on_ else '按原来的份数买回'), '',
+                  '**记住一句：** 选了这套，就别猜，开关说了算。']
+        return {'回答就照这个写（分行、每个数字都照抄）': '\n'.join(L_)}
     out = {'算的是': src}
     zh_parts = []
     en_parts = []
