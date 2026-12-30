@@ -4787,26 +4787,29 @@ def main(data, params=None):
         if miss:
             return {"error": "没收到这几只的行情：" + "、".join(miss), "怎么办": "datasets 里每只票两份，key 写成 market_代码、intraday_代码（比如 market_NVDA、intraday_NVDA），照卡里的模板重调一次。"}
         if not pos and p.get("best"):                  # ---------- V0.33.63：先看十来只，只留现在有买点、离得近的（Lin 12-30：三只都没买点等于白挑）
-            got_, no_ = [], []
+            got_, no_ = [], 0
             for s in syms[:15]:
                 try:
                     r_ = _one_main(_sub(data, s), {"symbol": s, "need": "buy", "horizon": "short", "lang": "zh", "daily_only": True})
+                    v_ = r_.get(next(iter(r_)))
                     cp_ = r_.get("chart_plan") or {}
                     pl_ = (cp_.get("plans") or [{}])[0]
                     e_ = next((l for l in pl_.get("lines") or [] if str(l.get("type")).startswith("entry")), None)
                     if not e_ or pl_.get("kind") == "bounce":
-                        no_.append(s); continue
-                    top_ = float(e_.get("price_high") or e_.get("price"))
-                    got_.append((max(0.0, float(cp_["last"]) / top_ - 1), s))
+                        no_ += 1; continue
+                    got_.append((max(0.0, float(cp_["last"]) / float(e_.get("price_high") or e_.get("price")) - 1), s, str(v_.get("中文") if isinstance(v_, dict) else v_)))
                 except Exception:
-                    no_.append(s)
+                    no_ += 1
             got_.sort()
-            near_ = [s for d, s in got_ if d <= .08][:int(p["best"])]
-            n_ = len(got_) + len(no_)
-            if near_:
-                return {"下一步": "把这 %d 只放进「名单出来以后」那一段，按这个先后算买点：%s" % (len(near_), "、".join(near_)),
-                        "名单上面加这一句": "看了 %d 只，现在有买点、离得近的是这 %d 只，离买价最近的排前面。" % (n_, len(near_))}
-            return {"下一步": "不用再算买点了。第一行写：**今天先不买个股。** 接着写：我看了 %d 只最强的，没有一只跌到好买的位置。名单照列，只当观察；下一步里放「→ 那这笔钱现在放哪？」和「→ 不想自己挑，有没有更省心的？」" % n_}
+            n_ = len(got_) + no_
+            near_ = [x for x in got_ if x[0] <= .08][:int(p["best"])]
+            st_ = _say_pick([(s, t) for _, s, t in near_], int(100000 * _RK[0])) if near_ else None
+            if st_:
+                say_ = "只有 1 只" if len(near_) == 1 else "有 %d 只" % len(near_)
+                return {"名单只列这几只": [s for _, s, _ in near_], "回答就照这个写（接在名单后面，分行、每个数字都照抄；不再算第二次，不拿别的凑数）":
+                        "我从最强的里面看了 %d 只，现在有买点、离得又近的%s。这次按日线算。\n\n%s" % (n_, say_, st_)}
+            return {"回答就照这个写（不再算第二次，不拿别的凑数）": "**今天先不买个股。** 我从最强的里面看了 %d 只，没有一只在好买的位置：不是离买价太远，就是还在往下跌。硬买，多半一进去就先亏。\n\n**现在做什么：** 钱先放短期国债 ETF（SGOV），过几天再问我一次，我重新看。" % n_,
+                    "下一步里放": ["→ 不想自己挑，有没有更省心的？", "→ 过几天再看，我该盯着什么？"]}
         if not pos and p.get("pick"):                  # ---------- 选股名单每只怎么买
             rows_ = []
             for s in syms[:5]:
