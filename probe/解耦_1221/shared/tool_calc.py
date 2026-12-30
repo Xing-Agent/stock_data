@@ -49,6 +49,34 @@ def kl_check_jumps(bars):
     return odd
 
 def kl_merge(bars, n):
+    """V0.33.71：5 分钟线合 1 小时看钟点，不数根数；缺几根也不会错位。一根不缺时和原来一样。"""
+    import re as _r9
+    def mm(x):
+        m = _r9.search(r"[T ](\d{2}):(\d{2})", str(x))
+        return int(m.group(1)) * 60 + int(m.group(2)) if m else None
+    hour = bool(bars) and n > 4 and mm(bars[0]['date']) is not None
+    if hour or (bars and n == 4 and '_slot' in bars[0]):
+        days = {}
+        for b in bars:
+            days.setdefault(str(b['date'])[:10], []).append(b)
+        if hour:
+            fs = sorted(mm(v[0]['date']) for v in days.values())
+            rnd = fs[0] < 60 and max(mm(v[-1]['date']) for v in days.values()) >= 1380
+            utc = not rnd and fs[len(fs) // 2] >= 780
+        res = []
+        for d in sorted(days):
+            v, g = days[d], {}
+            f = mm(v[0]['date']) if hour else 0
+            a = 0 if hour and rnd else ((810 if f < 870 else 870) if hour and utc else 570)
+            for b in v:
+                g.setdefault((mm(b['date']) - a) // (5 * n) if hour else b['_slot'] // 4, []).append(b)
+            for k in sorted(g):
+                x = g[k]
+                r = {'date': x[-1]['date'], 'open': x[0]['open'], 'close': x[-1]['close'], 'high': max(y['high'] for y in x), 'low': min(y['low'] for y in x), 'volume': sum(y['volume'] for y in x)}
+                if hour:
+                    r['_slot'] = k
+                res.append(r)
+        return res
     out, day, buf = ([], None, [])
 
     def flush():

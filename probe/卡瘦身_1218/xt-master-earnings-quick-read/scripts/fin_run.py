@@ -429,6 +429,33 @@ def _shares(fin, fq):
     return None, None
 
 
+# V0.33.71（技术 12-30 对照时查到）：ASML 按欧元报账、TSM 按新台币报账还带 ADR 换算，拿美元股价直接去除，市盈率是错的。没有汇率和换股比例，就不报。
+_FX = {"EUR": ("欧元", "ASML SAP STLA RACE SPOT SNY ING SAN BBVA PHG NOK ARGX BNTX E UL STM QGEN CNH BUD AEG ABVX CRTO DB"), "TWD": ("新台币", "TSM UMC ASX CHT HIMX"),
+       "CNY": ("人民币", "BABA PDD JD BIDU NTES TCOM BILI NIO LI XPEV TME BEKE ZTO VIPS YUMC HTHT EDU TAL IQ KC WB QFIN FUTU LU MNSO GDS ATAT HSAI"), "JPY": ("日元", "TM HMC SONY MUFG SMFG MFG NMR TAK ORIX IX"),
+       "KRW": ("韩元", "KB SHG WF PKX SKM KEP LPL KT CPNG_"), "INR": ("印度卢比", "HDB IBN WIT RDY MMYT_"), "DKK": ("丹麦克朗", "NVO"), "SEK": ("瑞典克朗", "ERIC"), "NOK": ("挪威克朗", ""),
+       "GBP": ("英镑", "GSK BCS LYG NWG RELX PSO WPP NGG BTI VOD_"), "BRL": ("巴西雷亚尔", "ITUB BBD ABEV BSBR SBS GGB SUZ ELP CIG"), "MXN": ("墨西哥比索", "AMX FMX KOF CX_ TV PAC ASR OMAB"),
+       "CAD": ("加元", "RY TD BMO BNS CM ENB SU CNQ TRP CP CNI MFC SLF BCE TU GIB IMO_ CVE FTS QSR_"), "CHF": ("瑞士法郎", "UBS_ ONON"), "ZAR": ("南非兰特", ""), "ILS": ("以色列新谢克尔", ""), "HKD": ("港元", ""), "AUD": ("澳元", "")}
+_FX_ZH = {k: v[0] for k, v in _FX.items()}
+_FX_OF = {t: k for k, v in _FX.items() for t in v[1].split() if not t.endswith("_")}
+
+
+def foreign(sym, *fins):
+    """这家公司按哪种钱报账。平台的财务数据里写了币种就以它为准；没写，才看上面那张名单。美元返回空。"""
+    seen = set()
+    for f in fins:
+        if not isinstance(f, dict):
+            continue
+        rows = [f] + [r for v in (f.get("fields") or {}).values() if isinstance(v, list) for r in v if isinstance(r, dict)]
+        for r in rows:
+            for k in ("currency", "currency_code", "reporting_currency", "reported_currency", "unit"):
+                u = str(r.get(k) or "").upper().split("/")[0].strip()
+                if u == "USD" or u in _FX:
+                    seen.add(u)
+    if seen:
+        return next((_FX_ZH[u] for u in sorted(seen) if u != "USD"), "")
+    return _FX_ZH.get(_FX_OF.get(str(sym or "").upper(), ""), "")
+
+
 def _quick(sym, data, p):
     """「值多少钱」快答：现价、最近四季每股收益和市盈率、一年高低点、营收增速，加上检索到的分析师平均目标价。"""
     data = normalize(data)
@@ -448,6 +475,10 @@ def _quick(sym, data, p):
             res["一年最高收盘"], res["一年最低收盘"] = hi, lo
             res["离一年高点"] = _s(_pct(px, hi))
     eps4, end4, hist, base = _eps_series(fq, fin, bars)
+    fc_ = foreign(sym, fq, fin)
+    if fc_:                                       # 股价是美元、每股收益不是：不除
+        res["市盈率没报"] = "%s 的财报按%s算，股价是美元，直接除是错的；美股的一份还可能不等于一股。要市盈率，用联网查到的（写来源、日期），不自己除" % (sym, fc_)
+        eps4, hist, p = None, [], dict(p, _no_band=True)
     if eps4 is not None:
         res["每股收益"], res["每股收益口径"], res["截至"] = round(eps4, 2), base, end4
         if eps4 <= 0:

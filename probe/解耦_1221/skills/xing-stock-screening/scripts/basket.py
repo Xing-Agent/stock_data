@@ -44,6 +44,9 @@ SET = {"2": ("便宜又会赚钱", "二三十只", .05, 2, "两个月后"),
        "5": ("好公司加大盘开关", "八到十五只", .10, 3, "隔一两个月买一次")}
 
 
+_FOREIGN = set("ABEV ABVX AEG AMX ARGX ASML ASR ASX ATAT BABA BBD BBVA BCE BCS BEKE BIDU BILI BMO BNS BNTX BSBR BTI BUD CHT CIG CM CNH CNI CNQ CP CRTO CVE DB E EDU ELP ENB ERIC FMX FTS FUTU GDS GGB GIB GSK HDB HIMX HMC HSAI HTHT IBN ING IQ ITUB IX JD KB KC KEP KOF KT LI LPL LU LYG MFC MFG MNSO MUFG NGG NIO NMR NOK NTES NVO NWG OMAB ONON ORIX PAC PDD PHG PKX PSO QFIN QGEN RACE RDY RELX RY SAN SAP SBS SHG SKM SLF SMFG SNY SONY SPOT STLA STM SU SUZ TAK TAL TCOM TD TM TME TRP TSM TU TV UL UMC VIPS WB WF WIT WPP XPEV YUMC ZTO".split())
+
+
 def _m(x):
     return "{:,.0f}".format(x)
 
@@ -68,7 +71,7 @@ def main(data, params):
         return {"error": "没收到 SPY 的日线，开关看不了", "怎么办": "datasets 里带上 bench：SPY 日线，起点放两年前。"}
     each = cap * w; one = each / times
     rows, day = [], ""
-    for s in order[:10]:
+    for s in [x for x in order if x not in _FOREIGN][:10]:      # 财报不是美元的，平台算的市盈率靠不住，不放
         b = _bars(data.get("market_" + s))
         if not b:
             continue

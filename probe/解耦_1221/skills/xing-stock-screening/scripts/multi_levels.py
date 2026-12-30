@@ -1424,7 +1424,7 @@ def _week_line(data):
         ma, old, px = sum(c[-30:]) / 30.0, sum(c[-34:-4]) / 30.0, c[-1]
         up, dn = ma > old * 1.005, ma < old * .995
         if px > ma * 1.01 and not dn:
-            return "周线也站在 30 周平均价 %s 上面，大方向是顺的。" % r2(ma)
+            return "周线还站在 30 周平均价 %s 上面，往长了看没坏。" % r2(ma)
         if px < ma * .99 and not up:
             return "周线还在 30 周平均价 %s 下面%s，大方向没转过来：这次涨先当反弹做，少买一点，别拿太久。" % (r2(ma), "，这条线也在往下走" if dn else "")
         return "周线还没定下方向，30 周平均价在 %s，收盘站稳它才算大方向转好。" % r2(ma) if px < ma * 1.01 else "周线刚站上 30 周平均价 %s，这条线还在往下走，先别当大方向已经转好。" % r2(ma)
@@ -1440,7 +1440,7 @@ def _bench_line(data):
         if len(c) < 200:
             return ""
         m = sum(c[-200:]) / 200.0
-        return "大盘还稳，标普在 200 日线上面 %.0f%%。" % ((c[-1] / m - 1) * 100) if c[-1] >= m * 1.005 else "大盘偏弱，标普已经在 200 日线下面，新买的更要小心。" if c[-1] < m * .995 else "大盘在当口上，标普正好在 200 日线附近。"
+        return "大盘还稳，标普在 200 日线上面 %.0f%%。" % ((c[-1] / m - 1) * 100) if c[-1] >= m * 1.005 else "大盘偏弱，标普已经在 200 日线下面，新买的更要小心。" if c[-1] < m * .995 else "大盘还没分出强弱，标普正好在 200 日线附近。"
     except Exception:
         return ""
 
@@ -1458,6 +1458,8 @@ def _firm_line(data, sym, px):
         if g is not None:
             L.append("最近一季营收和去年同期差不多" if abs(g) < 1 else "最近一季营收比去年同期%s %.0f%%" % ("多" if g >= 0 else "少", abs(g)))      # V0.30.60：「少 0%，生意在变差」（《1620附》十四）
         eps, pe = q.get("每股收益"), q.get("市盈率")
+        if "直接除是错的" in str(q.get("市盈率没报")):
+            L.append("它的财报不是按美元算的，市盈率这里先不报")
         if isinstance(eps, (int, float)) and eps > 0 and px:
             L.append("市盈率约 %.0f 倍" % (px / eps))
             try:                                  # V0.33.8（工单 C-1229-04）：只报一个倍数，用户不知道算贵还是便宜；和它自己前几年比
@@ -2935,7 +2937,9 @@ def _chart_plan(full, out, hold, p, cost, short_cost, data, assumed, coins=None,
                 c["kind"] = "by_plan"
             else:
                 d1, d2 = dn.get("第一道（保护线）"), dn.get("第二道（和打法里的作废线是同一条）")
-                if d1 and d2:
+                if d1 and d2 and hold.get("近的那条"):      # V0.33.71：正文说「收盘低于 d1，手里剩多少全卖」，图却画成先卖一半（技术对 FTNT、CSCO 查到）；以正文为准
+                    ls.append(L("protect", d1["收盘跌破"], "daily_close", "收盘跌破就全走", shares=n, **sh))
+                elif d1 and d2:
                     if n > 1:
                         ls.append(L("protect", d1["收盘跌破"], "daily_close", "收盘跌破先卖一半", shares=d1["先走"], **sh))
                     ls.append(L("exit", d2["收盘跌破"], "daily_close", "收盘再跌破，剩下的全走" if n > 1 else "收盘跌破就走", shares=d2["剩下的全走"] or n, **sh))
@@ -4543,6 +4547,51 @@ def main(data, params=None):
     return out
 
 
+# V0.33.71（技术 12-30 对照时查到）：原来按「每 12 根一组」合 1 小时线，5 分钟线缺一根，后面的小时就全错位（ULTA 缺 4 根，14 个小时错位）。
+# 改成看时间：开盘起每 60 分钟一段，缺几根都落在自己那一段里。一根不缺时，和原来一字不差。
+_merge_by_count = merge
+
+
+def _mins(x):
+    m = _re.search(r"[T ](\d{2}):(\d{2})", str(x))
+    return int(m.group(1)) * 60 + int(m.group(2)) if m else None
+
+
+def merge(bars, n):
+    if not bars or n < 2:
+        return _merge_by_count(bars, n)
+    hour = n > 4 and _mins(bars[0]["date"]) is not None
+    if not hour and not (n == 4 and "_slot" in bars[0]):
+        return _merge_by_count(bars, n)              # 平台直接给的 1 小时线、没有钟点的，照旧
+    days = {}
+    for b in bars:
+        days.setdefault(str(b["date"])[:10], []).append(b)
+    if hour:
+        firsts = [_mins(v[0]["date"]) for v in days.values()]
+        step = _bar_minutes(bars)
+        width = step * n
+        full = sorted(firsts)[len(firsts) // 2]
+        rnd = min(firsts) < 60 and max(_mins(v[-1]["date"]) for v in days.values()) >= 1380      # 全天交易的币
+        utc = not rnd and full >= 780                # 时间给的是 UTC：夏令时 13:30 开盘，冬令时 14:30
+    out = []
+    for d in sorted(days):
+        v, g = days[d], {}
+        for b in v:
+            if hour:
+                f = _mins(v[0]["date"])
+                a = 0 if rnd else ((810 if f < 870 else 870) if utc else 570)
+                k = (_mins(b["date"]) - a) // width
+            else:
+                k = b["_slot"] // 4
+            g.setdefault(k, []).append(b)
+        for k in sorted(g):
+            x = g[k]
+            r = {"date": x[-1]["date"], "open": x[0]["open"], "close": x[-1]["close"], "high": max(y["high"] for y in x), "low": min(y["low"] for y in x), "volume": sum(y["volume"] for y in x)}
+            if hour:
+                r["_slot"] = k
+            out.append(r)
+    return out
+
 
 # ---- portfolio_plan 原样装进来（不改写）
 import types as _types
@@ -4806,16 +4855,20 @@ def main(data, params=None):
                 except Exception:
                     no_ += 1
             got_.sort()
+            how_ = "**这套叫「强势成长」，三步：** ① 挑在赚钱、生意在长、最近半年走得强的；② 不追，等它跌回来；③ 跌不动了、第二天又往上走，再买。\n**管用吗：** 只买最强的、等跌回来再买，是我们试过最好的一套：2005～2014 每年约赚 17%，2015～2021 每年约赚 13%（算得严一点，后一段约 8%）；最惨的时候账户跌过 34%。\n**怎么拿：** 最多拿半年。涨到目标先卖一半，剩下的把止损提到买入价；满半年就换。" if p.get("how", True) else ""
             n_ = len(got_) + no_
             near_ = [x for x in got_ if x[0] <= .08][:int(p.get("best") or 3)]
             st_ = _say_pick([(s, t) for _, s, t in near_], int(100000 * _RK[0])) if near_ else None
             if st_:
                 say_ = "只有 1 只" if len(near_) == 1 else "有 %d 只" % len(near_)
                 return {"名单只列这几只": [s for _, s, _ in near_], "回答就照这个写（接在名单后面，分行、每个数字都照抄；不再算第二次，不拿别的凑数）":
-                        "我从筛出来的里面，先看了 %d 只，现在有买点、离得又近的%s。这次按日线算。\n\n%s" % (n_, say_, st_)}
+                        "我从筛出来的里面，先看了 %d 只（%s），现在有买点、离得又近的%s。\n\n%s\n\n%s\n\n**下单前：** 这次按日线算。真要买哪只，单独问我一次，我用更细的行情再算，价会准一点。" % (n_, "、".join(syms[:15]), say_, st_, how_)}
             if n_ < 6 and not p.get("all"):              # 只放了三五只就说没买点，太早
-                return {"还没完，先别回答": "只看了 %d 只，都没买点。把名单里排前面的 8 到 12 只（日线就行，不带 5 分钟线）放进来，照原样再调一次；名单里一共就这几只的，params 加 \"all\":true。" % n_}
-            return {"回答就照这个写（不再算第二次，不拿别的凑数）": "**今天先不买个股。** 我从筛出来的里面，先看了 %d 只，没有一只在好买的位置：不是离买价太远，就是还在往下跌。硬买，多半一进去就先亏。\n\n**现在做什么：** 钱先放短期国债 ETF（SGOV），过几天再问我一次，我重新看。" % n_,
+                return {"还没完，先别回答": "只看了 %d 只，都没买点。把名单里排前面的 8 到 12 只（日线就行，不带 5 分钟线）放进来，照原样**新调一次**（别用 retry）；名单里一共就这几只的，params 加 \"all\":true。" % n_}
+            far_ = _say_pick([(s, t) for _, s, t in got_[:3]], int(100000 * _RK[0])) if got_ else None
+            far_ = "\n".join(x for x in far_.split("\n") if x.startswith(("|", "- "))) if far_ else ""
+            return {"回答就照这个写（不再算第二次，不拿别的凑数）": "**今天先不买个股。** 我从筛出来的里面，先看了 %d 只（%s），没有一只在好买的位置：不是离买价太远，就是还在往下跌。硬买，多半一进去就先亏。\n\n**现在做什么：** 钱先放短期国债 ETF（SGOV），过几天再问我一次，我重新看。%s\n\n%s" % (
+                        n_, "、".join(syms[:15]), "\n\n**离买价最近的几只，先记下来等：**\n" + far_ if far_ else "", how_),
                     "下一步里放": ["→ 不想自己挑，有没有更省心的？", "→ 过几天再看，我该盯着什么？"]}
         if not pos and p.get("pick"):                  # ---------- 选股名单每只怎么买
             rows_ = []

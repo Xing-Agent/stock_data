@@ -414,6 +414,11 @@ def main(data=None, params=None):
         if bad:
             return {"error": "不认识的参数：" + "、".join(bad), "能用的": sorted(ALLOWED)}
         raw_, data = data or {}, fin_run.normalize(data or {})     # V0.30.37：先对齐拆股；买卖计划那份仍用原始行情，它自己会换
+        sy_ = str(p.get("symbol") or (data.get("market") or {}).get("symbol") or "").upper()
+        fc_ = fin_run.foreign(sy_, data.get("financials"), data.get("fin_q"), data.get("balance"))
+        if fc_:                                   # V0.33.71：财报不是美元，和美元股价不能放一起算
+            return {"这次不给合理价": "%s 的财报按%s算，股价是美元；美股的一份还可能不等于一股。没有当天汇率和换股比例，算出来会差很多。" % (sy_ or "这家公司", fc_),
+                    "回答就照这个写（括号里的由你填）": "**合理价这次先不给一个数。** %s 的财报按%s算，股价是美元，硬放一起算会错。\n\n**能看的：** 分析师平均目标价（联网查到的数、来源、日期），比现价%s；预期市盈率（查到的数、来源、日期）。\n\n**生意怎么样：** （最近一季营收和利润比去年同期多还是少，只写百分比）\n\n**记住一句：** 算不准的数，不如不报。" % (sy_ or "这家公司", fc_, "（高还是低多少）")}
         # 平台财务数据集（12-22 起 execute_python 可直接要）：有就用它，模型手抄的同名数只当对照
         # 平台同一份财务数据里同一指标只能要一次（营收按年 + 按季会被整单退），所以按季的放另一份 fin_q，这里合并
         merged = {"fields": {}}
