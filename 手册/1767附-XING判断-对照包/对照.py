@@ -8,7 +8,7 @@ import copy, csv, hashlib, json, os, re, sys
 H = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, H)
 import key_levels as K
-VER = "V0.33.70"
+VER = "V0.33.71"
 COL = ["代码", "行情到哪天", "只有日线", "还没买_结论", "还没买_等收盘站上", "还没买_买入价", "还没买_股数", "还没买_止损", "还没买_止损看", "还没买_目标",
        "拿着_先卖价", "拿着_先卖股数", "拿着_止损"]
 NUM = COL[4:]

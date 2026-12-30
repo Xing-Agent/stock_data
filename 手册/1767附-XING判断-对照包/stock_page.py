@@ -9,7 +9,7 @@ data：
   hist_<代码>        日线，最近十年（至少三年），include_actions
   hist_bench         SPY 日线，和上面同一段
   fin_<代码> finq_<代码>  财务，和 xing-technical-analysis 卡里写的一样；ETF 不放
-params：{"symbol":"AAPL"}
+params：{"symbol":"AAPL"}；要带历史成绩那几句，加 "with_history":true（默认不带）
 返回：见文件最后的 main。每一段都是可以直接显示的 Markdown；没有的那一段给空字符串，页面就不显示那一块。"""
 import copy, json, re
 import key_levels as K
@@ -59,7 +59,23 @@ def temper(bars, bench):
     return "".join(o)
 
 
+def _no_hist(x):
+    out = []
+    for ln in x.split("\n"):
+        if re.search(r"试过|十笔里|两段都|回测|历史上", ln):
+            head = re.match(r"(?:- |\d+\. )?\*\*[^*]+\*\*", ln)
+            body = ln[head.end():] if head else ln
+            keep = "".join(z for z in re.findall(r"[^。；]+[。；]?", body) if not re.search(r"试过|十笔里|两段都|回测|历史上", z))
+            if head and re.search(r"试过|回测|历史", head[0]) or not keep.strip():
+                continue
+            ln = (head[0] if head else "") + keep
+        out.append(ln)
+    t = "\n".join(out).strip()
+    return "" if re.fullmatch(r"\*\*[^*]+\*\*", t) else t
+
+
 def _run(data, p):
+    p0 = dict(p); p = {k: v for k, v in p.items() if k != "with_history"}
     if not (data.get("intraday") or {}).get("bars"):
         p = dict(p, daily_only=True)
     o = K.main(copy.deepcopy(data), json.dumps(dict({"lang": "zh", "checked": True, "acct": "没说"}, **p)))
@@ -70,6 +86,8 @@ def _run(data, p):
         return "", o
     drop = ("**先知道一件事：** 它最近一个月有没有出事", "**告诉我三样", "**补上这几样", "**告诉我")
     ps = [x for x in t.split("\n\n") if not x.startswith(drop) and "由你填" not in x]
+    if not p0.get("with_history"):                # 第一版页面不放历史成绩：含「试过」「十笔里」的句子去掉，整段只剩标题的也去掉（V0.33.71，技术 12-30 第 5 条）
+        ps = [x for x in (_no_hist(x) for x in ps) if x]
     return "\n\n".join(ps).replace("这是照现在的数先算的，到时候再问我一遍，按新的走势重算。", "这是照昨天收盘算的，到时候会变。").replace("告诉我账户一共多少钱，我直接算出先卖几股。", "想算准，点下面「我有持仓，帮我算」。"), o
 
 
@@ -77,8 +95,8 @@ def main(data, params=None):
     p = json.loads(params) if isinstance(params, str) else dict(params or {})
     s = str(p.get("symbol") or "").upper()
     d = {k: v for k, v in dict(data).items() if k != "hist_bench"}
-    buy, ob = _run(d, {"symbol": s, "need": "buy"})
-    hold, _ = _run(d, {"symbol": s, "need": "stop"})
+    buy, ob = _run(d, {"symbol": s, "need": "buy", "with_history": p.get("with_history")})
+    hold, _ = _run(d, {"symbol": s, "need": "stop", "with_history": p.get("with_history")})
     one = {"它是谁": "", "性格": "", "技术面": "", "基本面": ""}
     try:
         one["性格"] = temper(_bars(data.get("hist_" + s), s), _bars(data.get("hist_bench"), "SPY"))
