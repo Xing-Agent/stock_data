@@ -13,7 +13,7 @@ description: 按条件选股（瘦版试验）。用户给了明确的数字条�
 
 | 他说的 | 走哪条 |
 |---|---|
-| 🔴 没说要哪种：「推荐几只」「有什么好股票」「买什么好」「帮我挑几只」 | 只走「没说要哪种」那一行：筛一次 → 跑「看一遍谁有买点」（`"best":3`，最多 12 只）→ 整份照抄。**下面「名单出来以后」那段不跑，不拿没买点的凑 3 只** |
+| 🔴 没说要哪种：「推荐几只」「有什么好股票」「买什么好」「帮我挑几只」 | 照「没说要哪种」那一行筛一次 → 跑下面那段程序 → 整份照抄 |
 | 🔴 便宜的、好公司、怕大跌的好公司、又便宜又在涨；或前面递过一套办法，说「照这套帮我挑」 | 只走「照八套里的一套挑」（`basket.py`）。下面那段不跑 |
 | 🔴 挂了自己的技能，或自己说了规矩 | 只走「他挂了自己的技能」那一段 |
 | 自己报了具体条件、只要名单 | 到名单为止，什么都不跑 |
@@ -21,18 +21,16 @@ description: 按条件选股（瘦版试验）。用户给了明确的数字条�
 
 用户给条件，你**调一次平台的筛选工具，直接给名单**。
 
-🔴 **（只有上表最后一行才跑）名单出来以后，再调一次下面这段（只多这一次，换掉代码和日期，**只算前 3 只**，再多平台会退回，也慢），把结果整份接在名单下面：**每只在哪买、几股、跌到哪走、涨到哪先卖。**没有买点和止损的名单，等于没答。**
+🔴 **（上表第一行和最后一行跑）名单出来以后，跑一次下面这段：把名单里排前面的 8 到 12 只都放进去，只带日线。** 它自己挑出现在有买点的，最多 3 只；**整份照抄，名单只列它点名的，不拿别的凑数。**
 ```
 {"code":"import multi_levels\n\ndef main(data, params):\n    return multi_levels.main(data, params)\n",
  "datasets":[{"key":"market_<代码1>","symbol":"<代码1>","interval":"1d","include_actions":true,"start_date":"<一年前>","end_date":"<最近一个已收盘的交易日>"},
-             {"key":"intraday_<代码1>","symbol":"<代码1>","interval":"5min","include_actions":true,"start_date":"<三个月前>","end_date":"<最近一个已收盘的交易日>"},
              {"key":"market_<代码2>","symbol":"<代码2>","interval":"1d","include_actions":true,"start_date":"<一年前>","end_date":"<最近一个已收盘的交易日>"},
-             {"key":"intraday_<代码2>","symbol":"<代码2>","interval":"5min","include_actions":true,"start_date":"<三个月前>","end_date":"<最近一个已收盘的交易日>"},
              {"key":"bench","symbol":"SPY","interval":"1d","start_date":"<一年前>","end_date":"<最近一个已收盘的交易日>"}],
  "source_skill_files":["skills/xt-screener/scripts/multi_levels.py"],
- "params_json":"{\"symbols\":[\"<代码1>\",\"<代码2>\"],\"pick\":true,\"lang\":\"zh\"}"}
+ "params_json":"{\"symbols\":[\"<代码1>\",\"<代码2>\"],\"best\":3,\"lang\":\"zh\"}"}
 ```
-**每只两份（日线、5 分钟线）都要带**：少了 5 分钟线，算出来的价和他接着问「第一只能买吗」对不上。**模板里没有的参数不许自己加（`intraday_policy`、`asset_type`）。报错一次：照模板原样再调一次；还报错，才把 `intraday_` 全去掉、只带日线**，表头写明「这次只按日线算」；照样给每只的买点、股数、止损，补一句「这次只用日线算的」。只带日线也不成，才用这句：「**怎么买：** 名单不等于现在能买。等它跌回来、跌不动了，先放第一笔。」要稳、吃分红、拿十年的，不调这段。
+（每只一份，12 只就写 12 份；平台说太多，减到 8 只。模板里没有的参数不许自己加；报错一次，照原样再调一次；还报错，只给名单，写「等它跌回来、跌不动了，先放第一笔」。要稳、吃分红、拿十年的，不跑这段。）
 
 结果里说哪只「正在被收购」，或者「跌得太深」，就从名单里拿掉，说一句为什么，再从同一份名单往下补一只，**补的那只照上面那段再算一次（`symbols` 只放它一只）**，三只都要有价；**不改条件、不重新筛**。第一句点名哪只，只照结果里「先看哪只」写；没到买入区的，不说「到了」。
 
@@ -88,8 +86,8 @@ description: 按条件选股（瘦版试验）。用户给了明确的数字条�
 |---|---|
 | 便宜、低估 | 照上面「照八套里的一套挑」第 ② 行 |
 | 增长快、在增长 | 最近 12 个月营收同比 > 15%，净利润为正 |
-| 🔴 **没说要哪种（「推荐几只」「买什么好」「帮我挑几只」「有什么票」「想赚快点，挑几只」）** | **不许自己缩成科技类。** 也叫「强势成长」：赚钱的大公司里，最近半年最强、现在正好跌回来的。**`screen_stocks` 照抄这一份，只筛这一次：** `{"spec":{"conditions":[{"left":{"kind":"financial","metric":"NetIncome","basis":"ttm"},"op":"gt","right":0},{"left":{"kind":"financial","metric":"Revenue","basis":"ttm"},"op":"gt","right":"20亿"},{"left":{"kind":"financial","metric":"revenue_growth_yoy","basis":"ttm"},"op":"gt","right":0},{"left":{"kind":"technical","metric":"close"},"op":"gt","right":{"kind":"technical","metric":"ma","period":200}},{"left":{"kind":"technical","metric":"close"},"op":"lt","right":{"kind":"technical","metric":"ma","period":20}},{"left":{"kind":"technical","metric":"return","period":120},"op":"gt","right":0.15},{"left":{"kind":"technical","metric":"return","period":120},"op":"lt","right":1}],"sort_by_condition":6,"ascending":false,"limit":20}}`。**筛完只跑一次「看一遍谁有买点」（下面那段，只这一行和「最近强的」用），最上面那段不跑。** 从前往后收 12 只去看：银行、保险、券商、地产跳过，同一个行业最多两只，药和医疗合起来最多一只。符合的不到 12 只，有几只看几只，不放宽。**它说「今天先不买个股」，就整份照它写，再加「最近最强的有哪几只」一行（3 只，只写代码和做什么的），别的都不写：不写三步、不写表、不写「怎么拿」「最惨会怎样」。有点名的，开头三步照下一行那份写，只改两处：** 第 1 步写「**挑公司：** 在赚钱、生意还在长的大公司，不限行业。」；「长得快」是照你的喜好加的，那一整句删掉。下一步里放一条「→ 不想自己挑，有没有更省心的？」 |
-| 🔴 **想买长得快、明年能涨的（「快速增长的科技股」「成长股，回报好一点」）** | **这套叫「强势成长」，是单边策略。** **`screen_stocks` 照抄这一份，一个字不改，不先查指标目录、不加载策略回测：** `{"spec":{"conditions":[{"left":{"kind":"financial","metric":"revenue_growth_yoy","basis":"ttm"},"op":"gt","right":0.15},{"left":{"kind":"financial","metric":"NetIncome","basis":"ttm"},"op":"gt","right":0},{"left":{"kind":"technical","metric":"close"},"op":"gt","right":{"kind":"technical","metric":"ma","period":50}},{"left":{"kind":"technical","metric":"close"},"op":"gt","right":{"kind":"technical","metric":"ma","period":200}},{"left":{"kind":"technical","metric":"return","period":120},"op":"gt","right":0},{"left":{"kind":"technical","metric":"return","period":120},"op":"lt","right":1},{"left":{"kind":"technical","metric":"close"},"op":"lt","right":{"kind":"technical","metric":"ma","period":20}}]},"sort_by_condition":5,"ascending":false,"limit":40}`。按涨幅从高到低。**科技的，按返回的先后一行一行对这张单子，在单子里的就收，收满 3 只停；不在的跳过，不自己判断、不换顺序；这张单子按字母排，只用来认是不是科技，**先后永远看筛选返回的涨幅**：** AAOI AAPL ACIW ACLS ACMR ACN ADBE ADI ADSK AEIS AGYS AKAM ALAB ALGM ALRM AMAT AMBA AMD AMKR ANET APLD APP APPF APPN ARM ASML ASX AVGO AVPT AXTI BB BIDU BL BOX BRZE BSY CAMT CDNS CDW CFLT CHKP CIEN CLS COHR CRDO CRM CRUS CRWD CRWV CSCO CTSH CVLT CWAN CYBR DBX DDOG DELL DIOD DOCN DOCU DT DUOL ENTG EPAM ESTC FFIV FICO FN FORM FROG FRSH FSLY FTNT GDDY GEN GFS GLBE GOOG GOOGL GTLB GWRE HPE HPQ HUBS IBM INFY INTA INTC INTU IONQ IOT JBL KEYS KLAC KLIC KVYO LITE LOGI LRCX LSCC MCHP MDB META MGNI MKSI MNDY MPWR MRVL MSFT MSI MSTR MTSI MU MXL NBIS NET NICE NOW NTAP NTNX NTSK NVDA NVMI NXPI OKTA ON ONTO ORCL P PANW PATH PCOR PCTY PEGA PI PINS PLTR PLXS PSTG PTC PYCR QBTS QCOM QLYS QRVO QTWO RBLX RBRK RDDT RGTI RMBS RNG S SAIL SANM SAP SHOP SITM SMCI SMTC SNAP SNDK SNOW SNPS SPSC STM STX SWKS TEAM TENB TER TOST TSEM TSM TTAN TTD TTMI TWLO TXN TYL U UI UMC VIAV VRNS VRSN WDAY WDC WIX WK YOU ZETA ZM ZS。不够 3 只，先去掉 `"period":20` 那一条，再不够去掉 `"period":50` 那一条。**开头照这个写，一条一行，括号里的由你填，别的字不改，不出现「均线」「120 日」「圈范围」：**「**先看（离买入区最近的那只），等它跌到（买入区上沿）以下、站住了再买，现在不追。**（现价已经在买入区里，就写：**先看（代码），它已经跌到买入区，等哪天收在当天高处、第二天又往上走，就能买。**）<换行>这套叫「强势成长」，就三步：<换行>1. **挑公司：** 生意一年多做了 15% 以上，而且在赚钱。<换行>2. **看股价：** 最近半年一直在往上走，但还没涨疯。<换行>3. **等便宜一点：** 不追，等它跌回来、站住了再买。<换行>**管用吗：** 后两步合起来（只买最强的，等跌回来再买），是我们试过最好的一套：2005～2014 每年赚约 17%，2015～2021 每年赚约 13%（算得严一点，后一段约 8%）；最惨的时候账户跌过 34%。「长得快」是照你的喜好加的，没让它更赚：前一段反而差，后一段好一些。」**这几行放最前面，挨着写，写完才是范围和表；三步只写这一次，不另写一段介绍策略。**他问细节再报数。P 是 Everpure，就是原来的 Pure Storage，做数据存储。「怎么拿」用「最多拿半年」那一份 |
+| 🔴 **没说要哪种（「推荐几只」「买什么好」「帮我挑几只」「有什么票」「想赚快点，挑几只」）** | **不许自己缩成科技类。** 也叫「强势成长」：赚钱的大公司里，最近半年最强、现在正好跌回来的。**`screen_stocks` 照抄这一份，只筛这一次：** `{"spec":{"conditions":[{"left":{"kind":"financial","metric":"NetIncome","basis":"ttm"},"op":"gt","right":0},{"left":{"kind":"financial","metric":"Revenue","basis":"ttm"},"op":"gt","right":"20亿"},{"left":{"kind":"financial","metric":"revenue_growth_yoy","basis":"ttm"},"op":"gt","right":0},{"left":{"kind":"technical","metric":"close"},"op":"gt","right":{"kind":"technical","metric":"ma","period":200}},{"left":{"kind":"technical","metric":"close"},"op":"lt","right":{"kind":"technical","metric":"ma","period":20}},{"left":{"kind":"technical","metric":"return","period":120},"op":"gt","right":0.15},{"left":{"kind":"technical","metric":"return","period":120},"op":"lt","right":1}],"sort_by_condition":6,"ascending":false,"limit":20}}`。**筛完只跑一次「看一遍谁有买点」（最上面那段程序）。** 从前往后收 12 只去看：银行、保险、券商、地产跳过，同一个行业最多两只，药和医疗合起来最多一只。符合的不到 12 只，有几只看几只，不放宽。**它说「今天先不买个股」，就整份照它写，再加「最近最强的有哪几只」一行（3 只，只写代码和做什么的），别的都不写：不写三步、不写表、不写「怎么拿」「最惨会怎样」。有点名的，开头三步照下一行那份写，只改两处：** 第 1 步写「**挑公司：** 在赚钱、生意还在长的大公司，不限行业。」；「长得快」是照你的喜好加的，那一整句删掉。下一步里放一条「→ 不想自己挑，有没有更省心的？」 |
+| 🔴 **想买长得快、明年能涨的（「快速增长的科技股」「成长股，回报好一点」）** | **这套叫「强势成长」，是单边策略。** **`screen_stocks` 照抄这一份，一个字不改，不先查指标目录、不加载策略回测：** `{"spec":{"conditions":[{"left":{"kind":"financial","metric":"revenue_growth_yoy","basis":"ttm"},"op":"gt","right":0.15},{"left":{"kind":"financial","metric":"NetIncome","basis":"ttm"},"op":"gt","right":0},{"left":{"kind":"technical","metric":"close"},"op":"gt","right":{"kind":"technical","metric":"ma","period":50}},{"left":{"kind":"technical","metric":"close"},"op":"gt","right":{"kind":"technical","metric":"ma","period":200}},{"left":{"kind":"technical","metric":"return","period":120},"op":"gt","right":0},{"left":{"kind":"technical","metric":"return","period":120},"op":"lt","right":1},{"left":{"kind":"technical","metric":"close"},"op":"lt","right":{"kind":"technical","metric":"ma","period":20}}]},"sort_by_condition":5,"ascending":false,"limit":40}`。按涨幅从高到低。**科技的，按返回的先后一行一行对这张单子，在单子里的就收，收满 10 只停，一起放进最上面那段程序；不在的跳过，不自己判断、不换顺序；这张单子按字母排，只用来认是不是科技，**先后永远看筛选返回的涨幅**：** AAOI AAPL ACIW ACLS ACMR ACN ADBE ADI ADSK AEIS AGYS AKAM ALAB ALGM ALRM AMAT AMBA AMD AMKR ANET APLD APP APPF APPN ARM ASML ASX AVGO AVPT AXTI BB BIDU BL BOX BRZE BSY CAMT CDNS CDW CFLT CHKP CIEN CLS COHR CRDO CRM CRUS CRWD CRWV CSCO CTSH CVLT CWAN CYBR DBX DDOG DELL DIOD DOCN DOCU DT DUOL ENTG EPAM ESTC FFIV FICO FN FORM FROG FRSH FSLY FTNT GDDY GEN GFS GLBE GOOG GOOGL GTLB GWRE HPE HPQ HUBS IBM INFY INTA INTC INTU IONQ IOT JBL KEYS KLAC KLIC KVYO LITE LOGI LRCX LSCC MCHP MDB META MGNI MKSI MNDY MPWR MRVL MSFT MSI MSTR MTSI MU MXL NBIS NET NICE NOW NTAP NTNX NTSK NVDA NVMI NXPI OKTA ON ONTO ORCL P PANW PATH PCOR PCTY PEGA PI PINS PLTR PLXS PSTG PTC PYCR QBTS QCOM QLYS QRVO QTWO RBLX RBRK RDDT RGTI RMBS RNG S SAIL SANM SAP SHOP SITM SMCI SMTC SNAP SNDK SNOW SNPS SPSC STM STX SWKS TEAM TENB TER TOST TSEM TSM TTAN TTD TTMI TWLO TXN TYL U UI UMC VIAV VRNS VRSN WDAY WDC WIX WK YOU ZETA ZM ZS。不够 3 只，先去掉 `"period":20` 那一条，再不够去掉 `"period":50` 那一条。**开头照这个写，一条一行，括号里的由你填，别的字不改，不出现「均线」「120 日」「圈范围」：**「**先看（离买入区最近的那只），等它跌到（买入区上沿）以下、站住了再买，现在不追。**（现价已经在买入区里，就写：**先看（代码），它已经跌到买入区，等哪天收在当天高处、第二天又往上走，就能买。**）<换行>这套叫「强势成长」，就三步：<换行>1. **挑公司：** 生意一年多做了 15% 以上，而且在赚钱。<换行>2. **看股价：** 最近半年一直在往上走，但还没涨疯。<换行>3. **等便宜一点：** 不追，等它跌回来、站住了再买。<换行>**管用吗：** 后两步合起来（只买最强的，等跌回来再买），是我们试过最好的一套：2005～2014 每年赚约 17%，2015～2021 每年赚约 13%（算得严一点，后一段约 8%）；最惨的时候账户跌过 34%。「长得快」是照你的喜好加的，没让它更赚：前一段反而差，后一段好一些。」**这几行放最前面，挨着写，写完才是范围和表；三步只写这一次，不另写一段介绍策略。**他问细节再报数。P 是 Everpure，就是原来的 Pure Storage，做数据存储。「怎么拿」用「最多拿半年」那一份 |
 | 最近强、走势好、某个行业里最强的 | **一定调筛选工具，不拿网上的涨幅榜、年内涨幅顶替**；筛不了行业，就先按涨幅筛出 20 只，再挑是这个行业的，说明一句。收盘在 50 日和 200 日均线上方，按过去 120 天涨幅排，**涨幅只要 0%～100% 的**，涨了一倍以上的跳过，说明一句「涨疯了的先跳过」。答案里带一句我们试过的（2005～2021）：挑半年涨幅前两成，比不挑的好；只追最前面那一成，反而变差 |
 | 🔴 他自己报了市值（「市值超过 100 亿」） | **不拿营收顶替。** 条件里加「市盈率 > 0」和「净利润 > 0（`basis` 用 `annual`）」，两个数相乘就是市值，一只一只乘，够数的才进名单，表里写市值多少亿。算不出的不放。**第一行就说：「筛选工具没有市值这一项，市值是我用市盈率乘净利润算的，约数；还在亏钱的公司算不出，没放进来」** |
 | 🔴 他报了具体条件、只要名单（「筛市值超过×、增长超过×，给我 5 只」） | **第一行说符合的是哪几只，不先说买哪只。** 表：股票、行业、市值、增速、数据到哪天。**他没说要分散，就不替他限行业**，按他的条件从前往后列。先说「一共符合 × 只，按营收增长从高到低，这是前 5 只」。**到名单为止：不算买点，不写股数、止损、怎么拿、放几成，那段程序也不跑**；第一条下一步写「→ 这几只现在在哪买、买几股？」 |
@@ -112,18 +110,11 @@ description: 按条件选股（瘦版试验）。用户给了明确的数字条�
 
 银行、保险、券商、地产默认剔掉（用户点名要的除外）。
 
-**「看一遍谁有买点」：** 每只只带日线，**不带 5 分钟线**，放 12 只；平台说太多，就减到 8 只。**它直接给答案，整份照抄，名单只列它点名的那几只；最上面那段不再跑，不拿别的凑满 3 只。**
-```
-{"code":"import multi_levels\n\ndef main(data, params):\n    return multi_levels.main(data, params)\n",
- "datasets":[{"key":"market_<代码1>","symbol":"<代码1>","interval":"1d","include_actions":true,"start_date":"<一年前>","end_date":"<最近一个已收盘的交易日>"},
-             {"key":"bench","symbol":"SPY","interval":"1d","start_date":"<一年前>","end_date":"<最近一个已收盘的交易日>"}],
- "source_skill_files":["skills/xt-screener/scripts/multi_levels.py"],
- "params_json":"{\"symbols\":[\"<代码1>\",\"<代码2>\"],\"best\":3,\"lang\":\"zh\"}"}
-```
+**「看一遍谁有买点」就是最上面那段程序。**
 
 
 🔴 **同一句话几遍要给同一份名单：** 条件照上面的表，一个不加、一个不少、数不改；够 3 只就不许放宽；追问「那消费类的呢」，**还是这几条**，只换行业；没说按什么排，就按最近 12 个月营收从大到小，取前几只，不自己挑；**问「不管经济好坏都有人用、还没太贵」，每只多说两句：** 市盈率和它自己过去比是高是低；一年赚到的现金，够不够付分红；**「分红高又稳」固定去掉 COST，写一句：它的股息率里有一次性的特别分红，平常不到 1%**；跳过了排在前面的（保险、银行、同行业满两只），说一句为什么。
-🔴 **快：筛一次，再算一次买点，就写。** **只筛一次**，按原条件；**筛选报超时或取不到数，原样再调一次**，两次都不行才说没名单；营收、利润和去年差不到 1%，写「和去年差不多」，不写「少 0%」。**同一个行业最多留两只**（`limit` 填 12，从前往后挑，满两只就跳过，**凑够 3 只就停，名单只列这 3 只**，他要几只才给几只）。不够 3 只，才把最严的那条放宽一档再筛一次（增长 15%→10%、市盈率 25→35、市值 100 亿→50 亿），并说放宽了哪条。**全程只调三样：筛一次、算一次买点、不够才再筛一次**（没说要哪种的：筛一次，「看一遍谁有买点」一次，就写）。 不查分析师预期。**不逐只去查新闻、财报（「跌多了、公司没出问题」那一行除外）。**
+🔴 **快：筛一次，再算一次买点，就写。** **只筛一次**，按原条件；**筛选报超时或取不到数，原样再调一次**，两次都不行才说没名单；营收、利润和去年差不到 1%，写「和去年差不多」，不写「少 0%」。**同一个行业最多留两只**（`limit` 填 12，从前往后挑，满两只就跳过，**收够 8 到 12 只就停，一起放进最上面那段程序，最后名单只列它点名的**；不跑程序的那几种，凑够 3 只就停，他要几只给几只）。不够 3 只，才把最严的那条放宽一档再筛一次（增长 15%→10%、市盈率 25→35、市值 100 亿→50 亿），并说放宽了哪条。**全程只调三样：筛一次、算一次买点、不够才再筛一次**（没说要哪种的：筛一次，「看一遍谁有买点」一次，就写）。 不查分析师预期。**不逐只去查新闻、财报（「跌多了、公司没出问题」那一行除外）。**
 
 🔴 **ROE、利润率、毛利率、负债率、自由现金流，一律用年度（`"basis":"annual"`）：** 用最近 12 个月的（`ttm`）要筛两分多钟，还常常一只都拿不到。指标名：`roe`、`net_margin`、`gross_margin`、`operating_margin`；市盈率是 `{"kind":"valuation","metric":"annual_pe"}`。营收、净利润、营收增长用 `ttm` 不慢，照旧。表里会写到哪年。
 

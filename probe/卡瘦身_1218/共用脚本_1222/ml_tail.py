@@ -62,7 +62,7 @@ def _say_pick(rows, risk):
                     continue
             except Exception:
                 pass
-            L.append("- **%s：** 现价 %s，现在没有好买点，先不买。%s" % (s, px or "没取到", "收盘涨过 %s 再来看。" % (up or g(r"三个月最高 (\d+(?:\.\d+)?)")) if (up or "三个月最高" in t) else ""))
+            L.append("- **%s：** 最近收盘 %s，现在没有好买点，先不买。%s" % (s, px or "没取到", "收盘涨过 %s 再来看。" % (up or g(r"三个月最高 (\d+(?:\.\d+)?)")) if (up or "三个月最高" in t) else ""))
     if T:
         L = ["| 股票 | 最近收盘 | 等到哪买 | 买几股 | 跌到哪全卖 | 涨到哪先卖一半 |", "|---|---|---|---|---|---|"] + ["| **%s** | %s | %s | %s | %s | %s |" % x for x in T] + ([""] + L if L else []) + (["", "".join(N)] if N else [])
     if not L:
@@ -247,7 +247,7 @@ def main(data, params=None):
             syms, miss = [s for s in syms if s not in miss], []      # 选股：一只没取到，别的照给
         if miss:
             return {"error": "没收到这几只的行情：" + "、".join(miss), "怎么办": "datasets 里每只票两份，key 写成 market_代码、intraday_代码（比如 market_NVDA、intraday_NVDA），照卡里的模板重调一次。"}
-        if not pos and p.get("best"):                  # ---------- V0.33.63：先看十来只，只留现在有买点、离得近的（Lin 12-30：三只都没买点等于白挑）
+        if not pos and (p.get("best") or p.get("pick")):      # V0.33.69：老模板（pick）也走这里，免得又拿没买点的凑                  # ---------- V0.33.63：先看十来只，只留现在有买点、离得近的（Lin 12-30：三只都没买点等于白挑）
             got_, no_ = [], 0
             for s in syms[:15]:
                 try:
@@ -263,13 +263,15 @@ def main(data, params=None):
                     no_ += 1
             got_.sort()
             n_ = len(got_) + no_
-            near_ = [x for x in got_ if x[0] <= .08][:int(p["best"])]
+            near_ = [x for x in got_ if x[0] <= .08][:int(p.get("best") or 3)]
             st_ = _say_pick([(s, t) for _, s, t in near_], int(100000 * _RK[0])) if near_ else None
             if st_:
                 say_ = "只有 1 只" if len(near_) == 1 else "有 %d 只" % len(near_)
                 return {"名单只列这几只": [s for _, s, _ in near_], "回答就照这个写（接在名单后面，分行、每个数字都照抄；不再算第二次，不拿别的凑数）":
-                        "我从最强的里面看了 %d 只，现在有买点、离得又近的%s。这次按日线算。\n\n%s" % (n_, say_, st_)}
-            return {"回答就照这个写（不再算第二次，不拿别的凑数）": "**今天先不买个股。** 我从最强的里面看了 %d 只，没有一只在好买的位置：不是离买价太远，就是还在往下跌。硬买，多半一进去就先亏。\n\n**现在做什么：** 钱先放短期国债 ETF（SGOV），过几天再问我一次，我重新看。" % n_,
+                        "我从筛出来的里面，先看了 %d 只，现在有买点、离得又近的%s。这次按日线算。\n\n%s" % (n_, say_, st_)}
+            if n_ < 6 and not p.get("all"):              # 只放了三五只就说没买点，太早
+                return {"还没完，先别回答": "只看了 %d 只，都没买点。把名单里排前面的 8 到 12 只（日线就行，不带 5 分钟线）放进来，照原样再调一次；名单里一共就这几只的，params 加 \"all\":true。" % n_}
+            return {"回答就照这个写（不再算第二次，不拿别的凑数）": "**今天先不买个股。** 我从筛出来的里面，先看了 %d 只，没有一只在好买的位置：不是离买价太远，就是还在往下跌。硬买，多半一进去就先亏。\n\n**现在做什么：** 钱先放短期国债 ETF（SGOV），过几天再问我一次，我重新看。" % n_,
                     "下一步里放": ["→ 不想自己挑，有没有更省心的？", "→ 过几天再看，我该盯着什么？"]}
         if not pos and p.get("pick"):                  # ---------- 选股名单每只怎么买
             rows_ = []
