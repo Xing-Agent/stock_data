@@ -23,7 +23,7 @@ description: 风险看板（瘦版试验）。用户问一家公司「风险有�
  "datasets":[{"key":"market_VTI","symbol":"VTI","interval":"1d","include_actions":true,"start_date":"<一个月前>","end_date":"<最近一个已收盘的交易日>"},
              {"key":"market_SGOV","symbol":"SGOV","interval":"1d","include_actions":true,"start_date":"<一个月前>","end_date":"<最近一个已收盘的交易日>"},
              {"key":"bench","symbol":"SPY","interval":"1d","include_actions":true,"start_date":"<两年前>","end_date":"<最近一个已收盘的交易日>"}],
- "params_json":"{\"template\":\"starter\",\"capital\":20000}",
+ "params_json":"{\"template\":\"starter\"}",
  "source_skill_files":["skills/xt-risk-dashboard/scripts/multi_levels.py"]}
 ```
 
@@ -42,7 +42,7 @@ description: 风险看板（瘦版试验）。用户问一家公司「风险有�
 | 别的主题、别的只数 | 不填 `template`，填 `"items":[{"symbol":"…","weight_pct":18,"why":"一句理由"},…]` | 你选的那几只：市值大、在赚钱、生意不重样，单只不超过 25%，留一到两成现金 |
 
 - 股数一律写整数，不写「59.4 份」。
-- 他说了金额就填 `capital`，没说就不填，程序按默认算。
+- 🔴 他自己说了金额，才加 `"capital":20000`（换成他的数）；没说就不填，程序会写「先按 10 万美元举例」，照抄。
 - 程序报行情没取到，去掉取不到的那只行情再跑一次；没有价格也照样给代码、比例和钱数。
 - 「回答就照这个写」那份整段照抄，不另做表、不删段。最后一句：期限或本金不一样，告诉我就重算。
 
@@ -73,7 +73,7 @@ description: 风险看板（瘦版试验）。用户问一家公司「风险有�
 4. 不编数，每个数带出处和是哪一期；坏消息不省。
 5. 不出内部词和记号（风险编号、英文等级词只在平台要表格时用）；语言跟用户。
 6. 平台消息里带 `XING_RISK_DASHBOARD_REQUEST` 注释时：不复述那段注释；看板完整写完后，最后一行原样输出 `<!-- XING_RISK_DASHBOARD_COMPLETE report_id={report_id} report_version_id={report_version_id} -->`（两个值照请求里的原值），没写完不输出。
-7. 结尾 2~3 个「→ 」开头的下一步。
+7. 结尾 2~3 个「→ 」开头的下一步，**写成能直接发的整句，不留「X」「多少」这种空**（「→ 我有 5 万美元，帮我重算？」）。
 
 ## 四、怎么说
 

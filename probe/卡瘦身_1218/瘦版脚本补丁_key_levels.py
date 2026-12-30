@@ -3458,12 +3458,12 @@ def main(data, params=None):
         ten_ = _re.fullmatch(r"\D*(?:100[,，]?000|10\s*万)\D*", str(q.get("acct") or "")) and q.get("shares") not in (None, "") and not said_
         ac_ = _acct(q, float((bars_[-1] or {}).get("close") or 0) if bars_ else 0)
         if _GATE and not ck_ and ("news" not in q or not ac_) and not q.get("_raw") and need in ("", "buy", "stop", "add") and str(q.get("lang", "")).lower() not in ("en", "both") and s not in _BROAD9 | _BOND9 | _LEV9 and infer_kind(q) != "etf" and s not in ("BTC", "ETH") and str(q.get("asset_type", "")).lower() != "crypto" and (d.get("market") or {}).get("bars"):
-            w_ = [] if ac_ else [("acct 没看懂。" if had_ else "没带 acct。") + "翻一遍这段对话：用户说过账户或本金一共多少钱，acct 填「总额 100000」；报过几只持仓和现金，手里的股票也算他的钱，填一条加法，股数乘现价再加现金，一样都不能少，不许只填现金，像 \"50*271+20*481+30000\"，不用自己加；都没说，或者只报了这一只，填「没说」。别拿 10 万当他的钱。"]
+            w_ = [] if ac_ else [("acct 没看懂。" if had_ else "没带 acct。") + "翻一遍这段对话：用户说过账户或本金一共多少钱，acct 填「总额 100000」；报过几只持仓和现金，手里的股票也算他的钱，填一条加法，股数乘现价再加现金，一样都不能少，不许只填现金，像 \"50*271+20*481+30000\"，不用自己加；都没说，或者只报了这一只，填「没说」。别拿 10 万当他的钱，前面你自己举例说过的 10 万也不算。"]
             if "news" not in q:
                 w_.append("没带 news。把查到的伤到这家公司的事写成一句放进 news（哪天、什么事、谁说的；这段对话里讲过了、或者真没有，就填「没有」），查到的下次财报日放进 earn（像 2027-01-14，没有就不放），实在没法查，加 \"checked\":true。")
             return {"🔴 先别回答，还差一步": "".join(w_) + "补上以后，别的不动，重新调一次（用全新的调用，别用 retry，平台不让 retry 改参数）。"}
         if _GATE and not ck_ and ten_ and not q.get("_raw"):      # V0.33.28（B-1229-21）：没报账户，三遍里有一遍填了默认的 10 万，叫人先卖 20 股
-            return {"🔴 先别回答，还差一步": "acct 填了正好 10 万。翻一遍这段对话：用户自己说过账户一共 10 万，就加 \"said\":true；没说过，acct 改填「没说」。别的不动，重新调一次（用全新的调用，别用 retry，平台不让 retry 改参数）。"}
+            return {"🔴 先别回答，还差一步": "acct 填了正好 10 万。翻一遍这段对话：用户自己说过账户一共 10 万，就加 \"said\":true；「先按 10 万美元举例」是你说的，不算他说的，acct 改填「没说」。别的不动，重新调一次（用全新的调用，别用 retry，平台不让 retry 改参数）。"}
         params = dict(q)
     except Exception:
         miss = False
