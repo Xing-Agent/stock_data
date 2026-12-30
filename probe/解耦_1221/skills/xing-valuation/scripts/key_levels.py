@@ -1985,7 +1985,7 @@ def _if_up(full, p, lv):
     st = lv - a
     q = int(min(cap * _RK[0] / a, cap * .25 / lv))
     return "\n\n**以后怎么买，分两步**\n- **第一步，先等它转强：** 收盘涨过 %s（比现价高 %.1f%%）。没过，就一直不买。\n- **第二步，再等它回头：** 过了以后当天别追，等它从上面跌回 %s 附近停住，再买。比现在贵一点，换来的是它真的转强了。\n- **买多少：** %s，买 %d 股。\n- **止损：** 收盘低于 %s 就卖，大约亏 %s 美元。\n- **赚了怎么办：** 涨到 %s 先卖一半，剩下的把止损提到你的买入价。\n- **划不划算：** 每股冒 %s，先赚 %s，赚的是亏的 1.5 倍；另一半接着拿，不封顶。\n这是照现在的数先算的，到时候再问我一遍，按新的走势重算。" % (
-        r2(lv), max(0.0, (lv / _px(full) - 1) * 100), r2(lv), "你的账户" if p.get("capital") else "10 万美元的账户", q, r2(st), _m0(q * a), r2(lv + 1.5 * a), r2(a), r2(1.5 * a)) if q > 0 else ""
+        r2(lv), max(0.0, (lv / _px(full) - 1) * 100), r2(lv), "你的账户" if p.get("capital") else "先按 10 万美元举例", q, r2(st), _m0(q * a), r2(lv + 1.5 * a), r2(a), r2(1.5 * a)) if q > 0 else ""
 
 
 def _say_plan(full, six, sp, dead, p, times=None, watch=None):
@@ -2416,7 +2416,7 @@ def _say_add(full, shares, cost, cash, capital, asm, want=None):
                 base = tot or 100000.0
                 q = int(min(base * _RK[0] / (hi - s[0]), max(0.0, base * .25 - n * px) / max(hi, px), (cash if cash is not None else 1e18) / hi))
                 if q > 0:
-                    L.append("- **加多少：** 最多 %d 股（%s）。加完这一只占 %.0f%%，不超过四分之一。" % (q, "按你的 %s美元算" % ("%g 万" % round(base / 1e4, 2)) if tot else "按 10 万美元的账户算", (n + q) * px / base * 100))
+                    L.append("- **加多少：** 最多 %d 股（%s）。加完这一只占 %.0f%%，不超过四分之一。" % (q, "按你的 %s美元算" % ("%g 万" % round(base / 1e4, 2)) if tot else "先按 10 万美元举例", (n + q) * px / base * 100))
                 try:                             # V0.30.98：他说了几股，就把这几股答全
                     w9 = int(float(want)) if want not in (None, "") else 0
                 except Exception:
@@ -3416,7 +3416,14 @@ def _a5_整份挪前面(S):
                 d_ = _dts.datetime.fromisoformat(str(q_["时间"]).replace("Z", "+00:00"))
                 if d_.tzinfo:
                     d_ = d_.astimezone(_dts.timezone(_dts.timedelta(hours=8)))
-                    S.w_ = "北京时间 %d 月 %d 日 %02d:%02d 的价" % (d_.month, d_.day, d_.hour, d_.minute)
+                    S.w_ = "北京时间 %d 月 %d 日 %02d:%02d" % (d_.month, d_.day, d_.hour, d_.minute)
+                    try:                          # V0.33.42：小星自己换算美东，11:44 写成 10:44，程序给
+                        from zoneinfo import ZoneInfo as _Z9
+                        e_ = d_.astimezone(_Z9("America/New_York"))
+                        S.w_ += "，美东 %d 月 %d 日 %02d:%02d" % (e_.month, e_.day, e_.hour, e_.minute)
+                    except Exception:
+                        pass
+                    S.w_ += " 的价"
                 else:
                     S.w_ = "%d 月 %d 日的最新价" % (d_.month, d_.day)
             except Exception:
@@ -4049,7 +4056,7 @@ def _pro2(data, q, lite=False):
               row("第一目标，先平一半", "tg"), "| 每%s冒多少，先赚多少 | %s | %s |" % tuple(["枚" if cn9 else "股"] + ["冒 %s，赚 %s，%s 倍" % (t["r"], t["g"], t["k"]) if t else "—" for t in (A, B)]),
               ("| 数量 | %s | %s |" if cn9 else "| 股数 | %s | %s |") % tuple((t["n"] if "不够" in str(t["n"]) else "%s %s，碰止损约亏 %s 美元" % (t["n"], "枚" if cn9 else "股", t["ls"] or "—")) if t else "—" for t in (A, B)),
               "| 剩下一半 | %s | %s |" % ("止损提到买入价，接着拿" if A else "—", "止损放到开空价，接着拿" if B else "—")]
-        o.append("\n%s按%s算。" % ("数量" if cn9 else "股数", "你 %s美元的账户" % ("%g 万" % (float(q["capital"]) / 1e4) if float(q["capital"]) >= 1e4 else "%g " % float(q["capital"])) if q.get("capital") else " 10 万美元的账户"))
+        o.append("\n%s%s算。" % ("数量" if cn9 else "股数", "按你 %s美元的账户" % ("%g 万" % (float(q["capital"]) / 1e4) if float(q["capital"]) >= 1e4 else "%g " % float(q["capital"])) if q.get("capital") else "先按 10 万美元举例"))
         if ml9:
             o[-1] = "\n股数按你说的最多亏约 %s 美元算，连一晚上跳空一成也算进去了。" % _m0(ml9)
     else:
@@ -4115,9 +4122,21 @@ def _pro2(data, q, lite=False):
         lw9 = A and not A["wait"] and float(A["sl"]) < float(box[1])      # V0.33.19：箱子下沿 130.35 夹在做多那段 128.82～132.09 里，一边叫买一边说跌破了
         o.append("- **收盘跌破 %s（%s）：** 当天也不追空，等它弹回来又过不去，再问我要新的价。" % ((A["sl"], "做多的止损，箱子也破了") if lw9 else (box[1], "箱子下沿")))
     o.append("- **两头都没到：** 不动手。")
-    lev = {"QQQ": ("QQQ", "TQQQ"), "TQQQ": ("QQQ", "TQQQ"), "SPY": ("SPY", "UPRO"), "UPRO": ("SPY", "UPRO"), "SOXL": ("SOXX", "SOXL"), "SOXX": ("SOXX", "SOXL")}.get(_sym9(b))
+    lev = {"QQQ": ("QQQ", "TQQQ"), "TQQQ": ("QQQ", "TQQQ"), "SPY": ("SPY", "UPRO"), "UPRO": ("SPY", "UPRO"), "SOXL": ("SOXX", "SOXL"), "SOXX": ("SOXX", "SOXL"), "SQQQ": ("QQQ", "TQQQ"), "SOXS": ("SOXX", "SOXL")}.get(_sym9(b))
     if lev:
         o += ["", "**用哪个做：** 平时用 %s。%s 是三倍杠杆，来回晃的时候会自己磨掉钱，只在信号出来以后快进快出，别拿着过夜太久。" % lev]
+        try:                                      # V0.33.42：SQQQ 单跑一份，等涨过 44.58 才买，和 QQQ 的空单正好反着（Lin 12-30）
+            if _sym9(b) == lev[0]:
+                inv = {"QQQ": "SQQQ", "SPY": "SPXU", "SOXX": "SOXS"}[lev[0]]
+                for t9, nm9, sg9 in ((A, lev[1], 1), (B, inv, -1)):
+                    if not t9:
+                        continue
+                    e9, s9, g9 = float(t9["e"]), float(t9["sl"]), float(t9["tg"])
+                    x9, y9 = 3 * (e9 - s9) / e9 * sg9 * 100, 3 * (g9 - e9) / e9 * sg9 * 100
+                    if x9 > 0 and y9 > 0:
+                        o.append("- **想用 %s %s：** 看 %s 的价出手，不看它自己的价。%s那份生效了再买；从买的价跌约 %.0f%% 就全卖，涨约 %.0f%% 先卖一半。最多买约 %s 美元，亏的钱才和上面一样多。" % (nm9, "做多" if sg9 > 0 else "押跌", lev[0], "做多" if sg9 > 0 else "做空", x9, y9, _m0(round((float(str(t9.get("ls")).replace(",", "")) if str(t9.get("ls") or "").replace(",", "").isdigit() else 250 * float(q.get("capital") or 1e5) / 1e5) / (x9 / 100), -2))))
+        except Exception:
+            pass
     o += ["", "**记住一句：** 两边都想好，是为了到了位置不犹豫，不是为了两边都做。"]
     if lite:
         r_ = {"回答就照这个写（两边一起给：表格、分行、每个数字都照抄；后面他追问其中一边，价位、股数就用这一份的，不另算；这段对话里没提过专业版的，下面的「→ 」放一条「想看细一点的专业版？」）": _both("\n".join(o), A, B)}

@@ -1985,7 +1985,7 @@ def _if_up(full, p, lv):
     st = lv - a
     q = int(min(cap * _RK[0] / a, cap * .25 / lv))
     return "\n\n**以后怎么买，分两步**\n- **第一步，先等它转强：** 收盘涨过 %s（比现价高 %.1f%%）。没过，就一直不买。\n- **第二步，再等它回头：** 过了以后当天别追，等它从上面跌回 %s 附近停住，再买。比现在贵一点，换来的是它真的转强了。\n- **买多少：** %s，买 %d 股。\n- **止损：** 收盘低于 %s 就卖，大约亏 %s 美元。\n- **赚了怎么办：** 涨到 %s 先卖一半，剩下的把止损提到你的买入价。\n- **划不划算：** 每股冒 %s，先赚 %s，赚的是亏的 1.5 倍；另一半接着拿，不封顶。\n这是照现在的数先算的，到时候再问我一遍，按新的走势重算。" % (
-        r2(lv), max(0.0, (lv / _px(full) - 1) * 100), r2(lv), "你的账户" if p.get("capital") else "10 万美元的账户", q, r2(st), _m0(q * a), r2(lv + 1.5 * a), r2(a), r2(1.5 * a)) if q > 0 else ""
+        r2(lv), max(0.0, (lv / _px(full) - 1) * 100), r2(lv), "你的账户" if p.get("capital") else "先按 10 万美元举例", q, r2(st), _m0(q * a), r2(lv + 1.5 * a), r2(a), r2(1.5 * a)) if q > 0 else ""
 
 
 def _say_plan(full, six, sp, dead, p, times=None, watch=None):
@@ -2416,7 +2416,7 @@ def _say_add(full, shares, cost, cash, capital, asm, want=None):
                 base = tot or 100000.0
                 q = int(min(base * _RK[0] / (hi - s[0]), max(0.0, base * .25 - n * px) / max(hi, px), (cash if cash is not None else 1e18) / hi))
                 if q > 0:
-                    L.append("- **加多少：** 最多 %d 股（%s）。加完这一只占 %.0f%%，不超过四分之一。" % (q, "按你的 %s美元算" % ("%g 万" % round(base / 1e4, 2)) if tot else "按 10 万美元的账户算", (n + q) * px / base * 100))
+                    L.append("- **加多少：** 最多 %d 股（%s）。加完这一只占 %.0f%%，不超过四分之一。" % (q, "按你的 %s美元算" % ("%g 万" % round(base / 1e4, 2)) if tot else "先按 10 万美元举例", (n + q) * px / base * 100))
                 try:                             # V0.30.98：他说了几股，就把这几股答全
                     w9 = int(float(want)) if want not in (None, "") else 0
                 except Exception:
@@ -3416,7 +3416,14 @@ def _a5_整份挪前面(S):
                 d_ = _dts.datetime.fromisoformat(str(q_["时间"]).replace("Z", "+00:00"))
                 if d_.tzinfo:
                     d_ = d_.astimezone(_dts.timezone(_dts.timedelta(hours=8)))
-                    S.w_ = "北京时间 %d 月 %d 日 %02d:%02d 的价" % (d_.month, d_.day, d_.hour, d_.minute)
+                    S.w_ = "北京时间 %d 月 %d 日 %02d:%02d" % (d_.month, d_.day, d_.hour, d_.minute)
+                    try:                          # V0.33.42：小星自己换算美东，11:44 写成 10:44，程序给
+                        from zoneinfo import ZoneInfo as _Z9
+                        e_ = d_.astimezone(_Z9("America/New_York"))
+                        S.w_ += "，美东 %d 月 %d 日 %02d:%02d" % (e_.month, e_.day, e_.hour, e_.minute)
+                    except Exception:
+                        pass
+                    S.w_ += " 的价"
                 else:
                     S.w_ = "%d 月 %d 日的最新价" % (d_.month, d_.day)
             except Exception:
@@ -4049,7 +4056,7 @@ def _pro2(data, q, lite=False):
               row("第一目标，先平一半", "tg"), "| 每%s冒多少，先赚多少 | %s | %s |" % tuple(["枚" if cn9 else "股"] + ["冒 %s，赚 %s，%s 倍" % (t["r"], t["g"], t["k"]) if t else "—" for t in (A, B)]),
               ("| 数量 | %s | %s |" if cn9 else "| 股数 | %s | %s |") % tuple((t["n"] if "不够" in str(t["n"]) else "%s %s，碰止损约亏 %s 美元" % (t["n"], "枚" if cn9 else "股", t["ls"] or "—")) if t else "—" for t in (A, B)),
               "| 剩下一半 | %s | %s |" % ("止损提到买入价，接着拿" if A else "—", "止损放到开空价，接着拿" if B else "—")]
-        o.append("\n%s按%s算。" % ("数量" if cn9 else "股数", "你 %s美元的账户" % ("%g 万" % (float(q["capital"]) / 1e4) if float(q["capital"]) >= 1e4 else "%g " % float(q["capital"])) if q.get("capital") else " 10 万美元的账户"))
+        o.append("\n%s%s算。" % ("数量" if cn9 else "股数", "按你 %s美元的账户" % ("%g 万" % (float(q["capital"]) / 1e4) if float(q["capital"]) >= 1e4 else "%g " % float(q["capital"])) if q.get("capital") else "先按 10 万美元举例"))
         if ml9:
             o[-1] = "\n股数按你说的最多亏约 %s 美元算，连一晚上跳空一成也算进去了。" % _m0(ml9)
     else:
@@ -4115,9 +4122,21 @@ def _pro2(data, q, lite=False):
         lw9 = A and not A["wait"] and float(A["sl"]) < float(box[1])      # V0.33.19：箱子下沿 130.35 夹在做多那段 128.82～132.09 里，一边叫买一边说跌破了
         o.append("- **收盘跌破 %s（%s）：** 当天也不追空，等它弹回来又过不去，再问我要新的价。" % ((A["sl"], "做多的止损，箱子也破了") if lw9 else (box[1], "箱子下沿")))
     o.append("- **两头都没到：** 不动手。")
-    lev = {"QQQ": ("QQQ", "TQQQ"), "TQQQ": ("QQQ", "TQQQ"), "SPY": ("SPY", "UPRO"), "UPRO": ("SPY", "UPRO"), "SOXL": ("SOXX", "SOXL"), "SOXX": ("SOXX", "SOXL")}.get(_sym9(b))
+    lev = {"QQQ": ("QQQ", "TQQQ"), "TQQQ": ("QQQ", "TQQQ"), "SPY": ("SPY", "UPRO"), "UPRO": ("SPY", "UPRO"), "SOXL": ("SOXX", "SOXL"), "SOXX": ("SOXX", "SOXL"), "SQQQ": ("QQQ", "TQQQ"), "SOXS": ("SOXX", "SOXL")}.get(_sym9(b))
     if lev:
         o += ["", "**用哪个做：** 平时用 %s。%s 是三倍杠杆，来回晃的时候会自己磨掉钱，只在信号出来以后快进快出，别拿着过夜太久。" % lev]
+        try:                                      # V0.33.42：SQQQ 单跑一份，等涨过 44.58 才买，和 QQQ 的空单正好反着（Lin 12-30）
+            if _sym9(b) == lev[0]:
+                inv = {"QQQ": "SQQQ", "SPY": "SPXU", "SOXX": "SOXS"}[lev[0]]
+                for t9, nm9, sg9 in ((A, lev[1], 1), (B, inv, -1)):
+                    if not t9:
+                        continue
+                    e9, s9, g9 = float(t9["e"]), float(t9["sl"]), float(t9["tg"])
+                    x9, y9 = 3 * (e9 - s9) / e9 * sg9 * 100, 3 * (g9 - e9) / e9 * sg9 * 100
+                    if x9 > 0 and y9 > 0:
+                        o.append("- **想用 %s %s：** 看 %s 的价出手，不看它自己的价。%s那份生效了再买；从买的价跌约 %.0f%% 就全卖，涨约 %.0f%% 先卖一半。最多买约 %s 美元，亏的钱才和上面一样多。" % (nm9, "做多" if sg9 > 0 else "押跌", lev[0], "做多" if sg9 > 0 else "做空", x9, y9, _m0(round((float(str(t9.get("ls")).replace(",", "")) if str(t9.get("ls") or "").replace(",", "").isdigit() else 250 * float(q.get("capital") or 1e5) / 1e5) / (x9 / 100), -2))))
+        except Exception:
+            pass
     o += ["", "**记住一句：** 两边都想好，是为了到了位置不犹豫，不是为了两边都做。"]
     if lite:
         r_ = {"回答就照这个写（两边一起给：表格、分行、每个数字都照抄；后面他追问其中一边，价位、股数就用这一份的，不另算；这段对话里没提过专业版的，下面的「→ 」放一条「想看细一点的专业版？」）": _both("\n".join(o), A, B)}
@@ -4474,7 +4493,7 @@ def _say_pick(rows, risk):
     if not L:
         return None
     first = min(ok)[1] if ok else None
-    return "\n".join(["**每只怎么买（10 万美元账户，每只最多亏约 %d）**" % risk] + L + ["", "**先看哪只：** " + ("%s，离能买的价最近。" % first if first else "一只都不急，现在都没到好买点，等。"),
+    return "\n".join(["**每只怎么买（先按 10 万美元举例，每只最多亏约 %d）**" % risk] + L + ["", "**先看哪只：** " + ("%s，离能买的价最近。" % first if first else "一只都不急，现在都没到好买点，等。"),
         "**到了价也别马上买：** 等有一天跌不动了、收在当天的高处，第二天再往上走，才买。%s" % ("大盘现在还没站稳，上面的股数已经减半。" if risk < 400 else "大盘要是转弱，股数减半。"), "**别挤在一起：** 同一个行业最多两只，一只最多放四分之一。"])
 
 
@@ -4487,6 +4506,7 @@ _TPL = {
     "starter": [("VTI", 60, "美国全市场，一只买下几千家公司"), ("VXUS", 20, "美国以外的市场，不全押一个国家"), ("SGOV", 20, "超短期美国国债，跌的时候垫底")],
     "mid": [("VTI", 20, "美国全市场，一只买下几千家公司"), ("SGOV", 80, "超短期美国国债，有利息，几乎不晃，到时候拿得出来")],   # V0.30.84：B-1228-08「两年内用不上」接口和页面答成两个方向
     "retire": [("VTI", 40, "美国全市场，一只买下几千家公司"), ("VXUS", 10, "美国以外的市场，不全押一个国家"), ("SGOV", 50, "超短期美国国债，有利息，几乎不晃")],   # Lin 12-25 定：上了年纪的养老钱，股票最多一半
+    "edu": [("VTI", 45, "美国全市场，一只买下几千家公司"), ("VXUS", 15, "美国以外的市场，不全押一个国家"), ("SGOV", 40, "超短期美国国债，跌的时候垫底")],   # V0.33.42：孩子的学费照搬年终奖那份（《1757》第 8 题）
     "tech5": [("MSFT", 18, "软件和云"), ("GOOGL", 18, "搜索广告和云"), ("AMZN", 18, "电商和云"), ("NVDA", 18, "人工智能芯片"), ("AAPL", 18, "手机和服务")],
     "dca": [("SPY", 100, "五百家大公司，比 QQQ 分散，跌的时候轻一些")],
 }
@@ -4593,13 +4613,14 @@ def _template(data, p):
         zh.append("%s %g%%，%s 美元%s（%s）" % (s, w, mon(amt), ("，约 %s 股" % r["约几股"]) if px else "", why))
     cash = cap - used
     st_ = sum(w for s, w, _ in items if s not in ("SGOV",)) if kind == "limit" else 0
-    head = {"limit": "你说最多亏 %g%%，股票就只放 %g%%，其余放短期国债" % (ml_, st_), "retire": "养老钱，股票最多放一半，另一半放短期国债", "starter": "按这笔钱 5 年以上不用，先这样配", "mid": "按这笔钱两三年后可能要用，股票只放两成，其余放短期国债", "tech5": "按长期不用的钱，这一版五只各 18%，留一成现金", "dca": "选 SPY，每月固定一天买，跌了照买"}.get(kind, "按长期不用的钱，先这样配")
+    head = {"limit": "你说最多亏 %g%%，股票就只放 %g%%，其余放短期国债" % (ml_, st_), "retire": "养老钱，股票最多放一半，另一半放短期国债", "starter": "按这笔钱 5 年以上不用，先这样配", "mid": "按这笔钱两三年后可能要用，股票只放两成，其余放短期国债", "edu": "孩子的学费，股票先放六成，越近入学放得越少", "tech5": "按长期不用的钱，这一版五只各 18%，留一成现金", "dca": "选 SPY，每月固定一天买，跌了照买"}.get(kind, "按长期不用的钱，先这样配")
     tail = {"limit": "股票那部分分 4 次买，每月一次，每次 %s 美元；短债现在就能买。\n\n**怎么算出来的：** 按 2007～2009 年那种跌法算，美股跌了五成半，股票这部分亏约 %s 美元，在你能受的数以内。这不是保证，以后也可能跌得更多。代价是平时赚得少一些。\n\n**记住一句：** 先定能亏多少，再定买多少。" % (mon(cap * st_ / 100 / 4), mon(cap * st_ / 100 * .55)), "retire": "股票那一半分 6 次买，每月一次，每次 %s 美元；短债那一半现在就能买。先留出两年的生活费，别放进股票。每年看一次，调回这个比例；快退休那几年，股票只减不加。\n\n**为什么不全放存款：** 物价一年涨 3%%，十年后同样的钱只买得到现在四分之三的东西。\n\n**想买某一只：** 最多放一成，也就是 %s 美元，算在股票那一半里。\n\n**最惨会亏多少：** 2007～2009 年那次，美股跌掉一半多。真再碰上，股票这一半大约亏 %s 美元，整笔钱剩 %s 美元左右，前后熬了五年多才回来。这个数你受不了，就把股票再减到两三成。\n\n**记住一句：** 养老钱先求不出事，再求多赚。" % (mon(cap * .5 / 6), mon(cap * .1), mon(cap * .5 * .55), mon(cap * (1 - .275))), "starter": "分 4 次买，每月一次，每次 %s 美元，跌了照买。每半年看一次，哪只偏了一成以上再调回来。三年内就要用的钱别放进来。\n\n**最坏会亏多少：** 按 2007～2009 年那种跌法，股票那八成大约亏 %s 美元，整笔剩 %s 美元左右，要熬好几年才回来。这个数你受不了，就告诉我最多能亏多少，我倒推股票放几成。\n\n**你最值钱的不是这笔钱，是时间：** 每月工资到手，先固定拿一点接着买，比挑中哪只要紧。\n\n**为什么这样分：** 六成拿美国，两成拿别的国家，省得押错一边；两成短债跌的时候不跟着跌，手里还有钱买。\n\n**记住一句：** 先看最坏能不能扛，再定放多少。" % (mon(cap / 4), mon(cap * .8 * .55), mon(cap * (1 - .44))),
             "tech5": "最大的风险：都是科技股，会一起跌。每半年看一次，哪只涨到超过 25% 就减回来；跌破 200 日线的先不加。",
+            "edu": "股票那六成分 4 次买，每月一次，每次 %s 美元；短债现在就能买。\n\n**每年怎么降：** 离入学还有五年时开始，每年把股票减一成，换成短债。入学前两年，头两年的学费全部放短债，一分都不留在股票里。\n\n**最坏会亏多少：** 按 2007～2009 年那种跌法，股票这部分大约亏 %s 美元，整笔剩 %s 美元左右。现在离用钱还远，等得起；快入学时再碰上就等不起了，所以要一年年降。\n\n**在美国报税的：** 先看 529 教育账户，用在学费上，赚的钱不交联邦税。不在美国报税，这条不用管。\n\n**记住一句：** 学费的日子改不了，所以股票要提前退。" % (mon(cap * .6 / 4), mon(cap * .6 * .55), mon(cap * (1 - .33))),
             "mid": "股票那两成分 4 次买，每月一次，每次 %s 美元；短债现在就能买。\n\n**最坏会亏多少：** 按 2007～2009 年那种跌法，股票这部分大约亏 %s 美元，整笔的一成出头。\n\n**什么时候才动：** 离用钱还有一年，就把股票那份卖掉，换成短债。要是五年以上都用不上，告诉我，股票可以放多一些。\n\n**记住一句：** 钱越快要用，股票放得越少。" % (mon(cap * .2 / 4), mon(cap * .2 * .55)),
             "dca": "想多要点科技成长，就 SPY 七成、QQQ 三成。什么时候才换：这笔钱三年内要用了，或者你不再每月有余钱。"}.get(kind, "每半年看一次：单只股票涨到超过 25% 就减回来；VTI、SGOV 这种基金，比原来定的比例多出或少了 5 个百分点以上，再调回去。")
     try:                                          # V0.32.9：大盘没站稳，还叫他每月照买（和「先放第一笔」那条打架）
-        nb_ = {"starter": 80, "mid": 20, "limit": st_, "retire": 50}.get(kind)
+        nb_ = {"starter": 80, "edu": 60, "mid": 20, "limit": st_, "retire": 50}.get(kind)
         if nb_ and (_risk_now(d) < .005 and len(_RK) == 1):
             k_ = 6 if kind == "retire" else 4
             fst_ = cap * nb_ / 100 / k_
