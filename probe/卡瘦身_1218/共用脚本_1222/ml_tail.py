@@ -87,6 +87,9 @@ _TPL = {
 }
 
 
+_FL = {"接着问这几只（买法、买几股、专业版），一定这样调": "params_json 加 \"from_list\":true，算出来的价位和这份名单是同一套；不加就会换成另一套价，前后对不上。"}
+
+
 def _weak30(c):
     """在往下走的 30 周线下面 = 弱（V0.30.63：谷歌自己有买点，原来只看有没有买点，还是叫人换过去买弱的）。"""
     if len(c) < 170:
@@ -130,11 +133,12 @@ def _say_two(L):
     kind = lambda a: ("晃得厉害", "止损要放宽，股数就得少") if a >= 3 else ("走得慢", "止损可以放近，股数能多一点；涨得也慢，别指望赚快钱") if a < 1.6 else ("不快不慢", "照平常的办法来")
     b = sorted(R, key=lambda x: (x["ok"] and not x["weak"], x["ok"], x["up"]), reverse=True)[0]
     diff = max(x["a"] for x in R) / max(0.01, min(x["a"] for x in R)) >= 1.5
-    o = ["**打法%s。真要先挑一只，先看 %s。**" % ("不一样：一只晃得多，一只晃得少" if diff else "差不多，但买的价和股数各算各的", b["s"]) if any(x["ok"] for x in R) else "**打法%s。不过现在哪只都没到好买点，先别急。**" % ("不一样" if diff else "差不多，价位各算各的"), "",
+    dz_ = "这%s只每天晃的幅度%s，买的价和股数各算各的。" % ({2: "两", 3: "三", 4: "四"}.get(len(R), "几"), "差得多" if diff else "差不多")      # V0.33.73：原来第一句「打法不一样。」没头没尾（工单 C-1230-04）
+    o = ["**真要先挑一只，先看 %s。**%s" % (b["s"], dz_) if any(x["ok"] for x in R) else "**现在哪只都没到好买点，先别急。**%s" % dz_, "",
          "**先看它们多会晃**"]
     for x in R:
         k = kind(x["a"])
-        o.append("- **%s：** 平常一天走 %.1f%%，%s。%s。" % (x["s"], x["a"], k[0], k[1]))
+        o.append("- **%s：** 平常一天里，最高和最低差 %.1f%%，%s。%s。" % (x["s"], x["a"], k[0], k[1]))
     for x in R:
         o += ["", "**%s 现在怎么做**" % x["s"], "%s现价 %s。" % (x["head"], r2(x["px"]))] + (["大方向：" + x["tr"]] if x["tr"] else []) + x["blk"] + (["- **已经拿着的：** 收盘低于 %s，手里剩多少全卖。" % x["ln"]] if x["ln"] else [])
     o += ["", "**为什么先看 %s：** %s近三个月%s %.0f%%，离一年高点低 %.0f%%。" % (b["s"], "它现在有能等的买点。" if b["ok"] else "", "涨" if b["up"] >= 0 else "跌", abs(b["up"]), b["off"])] if any(x["ok"] for x in R) else []
@@ -245,6 +249,13 @@ def main(data, params=None):
         miss = [s for s in syms if _sub(data, s) is None]
         if miss and p.get("pick") and len(miss) < len(syms):
             syms, miss = [s for s in syms if s not in miss], []      # 选股：一只没取到，别的照给
+        dd_ = _as_data(data)
+        fl_ = str(p.pop("from_list", "")).lower() in ("1", "true", "yes")
+        do_ = str(p.pop("daily_only", "")).lower() in ("1", "true", "yes")
+        if (fl_ or do_) and isinstance(dd_, dict):      # V0.33.73：名单里给过价位的，几只一起问也用名单那一套
+            data = {k: v for k, v in dd_.items() if not str(k).startswith("intraday")}
+        elif isinstance(dd_, dict) and not pos and not miss and not p.get("best") and not p.get("pick") and len(syms) <= 3 and not all(dd_.get("intraday_" + s) for s in syms) and any("market_" + s in dd_ for s in syms):
+            return {"🔴 先别回答，还差一份数据": "这几只前面的名单给过价位的：params_json 加 \"from_list\":true，再调一次。没给过的：每只补上 intraday_代码（5 分钟线，取不到换 1h），再调一次；还取不到，加 \"daily_only\":true。不补，同一只票会算出两套价位。"}
         if miss:
             return {"error": "没收到这几只的行情：" + "、".join(miss), "怎么办": "datasets 里每只票两份，key 写成 market_代码、intraday_代码（比如 market_NVDA、intraday_NVDA），照卡里的模板重调一次。"}
         if not pos and (p.get("best") or p.get("pick")):      # V0.33.69：老模板（pick）也走这里，免得又拿没买点的凑                  # ---------- V0.33.63：先看十来只，只留现在有买点、离得近的（Lin 12-30：三只都没买点等于白挑）
@@ -262,21 +273,21 @@ def main(data, params=None):
                 except Exception:
                     no_ += 1
             got_.sort()
-            how_ = "**这套叫「强势成长」，三步：** ① 挑在赚钱、生意在长、最近半年走得强的；② 不追，等它跌回来；③ 跌不动了、第二天又往上走，再买。\n**管用吗：** 只买最强的、等跌回来再买，是我们试过最好的一套：2005～2014 每年约赚 17%，2015～2021 每年约赚 13%（算得严一点，后一段约 8%）；最惨的时候账户跌过 34%。\n**怎么拿：** 最多拿半年。涨到目标先卖一半，剩下的把止损提到买入价；满半年就换。" if p.get("how", True) else ""
+            how_ = "**这套叫「强势成长」，三步：** ① 挑在赚钱、生意在长、最近半年走得强的；② 不追，等它跌回来；③ 跌不动了、第二天又往上走，再买。\n**管用吗：** 只买最强的、等跌回来再买，是我们试过最好的一套：2005～2014 每年约赚 17%，2015～2021 每年约赚 13%（挂的单要是有些没成交，后一段约 8%）；最惨的时候账户跌过 34%。\n**怎么拿：** 最多拿半年。涨到目标先卖一半，剩下的把止损提到买入价；满半年就换。" if p.get("how", True) else ""
             n_ = len(got_) + no_
             near_ = [x for x in got_ if x[0] <= .08][:int(p.get("best") or 3)]
             st_ = _say_pick([(s, t) for _, s, t in near_], int(100000 * _RK[0])) if near_ else None
             if st_:
                 say_ = "只有 1 只" if len(near_) == 1 else "有 %d 只" % len(near_)
                 return {"名单只列这几只": [s for _, s, _ in near_], "回答就照这个写（接在名单后面，分行、每个数字都照抄；不再算第二次，不拿别的凑数）":
-                        "我从筛出来的里面，先看了 %d 只（%s），现在有买点、离得又近的%s。\n\n%s\n\n%s\n\n**下单前：** 这次按日线算。真要买哪只，单独问我一次，我用更细的行情再算，价会准一点。" % (n_, "、".join(syms[:15]), say_, st_, how_)}
+                        "我从筛出来的里面，先看了 %d 只（%s），现在有买点、离得又近的%s。\n\n%s\n\n%s\n\n**下单前：** 价位是按收盘算的。到了价先别急，等它跌不动了再买。" % (n_, "、".join(syms[:15]), say_, st_, how_), **_FL}
             if n_ < 6 and not p.get("all"):              # 只放了三五只就说没买点，太早
                 return {"还没完，先别回答": "只看了 %d 只，都没买点。把名单里排前面的 8 到 12 只（日线就行，不带 5 分钟线）放进来，照原样**新调一次**（别用 retry）；名单里一共就这几只的，params 加 \"all\":true。" % n_}
             far_ = _say_pick([(s, t) for _, s, t in got_[:3]], int(100000 * _RK[0])) if got_ else None
             far_ = "\n".join(x for x in far_.split("\n") if x.startswith(("|", "- "))) if far_ else ""
             return {"回答就照这个写（不再算第二次，不拿别的凑数）": "**今天先不买个股。** 我从筛出来的里面，先看了 %d 只（%s），没有一只在好买的位置：不是离买价太远，就是还在往下跌。硬买，多半一进去就先亏。\n\n**现在做什么：** 钱先放短期国债 ETF（SGOV），过几天再问我一次，我重新看。%s\n\n%s" % (
                         n_, "、".join(syms[:15]), "\n\n**离买价最近的几只，先记下来等：**\n" + far_ if far_ else "", how_),
-                    "下一步里放": ["→ 不想自己挑，有没有更省心的？", "→ 过几天再看，我该盯着什么？"]}
+                    **_FL, "下一步里放": ["→ 不想自己挑，有没有更省心的？", "→ 过几天再看，我该盯着什么？"]}
         if not pos and p.get("pick"):                  # ---------- 选股名单每只怎么买
             rows_ = []
             for s in syms[:5]:

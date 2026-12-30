@@ -1007,7 +1007,7 @@ def _say_plan(full, six, sp, dead, p, times=None, watch=None):
         cap = float(p.get("capital") or 100000)
     except Exception:
         cap = 100000.0
-    acc = "你 %s美元的账户" % ("%g 万" % (cap / 10000.0) if cap >= 10000 else "%g " % cap) if p.get("capital") else "你没说本金，先按 10 万美元举例"
+    acc = "你 %s美元的账户" % ("%g 万" % (cap / 10000.0) if cap >= 10000 else "%g " % cap) if p.get("capital") else "先按 10 万美元举例"
     num = lambda t: [float(x) for x in _re.findall(r"[0-9]+(?:\.[0-9]+)?", _re.split(r"[（，,]", str(t))[0])]
     tr = _say_trend(full) + str(full.get("_week") or "") + str(full.get("_bench") or "")
     up = "\n\n**要是直接涨上去：** 收盘价超过 %s，说明它变强了。当天也别追，等它跌回来一点，我再给你算新的价。" % watch if watch else ""
@@ -1081,7 +1081,7 @@ def _say_plan(full, six, sp, dead, p, times=None, watch=None):
     if isinstance(dead, dict):
         m = _re.search(r"站回 ([0-9]+(?:\.[0-9]+)?) 上方", str(dead.get("中文", "")))
         return ("**现在没有合适的买点，先不买。**现价 %s。%s\n\n前面那波涨势断了，新的还没走出来。这时候买，等于猜底。\n\n**什么时候再看：** %s@@UP@@\n\n**记住一句：** 没有好位置的时候，不买也是一种操作。" % (
-            r2(px), tr, "收盘价重新涨过 %s，再来问我，我按新的走势给你算在哪买、止损放哪。" % r2(float(m.group(1))) if m else "等它重新走出一波像样的上涨，我再给你算。")).replace("@@UP@@", _if_up(full, p, float(m.group(1)) if m else 0))
+            r2(px), tr, ("收盘价重新涨过 %s，再来问我，我按新的走势给你算在哪买、止损放哪。" if float(m.group(1)) >= px else "今天收盘还能收在 %s 上面，再来问我，我按新的走势给你算在哪买、止损放哪。") % r2(float(m.group(1))) if m else "等它重新走出一波像样的上涨，我再给你算。")).replace("@@UP@@", _if_up(full, p, float(m.group(1)) if m else 0))
     return "**现在没有合适的买点，先等等。**现价 %s。%s" % (r2(px), tr) + (up or "")
 
 
@@ -2040,7 +2040,7 @@ def _a1_认持仓(S):
                     S.sh_ = S.sh_.replace("\n\n**记住一句：**", "\n\n**什么时候能动手：** " + S.nx_ + "\n\n**记住一句：**") if "**记住一句：**" in S.sh_ else S.sh_ + "\n\n**什么时候能动手：** " + S.nx_
             except Exception:
                 pass
-            S.hold = {**({"回答就照这个写（分段、分行、每个数字都照抄）": ("你没说有几股，先按 100 股算，不一样就按比例换。\n\n" if S.assumed else "") + S.sh_}), **{k: v for k, v in S.hold.items() if k != "中文"}}
+            S.hold = {**({"回答就照这个写（分段、分行、每个数字都照抄）": (S.sh_.replace("\n\n", "\n\n你没说有几股，先按 100 股算，不一样就按比例换。\n\n", 1) if S.assumed and "\n\n" in S.sh_ else S.sh_)}), **{k: v for k, v in S.hold.items() if k != "中文"}}
     if S.hold and S.hold.get("按哪一套"):          # v0.19：按计划价买的：只留那一套的止损目标，别的持仓线都拿掉，免得拿现价重算的线去答
         S.out = {"持仓动作（他是按前面计划里的价买的；照这一段答，止损目标就是那一套的，数不许改）": S.hold,
                **{k: v for k, v in S.out.items() if not k.startswith("已经拿着多单") and not k.startswith("用户拿着多单")}}
@@ -3464,6 +3464,10 @@ def main(data, params=None):
         d = _as_data(data) or {}
         it = d.get("intraday") or {}
         only = str(q.pop("daily_only", "")).lower() in ("1", "true", "yes")
+        fl_ = str(q.pop("from_list", "")).lower() in ("1", "true", "yes")
+        if fl_ and str(q.get("need") or "") in ("", "buy"):      # V0.33.73：名单里已经给过价位的，接着问买法、问专业版，都用名单那一套（工单 C-1230-16：同一只票隔 4 分钟两套价位）
+            only, d = True, {k: v for k, v in d.items() if k != "intraday"}
+            data, it = d, {}
         s = str(q.get("symbol") or (d.get("market") or {}).get("symbol") or "").upper()
         need = str(q.get("need") or "")
         miss = _GATE and not (isinstance(it, dict) and it.get("bars")) and not q.get("_raw") and need in ("", "buy", "stop", "add", "short") and str(q.get("horizon", "")).lower() not in ("long", "长期") and s not in _BROAD9 | _BOND9 | _LEV9 and str(q.get("asset_type", "")).lower() != "crypto" and s not in ("BTC", "ETH") and bool((d.get("market") or {}).get("bars"))
@@ -3562,7 +3566,7 @@ def main(data, params=None):
         if miss and isinstance(out, dict):
             k = next(iter(out), "")
             if str(k).startswith("回答就照这个写") and isinstance(out[k], str) and str(q.get("lang", "")).lower() not in ("en", "both"):
-                out[k] += "\n\n这次分钟线没取到，只用日线算的；等取到了再问一遍，价位可能会变。"
+                out[k] += "\n\n这次分钟线没取到，只用日线算的；等取到了再问一遍，价位可能会变。" if not fl_ else ""
     except Exception:
         pass
     return out
