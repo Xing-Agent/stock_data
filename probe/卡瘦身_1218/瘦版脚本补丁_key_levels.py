@@ -3227,6 +3227,71 @@ def _one_share(t):
     return _re.sub(r"([\d.]+) 先卖一半", r"\1 卖掉", t)
 
 
+def _money(bars, acts=None):
+    """V0.33.44（大考：理由只有 3/10 像 Gemini，差在位置、大资金、贵不贵）：最近 30 天量最大的那天在买还是在卖；没有就比涨的日子和跌的日子。
+    季度期权到期日（3、6、9、12 月第三个周五）谁的量都大，不算数。"""
+    try:
+        import datetime as _d9
+        b = sorted([x for x in bars or [] if x.get("close") and x.get("volume")], key=lambda x: str(x["date"]))[-90:]
+        if len(b) < 80 or any("split" in str(a.get("action_type", "")).lower() and str(a.get("ex_date") or a.get("effective_date") or a.get("date") or "")[:10] >= str(b[0]["date"])[:10] for a in acts or []):
+            return ""
+        v = lambda x: float(x["volume"])
+        avg = sorted(v(x) for x in b[:60])[30]
+        best = None
+        for i in range(len(b) - 30, len(b)):
+            dd = _d9.date(*map(int, str(b[i]["date"])[:10].split("-")))
+            if dd.month % 3 == 0 and dd.weekday() == 4 and 15 <= dd.day <= 21:
+                continue
+            k, c = v(b[i]) / avg, float(b[i]["close"]) / float(b[i - 1]["close"]) - 1
+            if k >= 1.8 and abs(c) >= .015 and (best is None or k > best[0]):
+                best = (k, c, i)
+        px = float(b[-1]["close"])
+        if best:
+            k, c, i = best
+            cl, day = float(b[i]["close"]), "%s那天" % _md(b[i]["date"])
+            s = "%s成交量是平时的 %.1f 倍，股价%s %.1f%%，像是有大钱在%s。" % (day, k, "涨了" if c > 0 else "跌了", abs(c) * 100, "买" if c > 0 else "走")
+            if i < len(b) - 1:
+                s += ("现在还在那天收盘价上面，这股劲没散。" if px >= cl else "可现在已经跌回那天收盘价下面，这股劲散了。") if c > 0 else ("现在还在那天收盘价下面，卖压没过去。" if px <= cl else "不过现在已经涨回那天收盘价上面，有人接住了。")
+            return s
+        u = [v(b[i]) for i in range(len(b) - 20, len(b)) if float(b[i]["close"]) > float(b[i - 1]["close"])]
+        w = [v(b[i]) for i in range(len(b) - 20, len(b)) if float(b[i]["close"]) < float(b[i - 1]["close"])]
+        if len(u) < 5 or len(w) < 5:
+            return ""
+        r = (sum(u) / len(u)) / (sum(w) / len(w))
+        return "最近一个月，涨的日子成交多，跌的日子成交少，买的人更积极。" if r >= 1.2 else "最近一个月，跌的日子成交更多，卖的人更积极。" if r <= .83 else "最近一个月涨跌的日子成交差不多，没看到大钱动手。"
+    except Exception:
+        return ""
+
+
+def _why3(a, b, bars, acts=None):
+    """第一份答案的「为什么」排成 1、2、3：位置、大资金、贵不贵、试过没有。数都是算好的，只换个排法。"""
+    m = _re.search(r"\n\n\*\*为什么：\*\* ([^\n]+)", a)
+    mo, fm = _money(bars, acts), _re.search(r"\*\*公司：\*\* ([^\n]+)", b or "")
+    if not m:
+        return a
+    s = m[1]
+    tx = _re.search(r"我们拿 2005 到 2021 年的美股试过[^。]*。", s)
+    if tx:
+        s = s.replace(tx[0], "")
+    i = s.find("现在买，")
+    i = s.find("等到了位置再买，") if i < 0 else i
+    pos, rr = (s[:i], s[i:]) if i > 0 else (s, "")
+    L = []
+    if pos.strip():
+        L.append("**位置：** " + pos.strip())
+    if mo:
+        L.append("**大资金：** " + mo)
+    if fm:
+        L.append("**贵不贵：** " + fm[1].strip())
+    if rr.strip():
+        L.append("**划不划算：** " + rr.strip())
+    if len(L) < 2:
+        return a
+    if tx:
+        L.append("**试过：** " + tx[0].replace("我们拿", "拿"))
+    return a.replace(m[0], "\n\n**为什么**\n" + "\n".join("%d. %s" % (n + 1, x) for n, x in enumerate(L)))
+
+
 def _brief(t):
     """V0.33.33（Lin 12-29 17:17 同意）：第一份答案只留四块：现在做什么、怎么买、为什么、记住一句。别的收起来，他点了再出。止损、股数、坏消息、财报、买多了，一样不收。
     回来：短的那份，收起来的那些。"""
@@ -3408,6 +3473,15 @@ def main(data, params=None):
                     return {k0: "**%s**\n\n%s" % (("按你这笔钱，买 %s 股。" % n9_[1] + "".join("%s。" % x for x in [_re.sub(r"[，（].*", "", m9) for m9 in _re.findall(r"\*\*(?:赚了怎么办|止损)：\*\* ([^。]*)", "\n".join(l9))])) if n9_ else "按你这笔钱，先不买。", "\n".join(sorted(l9, key=lambda x: 0 if "买多少" in x else 1)))}
             a9, b9 = _brief(out[k0])
             if b9 and len(a9) < len(out[k0]):
+                try:
+                    mk9 = (_as_data(data) or {}).get("market") or {}
+                    a9 = _why3(a9, b9, mk9.get("bars"), mk9.get("actions"))
+                    if "**为什么是这条线：**" in a9:      # 手里有的：大资金那句放在「大方向」前面
+                        mo9 = _money(mk9.get("bars"), mk9.get("actions"))
+                        if mo9:
+                            a9 = a9.replace("\n\n**记住一句：**", "\n\n**大资金：** " + mo9 + "\n\n**记住一句：**", 1)
+                except Exception:
+                    pass
                 v9 = "它平常有多晃" in b9
                 u9 = _re.match(r"\*\*现在先不买，等它收盘涨过 ([\d.]+)", a9)
                 nx9 = (["→ 涨过 %s 提醒我" % u9[1]] if u9 else []) + (["→ 它平常有多晃，我拿得住吗？"] if v9 else []) + (["→ 要是一直不跌回来，怎么办？"] if "别的情况怎么办" in b9 else ["→ 这条线是怎么来的？"] if "看两个价" in a9 else [])
