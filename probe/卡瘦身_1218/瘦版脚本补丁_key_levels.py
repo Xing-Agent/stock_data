@@ -1593,6 +1593,8 @@ def _far_low(full, last, line, wins=(60, 120, 240)):
         if len(D) < 60:
             return None
         A = atr(D)
+        if A > last * .3:                         # V0.33.73：同上，暴跌的票不让这条线算成负数
+            A = last * .15
         for w, nm in ((w_, {60: "这两三个月里", 120: "这半年里", 240: "这一年里"}[w_]) for w_ in wins):
             B = D[-w:]
             _, ls = swings(B, 5)
@@ -1630,13 +1632,15 @@ def _holding(full, shares, cost, capital=0):
     line = hs.get("保护线")
     sup1 = hs.get("最近的支撑")
     if line is None:
-        line = r2(last - 2 * a)
+        line = r2(last - 2 * min(a, last * .15))
     res = _first(full, "上方阻力") or []
     r1 = res[0][0] if res else None
     lp = ((full.get("计划") or {}).get("long") or {})
     t1 = _first(lp, "第一目标")
     up = None
     cands = ([(t1, "这一段的终点")] if isinstance(t1, (int, float)) else []) + [(x[0], "上方的阻力") for x in res]
+    if a > last * .3:                             # V0.33.73：暴跌九成的票，上面的旧目标远得没用（现价 2.6 却叫他等 91），改用近的
+        cands, a = [x for x in cands if x[0] <= last * 1.6], last * .15
     for cand, why in sorted(cands, key=lambda z: z[0]):
         if cand > last + max(a, 0.03 * last):    # 离现价不到 1 个 ATR、或不到 3% 的不算目标，往上找下一档（V0.30.38，工单 C-1225-25：可口可乐只涨 1.4% 就叫卖一半）
             up, up_why = r2(cand), why
@@ -3326,6 +3330,17 @@ def _why3(a, b, bars, acts=None):
     elif "**以后怎么买，分两步**" in a and "拿 2005" not in a:
         L.append("**试过：** 这套叫「转强再回踩」。我们拿 2005 到 2021 年的美股试过，等它重新转强、跌回来再买，两段时间都赚，十笔里赚五笔左右。")
     return a.replace(m[0], "\n\n**为什么**\n" + "\n".join("%d. %s" % (n + 1, x) for n, x in enumerate(L)))
+
+
+_hold_stop_old = _hold_stop
+
+
+def _hold_stop(sup, a, last):
+    """V0.33.73：跌掉九成、又并过股的票（FCEL 2019-06），一天的波动比股价还大，保护线会算成负数。这种时候把波动封顶在现价的一成五，支撑太低的也不用。"""
+    if a and last and last > 0 and (last - 2 * a <= 0 or (sup and sup[0][0] - 0.65 * a <= 0)):
+        a = min(a, last * .15)
+        sup = [x for x in (sup or []) if x[0] - 0.65 * a > last * .3]
+    return _hold_stop_old(sup, a, last)
 
 
 def _brief(t):
