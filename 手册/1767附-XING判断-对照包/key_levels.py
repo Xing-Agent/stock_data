@@ -3760,6 +3760,11 @@ def main(data, params=None):
         _a9_新闻财报波动(S)
         if S.chart and isinstance(S.full.get("_thin"), dict) and (S.full["_thin"].get("_小") or S.full["_thin"].get("_钉")) and S.need == "buy":
             S.chart = dict(S.chart, plans=[])          # 说了别买，图上也不画买点
+        if S.chart and S.need in ("", "buy") and S.chart.get("plans") and not S.hold:      # V0.33.65：「现在别买，这笔不划算」也一样（2019～2021 真行情 865 次里 1 次，ULTA 12-30 碰上）
+            v0_ = S.out.get(next(iter(S.out), ""), "")
+            v0_ = v0_.get("中文", "") if isinstance(v0_, dict) else v0_
+            if str(v0_).startswith(("**现在别买", "**现在没有合适的买点")):
+                S.chart = dict(S.chart, kind="none", plans=[])
         if S.chart:
             S.out["chart_plan"] = S.chart
         return S.out
