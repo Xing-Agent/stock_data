@@ -3512,7 +3512,10 @@ def main(data, params=None):
                         h9 = _main_gate(copy.deepcopy(data), {"symbol": q.get("symbol"), "need": "stop", "shares": 100, "cost": float(bars_[-1]["close"]), "lang": "zh", "news": "没有", "acct": "没说"})
                         h9 = str(h9.get(next(iter(h9))))
                         ln9, up9 = _re.search(r"收盘(?:价)?低于 ([\d.]+)", h9), _re.search(r"涨到 ([\d.]+) (?:先)?卖", h9)
-                        if ln9:
+                        sl9 = _re.search(r"\*\*止损：\*\*[^\n]*?(?:低于|跌到|跌破) ([\d.]+)", a9)
+                        if ln9 and sl9 and float(sl9[1]) < float(ln9[1]):        # V0.33.49：新买的 437.83 卖，手里的 445.84 就卖，两个数挨着看懵
+                            a9 = a9.replace("\n\n**为什么**", "\n\n**手里已经有的：** 先拿着，现在别加。在哪卖、卖几股，要看你的成本：告诉我成本和股数，我给你算好。\n\n**为什么**", 1)
+                        elif ln9:
                             a9 = a9.replace("\n\n**为什么**", "\n\n**手里已经有的：** 先拿着。%s收盘低于 %s，全卖。告诉我成本和股数，我给你算到几股。\n\n**为什么**" % ("涨到 %s，先卖一半；" % up9[1] if up9 else "", ln9[1]), 1)
                     except Exception:
                         pass
