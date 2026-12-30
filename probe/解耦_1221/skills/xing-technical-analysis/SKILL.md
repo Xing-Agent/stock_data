@@ -178,7 +178,7 @@ display_description: 看走势和关键价位，给带条件的进场、止损�
 
 | 追问什么 | 读 |
 |---|---|
-| 做空的细节 | `references/ref_short.md` |
+| 追问做空细节（程序给了整份就不读） | `references/ref_short.md` |
 | 行情在跌：减仓、反弹能不能空、被套 | `references/ref_falling.md` |
 | 图上是什么形态 | `references/ref_chart.md` |
 | 换一种止损、止盈、进场、仓位的办法 | `references/toolbox.md` |

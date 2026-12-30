@@ -3026,7 +3026,9 @@ def _pro2(data, q, lite=False):
     ind = str(L.get(next((k for k in L if str(k).startswith("图上的数")), ""), "") or "")
     pos = str((x.get(next((k for k in x if str(k).startswith("位置一行")), "")) or {}).get("近 20 个交易日") or "")
     R, S_ = [str(r2(v)) for v in (ch.get("resistance") or [])[:3]], [str(r2(v)) for v in (ch.get("support") or [])[:3]]
-    o = [head + "现价 %s。" % r2(px), "", "**一、大势，从大到小**", "- **周线：** " + wk.replace("周线也", "", 1).replace("周线", "", 1), "- **日线：** %s%s。" % (reg or "没算出来", "，近 20 个交易日 %s" % pos if pos else "")]
+    lc9 = float(bs[-1]["close"]) if bs else px          # V0.33.52（B-1230-13）：只给现价，小星自己补成「12 月 29 日收盘」
+    now9 = "现价 %s%s。" % (r2(px), "（上一个收盘是 %s）" % r2(lc9) if abs(lc9 - px) >= .005 else "")
+    o = [head + now9, "", "**一、大势，从大到小**", "- **周线：** " + wk.replace("周线也", "", 1).replace("周线", "", 1), "- **日线：** %s%s。" % (reg or "没算出来", "，近 20 个交易日 %s" % pos if pos else "")]
     if ind:
         o.append("- **指标：** " + ind)
     if x.get("ATR14"):
@@ -3451,7 +3453,7 @@ def main(data, params=None):
         pro_ = dt_ in ("pro", "专业", "true", "1", "both", "两边")
         # V0.33.15（Lin 12-29）：问「做多还是做空」，追问做多时，QQQ 被当成买来长期放着的基金，给了三个月定投，和前面的空单对不上
         if _GATE and not ck_ and not pro_ and not q.get("_raw") and s in _BROAD9 and need in ("", "buy") and not any(q.get(k) for k in ("horizon", "who", "shares", "weight_pct", "side")) and bars_:
-            return {"🔴 先别回答，还差一步": "没带 horizon。翻一遍这段对话：他说过做多、做空、这个位置、止损、几天到几周的，放 \"horizon\":\"short\"；只是想买来放着、定投、几年不动的，放 \"horizon\":\"long\"。一句里做多做空都问的，改放 \"detail\":\"both\"。补上以后，别的不动，再调一次。"}
+            return {"🔴 先别回答，还差一步": "没带 horizon。翻一遍这段对话：他说过做多、做空、这个位置、止损、几天到几周的，放 \"horizon\":\"short\"；只是想买来放着、定投、几年不动的，放 \"horizon\":\"long\"。一句里做多做空都问的，改放 \"detail\":\"both\"。补上以后，别的不动，重新调一次（用全新的调用，别用 retry，平台不让 retry 改参数）。"}
         said_ = str(q.pop("said", "")).lower() in ("1", "true", "yes")
         ten_ = _re.fullmatch(r"\D*(?:100[,，]?000|10\s*万)\D*", str(q.get("acct") or "")) and q.get("shares") not in (None, "") and not said_
         ac_ = _acct(q, float((bars_[-1] or {}).get("close") or 0) if bars_ else 0)
@@ -3459,9 +3461,9 @@ def main(data, params=None):
             w_ = [] if ac_ else [("acct 没看懂。" if had_ else "没带 acct。") + "翻一遍这段对话：用户说过账户或本金一共多少钱，acct 填「总额 100000」；报过几只持仓和现金，手里的股票也算他的钱，填一条加法，股数乘现价再加现金，一样都不能少，不许只填现金，像 \"50*271+20*481+30000\"，不用自己加；都没说，或者只报了这一只，填「没说」。别拿 10 万当他的钱。"]
             if "news" not in q:
                 w_.append("没带 news。把查到的伤到这家公司的事写成一句放进 news（哪天、什么事、谁说的；这段对话里讲过了、或者真没有，就填「没有」），查到的下次财报日放进 earn（像 2027-01-14，没有就不放），实在没法查，加 \"checked\":true。")
-            return {"🔴 先别回答，还差一步": "".join(w_) + "补上以后，别的不动，再调一次。"}
+            return {"🔴 先别回答，还差一步": "".join(w_) + "补上以后，别的不动，重新调一次（用全新的调用，别用 retry，平台不让 retry 改参数）。"}
         if _GATE and not ck_ and ten_ and not q.get("_raw"):      # V0.33.28（B-1229-21）：没报账户，三遍里有一遍填了默认的 10 万，叫人先卖 20 股
-            return {"🔴 先别回答，还差一步": "acct 填了正好 10 万。翻一遍这段对话：用户自己说过账户一共 10 万，就加 \"said\":true；没说过，acct 改填「没说」。别的不动，再调一次。"}
+            return {"🔴 先别回答，还差一步": "acct 填了正好 10 万。翻一遍这段对话：用户自己说过账户一共 10 万，就加 \"said\":true；没说过，acct 改填「没说」。别的不动，重新调一次（用全新的调用，别用 retry，平台不让 retry 改参数）。"}
         params = dict(q)
     except Exception:
         miss = False
