@@ -52,6 +52,9 @@ _NOFIN = set("EIX WTRG DUK SO NEE AEP EXC XEL ED PEG SRE D PCG PPL FE ETR WEC ES
              "BRK.A BRK.B ALL PGR TRV CB AIG MET PRU AFL HIG ACGL RNR EG WRB CINF L LNC UNM PFG GL AIZ RGA RLI KNSL ERIE AFG ORI FNF FAF AXS ESGR THG KMPR PRI EQH CRBG JXN VOYA BHF MCY GNW".split())      # 保险
 
 
+_ACCT = {"SMCI", "NVDA"}      # 账被查过、内控有重大缺陷还没查清的，不放进「好公司」名单（NVDA：2026-12-09 10-Q 披露重大内控缺陷；查清了就拿掉）
+
+
 def _m(x):
     return "{:,.0f}".format(x)
 
@@ -76,7 +79,7 @@ def main(data, params):
         return {"error": "没收到 SPY 的日线，开关看不了", "怎么办": "datasets 里带上 bench：SPY 日线，起点放两年前。"}
     each = cap * w; one = each / times
     rows, day = [], ""
-    for s in [x for x in order if x not in _FOREIGN and x not in _NOFIN][:10]:      # 财报不是美元的，平台算的市盈率靠不住，不放
+    for s in [x for x in order if x not in _FOREIGN and x not in _NOFIN and x not in _ACCT][:10]:      # 财报不是美元的，平台算的市盈率靠不住，不放
         b = _bars(data.get("market_" + s))
         if not b:
             continue

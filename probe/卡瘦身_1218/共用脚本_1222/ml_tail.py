@@ -255,10 +255,47 @@ def main(data, params=None):
         do_ = str(p.pop("daily_only", "")).lower() in ("1", "true", "yes")
         if (fl_ or do_) and isinstance(dd_, dict):      # V0.33.73：名单里给过价位的，几只一起问也用名单那一套
             data = {k: v for k, v in dd_.items() if not str(k).startswith("intraday")}
-        elif isinstance(dd_, dict) and not pos and not miss and not p.get("best") and not p.get("pick") and len(syms) <= 3 and not all(dd_.get("intraday_" + s) for s in syms) and any("market_" + s in dd_ for s in syms):
+        elif isinstance(dd_, dict) and not pos and not miss and not p.get("best") and not p.get("pick") and not p.get("base") and len(syms) <= 3 and not all(dd_.get("intraday_" + s) for s in syms) and any("market_" + s in dd_ for s in syms):
             return {"🔴 先别回答，还差一份数据": "每只补上 intraday_代码（5 分钟线，取不到换 1h），再调一次；还取不到，加 \"daily_only\":true。不补，同一只票会算出两套价位。"}
         if miss:
             return {"error": "没收到这几只的行情：" + "、".join(miss), "怎么办": "datasets 里每只票两份，key 写成 market_代码、intraday_代码（比如 market_NVDA、intraday_NVDA），照卡里的模板重调一次。"}
+        if not pos and p.get("base"):              # V0.33.94：第 ⑦ 套「走出底部，拿住」挑票。原来「刚走出底部的」用的是另一份没试过的筛选，试过的这套反而没接上（Lin 12-31：好策略没用起来）
+            hit_, wait_, bad_ = [], [], []
+            for s in syms[:15]:
+                try:
+                    sb_ = _sub(data, s); F_ = _fit_facts(sb_, s); w_ = F_["wk"]
+                    if not w_:
+                        continue
+                    D_ = adjust_for_splits(_as_data(sb_)["market"]["bars"], _as_data(sb_)["market"].get("actions") or [])[0]
+                    if w_["fresh"] and w_["above"] and F_["px"] <= w_["fresh"] * 1.10:
+                        _risk_now({"bench": (_as_data(sb_) or {}).get("bench") or dd_.get("bench")}, s)
+                        cap_ = float(p.get("capital") or 100000)
+                        st_ = min(float(b["low"]) for b in D_[-20:]) * .998
+                        n_ = int(min(cap_ * .01 * (_RK[0] / .005) / (F_["px"] - st_), cap_ * .1 / F_["px"])) if F_["px"] > st_ else 0
+                        if n_ > 0:
+                            hit_.append((F_["px"] / w_["fresh"], "| **%s** | %s | %s | %d | %s | %s |" % (s, r2(F_["px"]), r2(w_["fresh"]), n_, r2(st_), r2(w_["ma"])), s))
+                            continue
+                    if w_["above"]:
+                        top_ = max(float(b["high"]) for b in _weekly(D_)[-14:-1])
+                        if top_ > F_["px"] * 1.005:
+                            wait_.append((top_ / F_["px"], "- **%s：** 现价 %s，哪一周收盘放大量涨过 %s，再来问我。" % (s, r2(F_["px"]), r2(top_)), s)); continue
+                    bad_.append(s)
+                except Exception:
+                    bad_.append(s)
+            hit_.sort(); wait_.sort(); hit_ = hit_[:3]
+            seen_ = [str(x) for x in p.get("seen") or [] if str(x) not in syms] if isinstance(p.get("seen"), list) else []
+            if not hit_ and not seen_ and not p.get("all"):
+                return {"还没完，先别回答": "这几只都还没冲出来。拿名单里接着往后的 7 只，照原样**新调一次**（别用 retry），params_json 里加 \"seen\":%s；名单里没有别的了，就还放这几只，加 \"all\":true。" % __import__("json").dumps(list(syms), ensure_ascii=False)}
+            nn_ = len(syms) + len(seen_)
+            up_ = _spy30(dd_)
+            o_ = [("**有 %d 只刚走出底部，但大盘还没往上走，这套先不开新的。** 标普 30 周平均价还没往上，等它往上了再照下面买。" % len(hit_)) if hit_ and up_ is False else ("**现在刚走出底部的有 %d 只，先看 %s。**" % (len(hit_), hit_[0][2])) if hit_ else "**今天没有一只刚好走出底部，先不买。**", "", "我从筛出来的里面看了 %d 只，要同时做到两样：有一周收盘冲过前面 13 周的最高价，那一周的成交量是平时的两倍以上。" % nn_]
+            if hit_:
+                o_ += ["", "| 股票 | 最近收盘 | 冲过的那个价 | 买几股 | 跌到哪全卖 | 30 周平均价 |", "|---|---|---|---|---|---|"] + [x[1] for x in hit_] + ["", ("**怎么买：** 大盘往上走了再买，股数%s，一只最多占一成。离" if up_ is False else "**怎么买：** 现在就可以买，股数%s，一只最多占一成。离") + "冲过的那个价超过一成的，已经没放进来，那叫追高。" % ("按你的本金算" if p.get("capital") else "先按 10 万美元举例"),
+                       "**怎么拿：** 每周看一次。周五收盘还在 30 周平均价上面就不动，跌破就全卖。不设目标价。"]
+            else:
+                o_ += ["", "**先盯着这几只，还差一步：**"] + [x[1] for x in wait_[:3]] if wait_ else ["", "**现在做什么：** 钱先放短期国债 ETF（SGOV），下周再问我一次。"]
+            o_ += ["", "**这套叫「走出底部，拿住」，我们试过：** 2005～2014 每年约赚 7.3%，2015～2021 每年约赚 5.2%，最深跌过 25%。十笔里只赚四五笔，靠少数几只大的，前一段也没比随便挑票更好。", "", "**记住一句：** 不猜底，等它自己走出来。"]
+            return {"回答就照这个写（整份照抄，不拿别的凑数）": "\n".join(o_), "最后给这几条下一步（照抄）": ("→ %s 走势细看一下？\n→ 买了以后怎么盯？" % hit_[0][2] if hit_ else "→ 冲出来的时候提醒我？\n→ 不想等，现在有没有别的能买？") + "\n→ 有没有更省心的办法？"}
         if not pos and (p.get("best") or p.get("pick")):      # V0.33.69：老模板（pick）也走这里，免得又拿没买点的凑                  # ---------- V0.33.63：先看十来只，只留现在有买点、离得近的（Lin 12-30：三只都没买点等于白挑）
             got_, no_ = [], 0
             # V0.33.89：初筛只用日线；报给用户的价，用单独问那一套（带 5 分钟线）再算一遍。2021 年真行情 146 次里 135 次两套价不一样；DBX 名单 34.60～35.53、单独问 36.92（《V0.33.74 回归》74-01）

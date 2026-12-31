@@ -3497,6 +3497,15 @@ def _fit_facts(data, s):
     return F
 
 
+def _spy30(data):
+    """标普 30 周平均价在不在往上走（第 ⑦ 套的大盘开关）。看不了给 None。"""
+    try:
+        w = [b["close"] for b in _weekly(sorted(_clean(((_as_data(data) or {}).get("bench") or {}).get("bars") or []), key=lambda b: b["date"]))]
+        return sum(w[-30:]) / 30 > sum(w[-34:-4]) / 30 if len(w) >= 34 else None
+    except Exception:
+        return None
+
+
 def _fit(data, q):
     """「这只票适合用什么策略做」（V0.33.90，Lin 12-31 14:02：用户有股票、不知道做哪套，要一套套对给他看，再照对上的那套给买卖价）。"""
     en = str(q.get("lang", "")).lower() == "en"
@@ -3536,8 +3545,9 @@ def _fit(data, q):
     rows.append((T("等跌回来再买（几天到几周）", "Buy the dip (days to weeks)"), T("勉强：大方向还在往下，只能小做一把反弹", "Barely: the bigger trend is still down, so only a small try at a bounce") if weak else T("**对得上：** 有清楚的买点和止损", "**Yes:** there is a clear entry and stop") if can else T("现在对不上：还没有好的买点，先等", "Not now: no good entry yet")))
     # ⑦ 走出底部
     w = F["wk"]
-    ok["b"] = bool(w and w["fresh"])
-    rows.append((T("走出底部，拿住（几个月）", "Out of the base (months)"), T("周线不够长，看不了", "Not enough weekly history") if not w else T("**对得上：** 最近放量冲过了横着那段的高点 %s" % r2_(w["fresh"]), "**Yes:** it just broke above its base high, %s, on heavy volume" % r2_(w["fresh"])) if w["fresh"] else T("对不上：还在 30 周平均价 %s 下面，没走出来" % r2_(w["ma"]), "No: still below its 30-week average, %s" % r2_(w["ma"])) if not w["above"] else T("现在对不上：最近四周没有放量冲出来的那一下，等下一次", "Not now: no high-volume breakout in the last four weeks")))
+    s30 = _spy30(data) if w and w["fresh"] else None
+    ok["b"] = bool(w and w["fresh"] and s30 is not False)
+    rows.append((T("走出底部，拿住（几个月）", "Out of the base (months)"), T("周线不够长，看不了", "Not enough weekly history") if not w else T("要等：它自己冲出来了，可大盘还没往上走，这套先不开新的", "Wait: it has broken out, but the overall market isn't rising yet") if w["fresh"] and s30 is False else T("**对得上：** 最近放量冲过了横着那段的高点 %s" % r2_(w["fresh"]), "**Yes:** it just broke above its base high, %s, on heavy volume" % r2_(w["fresh"])) if w["fresh"] else T("对不上：还在 30 周平均价 %s 下面，没走出来" % r2_(w["ma"]), "No: still below its 30-week average, %s" % r2_(w["ma"])) if not w["above"] else T("现在对不上：最近四周没有放量冲出来的那一下，等下一次", "Not now: no high-volume breakout in the last four weeks")))
     # ④ 好公司长期拿
     lose = [y for y, v in (F["ni"] or []) if v is not None and v <= 0]
     grow = bool(F["rv"] and F["rv"][-1] > F["rv"][0])
