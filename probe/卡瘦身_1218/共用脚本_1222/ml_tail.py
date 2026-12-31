@@ -17,6 +17,14 @@ _BRIEF[0] = False                                # 几只一起算，要整份�
 _GATE = False                                 # 几只一起算、选股只带日线的，不拦
 
 
+_SKIP9 = set("JPM BAC WFC C USB PNC TFC COF MTB FITB HBAN RF KEY CFG ZION CMA EWBC WAL FHN SSB PNFP BOKF CFR WBS ALLY SYF GS MS SCHW RJF LPLA IBKR HOOD SF JEF STT NTRS BK TW MKTX VIRT CBOE CME ICE NDAQ BRK.A BRK.B ALL PGR TRV CB AIG MET PRU AFL HIG ACGL RNR EG WRB CINF L LNC UNM PFG GL AIZ RGA RLI KNSL ERIE AFG ORI FNF FAF AXS ESGR THG KMPR PRI EQH CRBG JXN VOYA BHF MCY GNW "
+              "PLD AMT EQIX CCI SPG PSA O WELL DLR VICI AVB EQR EXR INVH MAA ARE VTR SBAC WY ESS KIM REG UDR HST CPT BXP DOC IRM GLPI WPC LAMR CBRE JLL CSGP Z OPEN COMP CWK NLY AGNC STWD RITM BXMT".split())      # 银行、保险、券商、地产：强势成长不看
+
+
+def it0_(d):
+    return isinstance(d, dict) and any(str(k).startswith("intraday") for k in d)
+
+
 def _sub(data, sym):
     d = _as_data(data) or {}
     def g(prefix):
@@ -297,6 +305,13 @@ def main(data, params=None):
             o_ += ["", "**这套叫「走出底部，拿住」，我们试过：** 2005～2014 每年约赚 7.3%，2015～2021 每年约赚 5.2%，最深跌过 25%。十笔里只赚四五笔，靠少数几只大的，前一段也没比随便挑票更好。", "", "**记住一句：** 不猜底，等它自己走出来。"]
             return {"回答就照这个写（整份照抄，不拿别的凑数）": "\n".join(o_), "最后给这几条下一步（照抄）": ("→ %s 走势细看一下？\n→ 买了以后怎么盯？" % hit_[0][2] if hit_ else "→ 冲出来的时候提醒我？\n→ 不想等，现在有没有别的能买？") + "\n→ 有没有更省心的办法？"}
         if not pos and (p.get("best") or p.get("pick")):      # V0.33.69：老模板（pick）也走这里，免得又拿没买点的凑                  # ---------- V0.33.63：先看十来只，只留现在有买点、离得近的（Lin 12-30：三只都没买点等于白挑）
+            rk_ = [str(x).upper() for x in p.get("rank") or []] if isinstance(p.get("rank"), list) else []      # V0.33.95（工单 C-1231-23）：中英文各看了不同的 14 只，一个挑 AMGN 一个挑 PG；收哪几只改由程序按名次点名
+            if rk_ and not it0_(dd_):
+                sn_ = [str(x).upper() for x in p.get("seen") or []] if isinstance(p.get("seen"), list) else []
+                want_ = [x for x in rk_ if x not in _SKIP9 and x not in sn_][:7]
+                lost_ = [x for x in want_ if x not in syms and _sub(data, x) is None and x not in [str(y).upper() for y in p.get("nodata") or []]]
+                if lost_ or [x for x in syms if x not in want_]:
+                    return {"🔴 先别回答，收的票和名次对不上": "这一次只放这 %d 只，按这个次序，一只不换：%s。新调一次（别用 retry）；有哪只平台说取不到，就把它写进 params_json 的 \"nodata\" 里再调。" % (len(want_), "、".join(want_))}
             got_, no_ = [], 0
             # V0.33.89：初筛只用日线；报给用户的价，用单独问那一套（带 5 分钟线）再算一遍。2021 年真行情 146 次里 135 次两套价不一样；DBX 名单 34.60～35.53、单独问 36.92（《V0.33.74 回归》74-01）
             it_ = isinstance(dd_, dict) and any(str(k).startswith("intraday") for k in dd_)
