@@ -3524,7 +3524,7 @@ def _fit(data, q):
     if F["rev"] is None:
         nil = True
     elif F["rev"] < 15:
-        bad.append(T("最近一季营收比去年同期%s %.0f%%，要多一成半以上" % ("多" if F["rev"] >= 0 else "少", abs(F["rev"])), "latest-quarter revenue is %s %.0f%% on the year; it needs +15%%" % ("up" if F["rev"] >= 0 else "down", abs(F["rev"]))))
+        bad.append(T("最近一季营收和去年同期差不多，要多一成半以上", "latest-quarter revenue is flat on the year; it needs +15%") if abs(F["rev"]) < 1 else T("最近一季营收比去年同期%s %.0f%%，要多一成半以上" % ("多" if F["rev"] >= 0 else "少", abs(F["rev"])), "latest-quarter revenue is %s %.0f%% on the year; it needs +15%%" % ("up" if F["rev"] >= 0 else "down", abs(F["rev"]))))
     if F["r120"] is not None and F["r120"] < 15:
         bad.append(T("最近半年%s %.0f%%，不算强" % ("涨" if F["r120"] >= 0 else "跌", abs(F["r120"])), "%s %.0f%% over six months, not strong enough" % ("up" if F["r120"] >= 0 else "down", abs(F["r120"]))))
     if F["m200"] and F["px"] < F["m200"]:
@@ -3582,7 +3582,7 @@ def _fit(data, q):
             ln = []
         if en:
             c3 = float(q.get("capital") or 1e5) / 12
-            ln = ["- **How much:** at most a quarter of the account in this one stock, in three parts of about $%s (%d shares) each." % (_m0(c3), int(c3 / F["px"])),
+            ln = ["- **How much:** at most a quarter of the account in this one stock, in three parts of %d shares each, about $%s a part." % (int(c3 / F["px"]), _m0(int(c3 / F["px"]) * F["px"])),
                   "- **First part:** %s" % ("now. Hold the other two until it closes back above its 200-day average, %s." % r2_(F["m200"]) if F["m200"] and F["px"] < F["m200"] else "now."),
                   "- **The other two:** one after each of the next two earnings reports, if the business is still fine.", "- **When to leave:** when the reason you bought it is gone, not because the price dipped."]
         out += (["", T("**照这套，怎么做**", "**What to do with this method**")] + ln) if ln else []
@@ -3622,7 +3622,14 @@ def _fit(data, q):
     else:
         bt.append(T("→ 我只想做几周，%s适合哪套？" % nm, "→ I only want to hold %s for weeks. Which method fits?" % nm))
     bt.append(T("→ 想看细一点的专业版？", "→ Can I see the detailed version?") if pick in ("g", "d") else T("→ 帮我找几只现在对得上的？", "→ Find me a few stocks that fit now?"))
-    return {"回答就照这个写（整份照抄：第一行、表格每一行、每个数字，一条不少；「先知道一件事」有就加在第一行下面）": "\n".join(out), "最后给这几条下一步（照抄）": "\n".join(bt), "他后面接着问（买了、涨了跌了、改哪一步）": "都照选中的这一套说，不换别的办法；价位、股数就用上面这一份。"}
+    ret = {"回答就照这个写（整份照抄：第一行、表格每一行、每个数字，一条不少；「先知道一件事」有就加在第一行下面）": "\n".join(out), "最后给这几条下一步（照抄）": "\n".join(bt), "他后面接着问（买了、涨了跌了、改哪一步）": "都照选中的这一套说，不换别的办法；价位、股数就用上面这一份。"}
+    if not q.get("_in"):                      # 他多半接着点「我想拿好几年」：同一次就备好，免得他点了，小星自己另写一份、漏掉分三次怎么买
+        try:
+            r9 = _fit(data, dict(q, horizon="short" if long_ else "long", _in=1))
+            ret["收起来的：他说「%s」，整份照抄这一份，不再算、不自己另写（第一次不写）" % ("我只想做几周" if long_ else "我想拿好几年")] = str(r9[next(iter(r9))]) + "\n" + str(r9.get("最后给这几条下一步（照抄）") or "")
+        except Exception:
+            pass
+    return ret
 
 
 def main(data, params=None):
