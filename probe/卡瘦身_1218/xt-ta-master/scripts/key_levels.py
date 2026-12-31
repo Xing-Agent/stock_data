@@ -4535,8 +4535,9 @@ def _fit(data, q):
     # ④ 好公司长期拿
     lose = [y for y, v in (F["ni"] or []) if v is not None and v <= 0]
     grow = bool(F["rv"] and F["rv"][-1] > F["rv"][0])
-    ok["q"] = bool(F["ni"]) and not lose and grow
-    rows.append((T("好公司长期拿（三年以上）", "Quality, held for years (3+)"), T("这次没取到几年的利润，还不能定", "Can't tell: multi-year profit data was not available") if not F["ni"] else T("对不上：%s 年亏过钱" % lose[-1], "No: it lost money in %s" % lose[-1]) if lose else T("对不上：这几年营收没长大", "No: revenue has not grown over these years") if not grow else T("**过了头两关：** 近 %d 年都赚钱，营收在长大。欠债多不多、贵不贵，还要细看" % len(F["ni"]), "**Passes the first two checks:** profitable in each of the last %d years and growing. Debt and price still need a look" % len(F["ni"]))))
+    acc_ = _re.search(r"内控|重大缺陷|审计|造假|推迟申报|晚交|会计|重述|material weakness|restat|auditor|accounting", str(q.get("news") or ""), _re.I)      # 财报本身靠不靠得住都没查清，「过了头两关」就不能说（NVDA 12-31：前面写着重大内控缺陷，下面还说可以长期拿）
+    ok["q"] = bool(F["ni"]) and not lose and grow and not acc_
+    rows.append((T("好公司长期拿（三年以上）", "Quality, held for years (3+)"), T("这次没取到几年的利润，还不能定", "Can't tell: multi-year profit data was not available") if not F["ni"] else T("要等：财报靠不靠得住还没查清（见上面那件事），先别当长期票", "Wait: whether its reports can be trusted is still open (see above)") if acc_ else T("对不上：%s 年亏过钱" % lose[-1], "No: it lost money in %s" % lose[-1]) if lose else T("对不上：这几年营收没长大", "No: revenue has not grown over these years") if not grow else T("**过了头两关：** 近 %d 年都赚钱，营收在长大。欠债多不多、贵不贵，还要细看" % len(F["ni"]), "**Passes the first two checks:** profitable in each of the last %d years and growing. Debt and price still need a look" % len(F["ni"]))))
     long_ = hz in ("long", "长期")
     if long_:
         pick = "q" if ok["q"] else ""
@@ -4595,7 +4596,9 @@ def _fit(data, q):
                 T("- **怎么拿：** 每周看一次。周五收盘还在 30 周平均价（现在 %s）上面就不动，跌破就全卖，不设目标价。" % r2_(w["ma"]), "- **Hold:** check once a week. Keep it while the weekly close is above the 30-week average (now %s); sell all when it closes below. No price target." % r2_(w["ma"]))]
     else:
         wt = _re.search(r"收盘(?:价)?(?:涨过|站上|站回) ([\d.]+)", u) or _re.search(r"close (?:back )?above ([\d.]+)", u)
-        if long_:
+        if long_ and acc_:
+            out += ["", T("**那怎么办：** 等公司把这件事查清、财报没有要改的，再来看。手里已经有的，占得多就先减，别再加。想现在就拿几年，换一只账目干净的。", "**Instead:** wait until this is resolved and no past numbers have to change. If you already own a lot of it, trim; don't add.")]
+        elif long_:
             out += ["", T("**那怎么办：** 想拿几年，换一只年年赚钱、生意在长大的；不想挑，就用「只拿标普，走坏就躲」。", "**Instead:** pick a company that is profitable every year and growing, or simply hold the S&P 500 and step aside when it breaks down.")]
         else:
             out += ["", T("**什么时候再看：** %s到时候再问我一次，我重新对。" % ("收盘涨过 %s，说明它转强了。" % wt[1] if wt else "等它走出一段像样的上涨。"), "**When to look again:** %s Ask me again then." % ("once it closes above %s." % wt[1] if wt else "once it makes a proper move up."))]
@@ -4603,7 +4606,10 @@ def _fit(data, q):
           "d": T("2005～2021 年两万多笔，十笔里赚五笔多，两段都比随便挑一天买强。每笔赚得不多，靠守规矩", "over 20,000 trades in 2005–2021; a bit over half made money, better than buying on a random day in both periods. Each win is small"),
           "b": T("2005～2014 每年约赚 7.3%，2015～2021 每年约赚 5.2%，最深跌过 25%。十笔里只赚四五笔，靠少数几只大的", "about 7.3% a year in 2005–2014 and 5.2% in 2015–2021, with a worst drop of 25%. Only four or five in ten made money"),
           "q": T("2015～2021 每年约赚 14.5%，最深跌过 39%。只算到 2019 年底，每年只有 6.6%。那是一次拿八到十五只的成绩", "about 14.5% a year in 2015–2021 (6.6% if you stop at the end of 2019), with a worst drop of 39%. That is for 8–15 stocks held together")}
-    if pick:
+    if weak and pick in ("g", "d"):
+        out += ["", T("**我们试过没有：** 「等跌回来再买」试过，可那套要先有一段像样的上涨。这只大方向还在往下，不能拿那个成绩说它，所以只放一点点钱。", "**Have we tested it?** We tested “buy the dip” on stocks that had made a proper run up first. This one is still in a downtrend, so those results don't apply. Keep it very small.")]
+        out += ["", T("**记住一句：** 对不上就少做或不做，好票不止这一只。", "**One rule to keep:** weak fit, small size or no trade.")]
+    elif pick:
         out += ["", T("**我们试过没有：** 试过。拿一大批美股一起试的：%s。**不是%s一只的成绩**，这一只单独能不能赚，不能保证。" % (R_[pick], nm), "**Have we tested it?** Yes, on a large set of US stocks: %s. **It is not a result for %s alone** and is no guarantee." % (R_[pick], nm))]
         out += ["", T("**记住一句：** 先看票对得上哪套，再照那一套做到底，中途别换。" , "**One rule to keep:** match the stock to a method, then stick with that method to the end.")]
     else:
