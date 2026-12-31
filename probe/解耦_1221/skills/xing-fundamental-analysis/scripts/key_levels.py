@@ -4491,6 +4491,18 @@ def _fit_facts(data, s):
     return F
 
 
+def _fix_it(it):
+    """盘中那份：只留最近 60 个交易日（起点差几天，价位不该变）；顺手量一下一根几分钟。"""
+    bs = it.get("bars") or []
+    try:
+        ds = sorted({str(b.get("date") or b.get("time") or b.get("timestamp"))[:10] for b in bs})
+        cut = ds[-60] if len(ds) > 60 else ds[0]
+        nb = [b for b in bs if str(b.get("date") or b.get("time") or b.get("timestamp"))[:10] >= cut]
+        return dict(it, bars=nb), 60 if len(nb) / max(1, min(60, len(ds))) < 20 else 5
+    except Exception:
+        return it, 5
+
+
 def _spy30(data):
     """标普 30 周平均价在不在往上走（第 ⑦ 套的大盘开关）。看不了给 None。"""
     try:
@@ -4656,6 +4668,15 @@ def main(data, params=None):
             data, it = d, {}
         s = str(q.get("symbol") or (d.get("market") or {}).get("symbol") or "").upper()
         need = str(q.get("need") or "")
+        h1ok_ = str(q.pop("h1_ok", "")).lower() in ("1", "true", "yes")
+        coin_ = str(q.get("asset_type", "")).lower() == "crypto" or s in ("BTC", "ETH")
+        if isinstance(it, dict) and it.get("bars") and not coin_ and not q.get("_raw"):
+            # V0.33.97：同一只票价位对不上，根子在盘中那份：平台的 1 小时线按整点切，和 5 分钟线合出来的不是一回事（2021 真行情 81 天里 39 天价位不一样）；起点差几天也会不一样（81 天里 5 天）
+            it, step_ = _fix_it(it)
+            d = dict(d, intraday=it)
+            data = d
+            if _GATE and step_ >= 50 and not h1ok_ and need in ("", "buy", "stop", "add", "fit"):
+                return {"🔴 先别回答，盘中那份不对": "intraday 用成了 1 小时线，算出来和别处对不上。把它的 interval 换成 5min、起点放三个月前，别的不动，新调一次。5 分钟线真的取不到（平台说缺数据），才在 params_json 里加 \"h1_ok\":true，还用 1h 再调。"}
         if need == "fit":
             return _fit(data, dict(q, **({"daily_only": True} if only else {})))
         miss = _GATE and not (isinstance(it, dict) and it.get("bars")) and not q.get("_raw") and need in ("", "buy", "stop", "add", "short") and str(q.get("horizon", "")).lower() not in ("long", "长期") and s not in _BROAD9 | _BOND9 | _LEV9 and str(q.get("asset_type", "")).lower() != "crypto" and s not in ("BTC", "ETH") and bool((d.get("market") or {}).get("bars"))

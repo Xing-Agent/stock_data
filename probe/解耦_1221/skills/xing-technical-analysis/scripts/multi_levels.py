@@ -4491,6 +4491,18 @@ def _fit_facts(data, s):
     return F
 
 
+def _fix_it(it):
+    """盘中那份：只留最近 60 个交易日（起点差几天，价位不该变）；顺手量一下一根几分钟。"""
+    bs = it.get("bars") or []
+    try:
+        ds = sorted({str(b.get("date") or b.get("time") or b.get("timestamp"))[:10] for b in bs})
+        cut = ds[-60] if len(ds) > 60 else ds[0]
+        nb = [b for b in bs if str(b.get("date") or b.get("time") or b.get("timestamp"))[:10] >= cut]
+        return dict(it, bars=nb), 60 if len(nb) / max(1, min(60, len(ds))) < 20 else 5
+    except Exception:
+        return it, 5
+
+
 def _spy30(data):
     """标普 30 周平均价在不在往上走（第 ⑦ 套的大盘开关）。看不了给 None。"""
     try:
@@ -4656,6 +4668,15 @@ def main(data, params=None):
             data, it = d, {}
         s = str(q.get("symbol") or (d.get("market") or {}).get("symbol") or "").upper()
         need = str(q.get("need") or "")
+        h1ok_ = str(q.pop("h1_ok", "")).lower() in ("1", "true", "yes")
+        coin_ = str(q.get("asset_type", "")).lower() == "crypto" or s in ("BTC", "ETH")
+        if isinstance(it, dict) and it.get("bars") and not coin_ and not q.get("_raw"):
+            # V0.33.97：同一只票价位对不上，根子在盘中那份：平台的 1 小时线按整点切，和 5 分钟线合出来的不是一回事（2021 真行情 81 天里 39 天价位不一样）；起点差几天也会不一样（81 天里 5 天）
+            it, step_ = _fix_it(it)
+            d = dict(d, intraday=it)
+            data = d
+            if _GATE and step_ >= 50 and not h1ok_ and need in ("", "buy", "stop", "add", "fit"):
+                return {"🔴 先别回答，盘中那份不对": "intraday 用成了 1 小时线，算出来和别处对不上。把它的 interval 换成 5min、起点放三个月前，别的不动，新调一次。5 分钟线真的取不到（平台说缺数据），才在 params_json 里加 \"h1_ok\":true，还用 1h 再调。"}
         if need == "fit":
             return _fit(data, dict(q, **({"daily_only": True} if only else {})))
         miss = _GATE and not (isinstance(it, dict) and it.get("bars")) and not q.get("_raw") and need in ("", "buy", "stop", "add", "short") and str(q.get("horizon", "")).lower() not in ("long", "长期") and s not in _BROAD9 | _BOND9 | _LEV9 and str(q.get("asset_type", "")).lower() != "crypto" and s not in ("BTC", "ETH") and bool((d.get("market") or {}).get("bars"))
@@ -5079,7 +5100,7 @@ def main(data, params=None):
         if (fl_ or do_) and isinstance(dd_, dict):      # V0.33.73：名单里给过价位的，几只一起问也用名单那一套
             data = {k: v for k, v in dd_.items() if not str(k).startswith("intraday")}
         elif isinstance(dd_, dict) and not pos and not miss and not p.get("best") and not p.get("pick") and not p.get("base") and len(syms) <= 3 and not all(dd_.get("intraday_" + s) for s in syms) and any("market_" + s in dd_ for s in syms):
-            return {"🔴 先别回答，还差一份数据": "每只补上 intraday_代码（5 分钟线，取不到换 1h），再调一次；还取不到，加 \"daily_only\":true。不补，同一只票会算出两套价位。"}
+            return {"🔴 先别回答，还差一份数据": "每只补上 intraday_代码（interval 填 5min，起点三个月前），再调一次；取不到，加 \"daily_only\":true。不补，同一只票会算出两套价位。"}
         if miss:
             return {"error": "没收到这几只的行情：" + "、".join(miss), "怎么办": "datasets 里每只票两份，key 写成 market_代码、intraday_代码（比如 market_NVDA、intraday_NVDA），照卡里的模板重调一次。"}
         if not pos and p.get("base"):              # V0.33.94：第 ⑦ 套「走出底部，拿住」挑票。原来「刚走出底部的」用的是另一份没试过的筛选，试过的这套反而没接上（Lin 12-31：好策略没用起来）
@@ -5130,6 +5151,9 @@ def main(data, params=None):
             got_, no_ = [], 0
             # V0.33.89：初筛只用日线；报给用户的价，用单独问那一套（带 5 分钟线）再算一遍。2021 年真行情 146 次里 135 次两套价不一样；DBX 名单 34.60～35.53、单独问 36.92（《V0.33.74 回归》74-01）
             it_ = isinstance(dd_, dict) and any(str(k).startswith("intraday") for k in dd_)
+            h1_ = [str(k)[9:] for k, v in (dd_ or {}).items() if str(k).startswith("intraday_") and isinstance(v, dict) and v.get("bars") and _fix_it(v)[1] >= 50]
+            if h1_:
+                return {"🔴 先别回答，盘中那份不对": "%s 用成了 1 小时线，价位会和单独问的对不上。interval 换成 5min、起点放三个月前，新调一次；5 分钟线真取不到的那只，从 symbols 里拿掉、写进 seen。" % "、".join(h1_)}
             for s in syms[:15]:
                 try:
                     q_ = {"symbol": s, "need": "buy", "horizon": "short", "lang": "zh", "news": "没有", "acct": "没说"}
@@ -5157,7 +5181,7 @@ def main(data, params=None):
                 return {"回答就照这个写（不再算第二次，不拿别的凑数）": "**有 %d 只离买点不远：%s。可分钟行情这会儿没取到，价位先不报，免得和你单独问的对不上。**\n\n**现在做什么：** 先别下单，过几分钟再问我一次，我把买在哪、买几股、跌到哪卖一起给你。\n\n%s" % (len(near_), "、".join(s for _, s, _ in near_), how_), "下一步里放": ["→ 现在再试一次？", "→ 不想自己挑，有没有更省心的？"]}
             if st_ and not it_ and not fl_:
                 nm_ = [s for _, s, _ in near_]
-                return {"🔴 还差一步，先别回答": "现在有买点的是 %s，上面的价还不能报。只拿这几只**新调一次**：datasets 每只两份，market_代码（日线）和 intraday_代码（5 分钟线，近三个月；取不到换 1h），再加 bench；params_json 填 %s。5 分钟线、1h 都取不到的那只，不报价：从 symbols 里拿掉，写进 seen，看剩下的。" % (
+                return {"🔴 还差一步，先别回答": "现在有买点的是 %s，上面的价还不能报。只拿这几只**新调一次**：datasets 每只两份，market_代码（日线）和 intraday_代码（interval 填 5min，起点三个月前，不许换 1h），再加 bench；params_json 填 %s。5 分钟线取不到的那只，不报价：从 symbols 里拿掉，写进 seen，看剩下的。" % (
                     "、".join(nm_), __import__("json").dumps(dict({"symbols": nm_, "best": int(p.get("best") or 3), "seen": [x for x in syms if x not in nm_], "lang": "zh"}, **({"how": False} if not p.get("how", True) else {})), ensure_ascii=False))}
             fx_ = _FN if it_ else _FL
             if st_:
