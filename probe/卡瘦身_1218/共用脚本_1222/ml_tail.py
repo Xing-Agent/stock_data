@@ -274,15 +274,17 @@ def main(data, params=None):
                     no_ += 1
             got_.sort()
             how_ = "**这套叫「强势成长」，三步：** ① 挑在赚钱、生意在长、最近半年走得强的；② 不追，等它跌回来；③ 跌不动了、第二天又往上走，再买。\n**管用吗：** 只买最强的、等跌回来再买，是我们试过最好的一套：2005～2014 每年约赚 17%，2015～2021 每年约赚 13%（挂的单要是有些没成交，后一段约 8%）；最惨的时候账户跌过 34%。\n**怎么拿：** 最多拿半年。涨到目标先卖一半，剩下的把止损提到买入价；满半年就换。" if p.get("how", True) else ""
-            n_ = len(got_) + no_
+            seen_ = [str(x) for x in p.get("seen") or [] if str(x) not in syms] if isinstance(p.get("seen"), list) else []
+            n_ = len(got_) + no_ + len(seen_)
+            syms = seen_ + list(syms)
             near_ = [x for x in got_ if x[0] <= .08][:int(p.get("best") or 3)]
             st_ = _say_pick([(s, t) for _, s, t in near_], int(100000 * _RK[0])) if near_ else None
             if st_:
                 say_ = "只有 1 只" if len(near_) == 1 else "有 %d 只" % len(near_)
                 return {"名单只列这几只": [s for _, s, _ in near_], "回答就照这个写（接在名单后面，分行、每个数字都照抄；不再算第二次，不拿别的凑数）":
                         "我从筛出来的里面，先看了 %d 只（%s），现在有买点、离得又近的%s。\n\n%s\n\n%s\n\n**下单前：** 价位是按收盘算的。到了价先别急，等它跌不动了再买。" % (n_, "、".join(syms[:15]), say_, st_, how_), **_FL}
-            if n_ < 6 and not p.get("all"):              # 只放了三五只就说没买点，太早
-                return {"还没完，先别回答": "只看了 %d 只，都没买点。把名单里排前面的 8 到 12 只（日线就行，不带 5 分钟线）放进来，照原样**新调一次**（别用 retry）；名单里一共就这几只的，params 加 \"all\":true。" % n_}
+            if not seen_ and not p.get("all"):           # V0.33.82：平台一次最多 8 份数据，只装得下 7 只；中英文各看了不同的 7 只，一个说有、一个说没有（12-31 11:02）
+                return {"还没完，先别回答": "这 %d 只都没买点。拿名单里接着往后的 7 只，照原样**新调一次**（别用 retry），params_json 里加 \"seen\":%s；名单里没有别的了，就还放这几只，加 \"all\":true。" % (n_, __import__("json").dumps(list(syms), ensure_ascii=False))}
             far_ = _say_pick([(s, t) for _, s, t in got_[:3]], int(100000 * _RK[0])) if got_ else None
             far_ = "\n".join(x for x in far_.split("\n") if x.startswith(("|", "- "))) if far_ else ""
             return {"回答就照这个写（不再算第二次，不拿别的凑数）": "**今天先不买个股。** 我从筛出来的里面，先看了 %d 只（%s），没有一只在好买的位置：不是离买价太远，就是还在往下跌。硬买，多半一进去就先亏。\n\n**现在做什么：** 钱先放短期国债 ETF（SGOV），过几天再问我一次，我重新看。%s\n\n%s" % (

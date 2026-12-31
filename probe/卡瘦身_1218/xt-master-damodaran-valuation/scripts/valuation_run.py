@@ -679,6 +679,35 @@ _NEED = {
 _NAME = {"最新一季和业务": "业务收入", "下一季指引": "下一季指引", "超没超预期": "比预期", "目标价和下次财报日": "分析师目标价和下次财报日", "行业指标": "这一行最要紧的指标"}
 
 
+def _yi_zh(t):
+    """中文里的 billion / bn 换成亿。台积电 12-31 11:01：45.67 billion 被写成 45.67 亿，差十倍。"""
+    import re
+    if not re.search("[\u4e00-\u9fff]", t):
+        return t
+    C = {"US$": "美元", "$": "美元", "NT$": "新台币", "€": "欧元"}
+    f = lambda x, k: (("%.2f" if k == 1 else "%.1f") % (float(x.replace(",", "")) * k)).rstrip("0").rstrip(".")
+    def g(m):
+        c, a, _, b, u, z = m.groups()
+        big = u.lower() in ("trillion", "tn", "t")
+        w, k = ("万亿", 1) if big else ("亿", 10)
+        return ("%s～%s" % (f(a, k), f(b, k)) if b else f(a, k)) + w + (z or C.get((c or "").strip(), ""))
+    N = r"(\d[\d,]*(?:\.\d+)?)"
+    U = r"(trillion|tn|billion|bn|B|T|十亿)(?![A-Za-z])"
+    return re.sub(r"(US\$|NT\$|\$|€)?\s?" + N + r"(?:\s?(billion|bn|B|十亿)?\s?[–—\-~～至到]\s?(?:US\$|NT\$|\$|€)?\s?" + N + r")?\s?" + U + r"\s*(美元|新台币|欧元|元)?", g, t)
+
+
+def _blocks(r, ok):
+    """整张速览卡、整节「最新一季」。"""
+    row = lambda a, b: "| %s | %s |" % (a, b)
+    card = ["| 项目 | 数据 |", "|---|---|"] + [row(k, r[k]) for k in ("现价", "市值", "市盈率", "一年高低") if r.get(k)]
+    if ok.get("目标价和下次财报日"):
+        card.append(row("分析师目标价、下次财报日", ok["目标价和下次财报日"].replace("|", "／").replace("\n", " ")))
+    q = [str(r[k]) if k == "最新一季营收" else "%s：%s" % (k, r[k]) for k in ("最新一季营收", "毛利率", "营业利润率", "最新一季净利润") if r.get(k)]
+    q = ["- " + x for x in q] + ["**%s：** %s" % (_NAME[k], ok[k]) for k in ("超没超预期", "下一季指引", "最新一季和业务", "行业指标") if ok.get(k)]
+    return {"🔴 ① 速览卡（整张照抄；下面再加三行：估值坏 / 中 / 好、现价隐含的年增长、一句话定调；研报是英文就翻成英文）": "\n".join(card),
+            "🔴 ② 最新一季（整节照抄，一行不少，链接留着；写完再加两个亮点、两个隐忧；研报是英文就翻成英文）": "\n\n".join(q)}
+
+
 def _nw(news):
     """V0.33.81：键名写成英文（next_quarter_guidance）、整段写成一句话，都认。英伟达、台积电 12-31 10:45：搜到了指引，键名不对被退，重发时它就改填「没查到」。"""
     import json as _j
@@ -707,7 +736,11 @@ def _nw(news):
 def _lk(v):
     """把光秃秃的网址变成能点的「来源」。"""
     import re
-    return v if "](http" in v else re.sub(r"https?://[^\s；;，,。）)\]】]+", lambda m: "[来源](%s)" % m.group(0), v)
+    if "](http" in v:
+        return v
+    p = re.split(r"(https?://[^\s；;，,。）)\]】]+)", v)
+    v = "".join(x if i % 2 else _yi_zh(x) for i, x in enumerate(p))
+    return re.sub(r"https?://[^\s；;，,。）)\]】]+", lambda m: "[来源](%s)" % m.group(0), v)
 
 
 def _report(data, p, out):
@@ -811,9 +844,9 @@ def main(data=None, params=None):
             if rep:
                 ok_ = {k: _lk(v) for k, v in nw.items() if "http" in v or ("搜过没有" not in v and "没查到" not in v)}
                 no_ = [k for k in _NEED if k not in ok_]
-                if ok_:                           # V0.33.80：原来写成「查到的·××」排在最后，英伟达那份 news 里有指引和目标价，正文照样写「现有材料未提供」（12-31 10:36）
-                    r = {"🔴 先贴这几行（贴进「最新一季」那张表下面，一行都不少，数和链接一个不改；研报是中文就写成中文，是英文就写成英文；速览卡的目标价、下次财报日也从这里抄）": "\n\n".join("**%s：** %s" % (_NAME.get(k, k), v) for k, v in ok_.items()), **r}
-                r["写的时候"] = "**上面「先贴这几行」，是你自己前面联网搜到、抄进来的。检索结果过一步就从你眼前消失，这是平台的正常现象，不等于没搜过。所以这几样在研报里不许再写「未提供」「未收录」「没查到」「未列入」，也不许留「—」。** 「最新一季」那张表的「比预期」那一格，从「比预期」那一行抄；公司新闻稿和 10-Q 的营收对不上，写 10-Q 的，另起一句说两个数不一样。" + ("只在最后「数据来源」末尾说一次没查到：%s。" % "、".join(no_) if no_ else "最后「数据来源」只列来源，不写缺什么。")
+                if ok_:                           # V0.33.82：只写「先贴这几行」，英伟达、微软照样写「没有可核实的」（12-31 11:01，数都在 news 里）。整段照抄最稳，所以整张卡、整节拼好给它
+                    r = {**_blocks(r, ok_), **r}
+                r["写的时候"] = "**「速览卡」和「最新一季」两块已经写好了，整块照抄，只翻译、不删行。** 里面的指引、目标价、预期，是这次联网检索的结果，每条都带来源链接；平台过一步就把检索记录收起来，所以你往回看不到那一步，这是正常的。**不许写「没有可核实的」「未提供」「没查到」来代替它们。** 公司新闻稿和 10-Q 的营收对不上，写 10-Q 的，另起一句说两个数不一样。" + ("只在最后「数据来源」末尾说一次没查到：%s。" % "、".join(no_) if no_ else "最后「数据来源」只列来源，不写缺什么。")
             if r:
                 if any("🔴 这家公司的财报" in k for k in r):
                     out = {("只在他问估值时用，写研报不用" if str(k).startswith("回答就照这个写") else k): v for k, v in out.items()}
