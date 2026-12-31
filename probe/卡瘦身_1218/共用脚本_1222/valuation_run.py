@@ -26,7 +26,7 @@ import calc_valuation
 import data_check
 import fin_run
 
-ALLOWED = {"report", "news", "name_en", "with_plan", "detail", "items", "revenue_hist", "revenue_hist_unit", "eps_hist", "splits", "as_of", "deduct_sbc", "rf_pct", "erp_pct", "eps_next", "eps_next_note", "pe_exit",
+ALLOWED = {"report", "tries", "news", "name_en", "with_plan", "detail", "items", "revenue_hist", "revenue_hist_unit", "eps_hist", "splits", "as_of", "deduct_sbc", "rf_pct", "erp_pct", "eps_next", "eps_next_note", "pe_exit",
            "growth_pct", "terminal_pct", "discount_pct", "lang"}
 
 
@@ -748,20 +748,27 @@ def main(data=None, params=None):
     if rep:                                       # V0.33.77：研报先检索、再算。光写在卡里，6 份里 5 份跳过联网，指引、预期、目标价全空（工单 C-1231-02）
         p["detail"] = True
         nw = {str(k): str(v).strip() for k, v in news.items() if str(v or "").strip()} if isinstance(news, dict) else {}
-        got = [k for k in _NEED if nw.get(k)]
-        if len(got) < len(_NEED):
-            sy = str((data or {}).get("market", {}).get("symbol") if isinstance((data or {}).get("market"), dict) else "").upper()
+        web = [k for k in _NEED if "http" in nw.get(k, "") and "sec.gov" not in nw[k].lower()]      # V0.33.78：没联网却填「搜过没有」（台积电，12-31 10:19），所以要看到网址
+        try:
+            tr_ = int(float(p.pop("tries", 0) or 0))
+        except Exception:
+            tr_ = 0
+        lost = [k for k in _NEED if k not in web]
+        if len(lost) > 1 and tr_ < 2:
+            mk_ = (data or {}).get("market") if isinstance(data, dict) else None
+            sy = str(mk_.get("symbol") if isinstance(mk_, dict) else "").upper()
             q = en or sy
-            return {"🔴 先别写，还差一步：联网检索": "news 里缺：%s。**现在用平台的联网检索（新闻类），下面几条同一步发出；翻公司文件不能代替，10-Q、6-K 里没有指引，也没有预期和目标价：**" % "、".join(k for k in _NEED if not nw.get(k)),
-                    "照这个搜": {k: _NEED[k] % {"q": q, "s": sy} for k in _NEED if not nw.get(k)},
-                    "查完": "把每样写成一句话（数 + 来源 + 日期）放进 params_json 的 news，再调一次这个程序，别的参数不动。真搜过还是没有的，那一样写「搜过没有」。"}
+            return {"🔴 先别写，还差一步：联网检索": "news 里这几样没有网页链接：%s。**现在单独用一步，只做联网检索，不和任何别的工具放在同一步，放一起检索会丢。** 翻公司文件不能代替：10-Q、6-K 里没有指引，也没有预期和目标价。" % "、".join(lost),
+                    "照这个搜": {k: _NEED[k] % {"q": q, "s": sy} for k in lost},
+                    "查完": "每样写成「数；来源名；日期；网页链接」，放进 params_json 的 news，再调一次，别的参数不动。没联网搜过，不许填「搜过没有」。真的搜了两轮还缺，params_json 里加 \"tries\":2。"}
+    p.pop("tries", None)
     out = _main0(data, params)
     if p.get("detail") in (True, "true", 1) and isinstance(out, dict):
         try:
             r = _report(data, p, out)
             if rep:
-                r = {**r, **{"查到的·" + k: v for k, v in nw.items() if "搜过没有" not in v}}
-                no_ = [k for k in _NEED if "搜过没有" in nw.get(k, "")]
+                r = {**r, **{"查到的·" + k: v for k, v in nw.items() if "搜过没有" not in v and "没查到" not in v}}
+                no_ = [k for k in _NEED if not nw.get(k) or "搜过没有" in nw[k] or "没查到" in nw[k]]
                 r["写的时候"] = "上面每一样都要写进研报：速览卡放市值、市盈率、目标价、下次财报日；「最新一季」那张表放实际、同比、比预期；指引单独一行；业务收入和行业指标各一行。" + ("只在最后「数据来源」末尾说一次没查到：%s。" % "、".join(no_) if no_ else "不写「没查到」。")
             if r:
                 if any("🔴 这家公司的财报" in k for k in r):
