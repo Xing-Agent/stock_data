@@ -55,6 +55,10 @@ _NOFIN = set("EIX WTRG DUK SO NEE AEP EXC XEL ED PEG SRE D PCG PPL FE ETR WEC ES
 _ACCT = {"SMCI", "NVDA"}      # 账被查过、内控有重大缺陷还没查清的，不放进「好公司」名单（NVDA：2026-12-09 10-Q 披露重大内控缺陷；查清了就拿掉）
 
 
+_SKIP2 = set("CTVA PLD AMT EQIX CCI SPG PSA O WELL DLR VICI AVB EQR EXR INVH MAA ARE VTR SBAC WY ESS KIM REG UDR HST CPT BXP DOC IRM GLPI WPC LAMR CBRE JLL CSGP Z OPEN COMP CWK NLY AGNC STWD RITM BXMT "
+             "AXP COF DFS BX KKR APO ARES CG OWL TPG BLK BEN IVZ TROW AMP TW MKTX VIRT CBOE CME ICE NDAQ KGC B GFI AU HMY SBSW PAAS AEM WPM FNV".split())      # 地产、金融、刚分拆的、国外矿
+
+
 def _m(x):
     return "{:,.0f}".format(x)
 
@@ -69,6 +73,18 @@ def main(data, params):
     cap = float(p.get("capital") or 100000)
     names = p.get("names") or {}
     have = [x[7:] for x in data if x.startswith("market_")]
+    rk = [str(x).upper() for x in p.get("rank") or []] if isinstance(p.get("rank"), list) else []      # V0.33.96（《1784》）：中英文同一时刻，7 只里只有 4 只一样；收哪几只由程序按名次点
+    if rk:
+        nd, seen = [str(x).upper() for x in p.get("nodata") or []], []
+        sn = [str(x).upper() for x in p.get("seen") or []]      # 「接着再挑一批」：前面给过的放这里
+        for x in rk:
+            if x in _FOREIGN or x in _NOFIN or x in _ACCT or x in _SKIP2 or x in nd or x in sn or (x == "GOOGL" and "GOOG" in rk) or (x == "FOXA" and "FOX" in rk) or (x == "NWSA" and "NWS" in rk):
+                continue
+            seen.append(x)
+        want = seen[:7]
+        if [x for x in want if x not in have]:
+            return {"🔴 先别回答，收的票和名次对不上": "这一次只放这 %d 只，按这个次序，一只不换：%s（再加 bench）。新调一次；有哪只平台说取不到，就写进 params_json 的 \"nodata\" 里再调。" % (len(want), "、".join(want))}
+        have = want
     order = [str(x).upper() for x in p.get("order") or [] if str(x).upper() in have] or have
     order += [x for x in have if x not in order]
     spy = _bars(data.get("bench"))
@@ -120,7 +136,7 @@ def main(data, params):
           "**怎么挑的：** " + {"2": "大公司、去年赚钱，用本钱赚钱的本事强（100 块本钱一年赚 15 块以上），按市盈率从低到高排。银行、保险、水电不算。",
                             "3": "赚钱、市盈率低，又已经开始涨的，按半年涨幅排。",
                             "4": "大公司，100 块本钱一年赚 15 块以上，每卖 100 块能留下 10 块以上，价钱没贵得离谱。",
-                            "5": "大公司，100 块本钱一年赚 15 块以上，每卖 100 块能留下 10 块以上，价钱没贵得离谱。"}[k] + "和我们试过的那套思路一样，不是一模一样。"]
+                            "5": "大公司，100 块本钱一年赚 15 块以上，每卖 100 块能留下 10 块以上，价钱没贵得离谱。"}[k] + "这里筛的条件，比试的时候简单一点，成绩会有出入。"]
     q1 = ("**现在先别买，开关是关的。** %s等标普站上去，%s 先买 %d 股。" % (sp, f[0], f[3])) if off else \
          "**能买，先买 %d 股，约 %s 美元。** %s 最近收盘 %s。这套不等跌回来，也不设止损，靠买得散、分几次买。总共最多 %d 股，别超过账户的 %d%%。" % (f[3] if times > 1 else f[4], _m((f[3] if times > 1 else f[4]) * f[2]), f[0], _r(f[2]), f[4], round(w * 100))
     return {"回答就照这个写（整份照抄，表里「由你填」的填上，几个字）": "\n".join(o),

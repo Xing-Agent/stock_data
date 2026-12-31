@@ -338,9 +338,11 @@ def main(data, params=None):
             syms = seen_ + list(syms)
             near_ = [x for x in got_ if x[0] <= .08][:int(p.get("best") or 3)]
             st_ = _say_pick([(s, t) for _, s, t in near_], int(100000 * _RK[0])) if near_ else None
-            if st_ and not it_ and not do_ and not fl_:
+            if st_ and do_ and not it_ and not fl_:      # V0.33.96（《1783》）：分钟线没取到就拿日线报价，安进名单 454.06、单独问 467.55
+                return {"回答就照这个写（不再算第二次，不拿别的凑数）": "**有 %d 只离买点不远：%s。可分钟行情这会儿没取到，价位先不报，免得和你单独问的对不上。**\n\n**现在做什么：** 先别下单，过几分钟再问我一次，我把买在哪、买几股、跌到哪卖一起给你。\n\n%s" % (len(near_), "、".join(s for _, s, _ in near_), how_), "下一步里放": ["→ 现在再试一次？", "→ 不想自己挑，有没有更省心的？"]}
+            if st_ and not it_ and not fl_:
                 nm_ = [s for _, s, _ in near_]
-                return {"🔴 还差一步，先别回答": "现在有买点的是 %s，上面的价还不能报。只拿这几只**新调一次**：datasets 每只两份，market_代码（日线）和 intraday_代码（5 分钟线，近三个月；取不到换 1h），再加 bench；params_json 填 %s。5 分钟线、1h 都取不到，才加 \"daily_only\":true。" % (
+                return {"🔴 还差一步，先别回答": "现在有买点的是 %s，上面的价还不能报。只拿这几只**新调一次**：datasets 每只两份，market_代码（日线）和 intraday_代码（5 分钟线，近三个月；取不到换 1h），再加 bench；params_json 填 %s。5 分钟线、1h 都取不到的那只，不报价：从 symbols 里拿掉，写进 seen，看剩下的。" % (
                     "、".join(nm_), __import__("json").dumps(dict({"symbols": nm_, "best": int(p.get("best") or 3), "seen": [x for x in syms if x not in nm_], "lang": "zh"}, **({"how": False} if not p.get("how", True) else {})), ensure_ascii=False))}
             fx_ = _FN if it_ else _FL
             if st_:
