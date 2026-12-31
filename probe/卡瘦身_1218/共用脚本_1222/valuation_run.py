@@ -671,6 +671,31 @@ _NEED = {
 _NAME = {"最新一季和业务": "业务收入", "下一季指引": "下一季指引", "超没超预期": "比预期", "目标价和下次财报日": "分析师目标价和下次财报日", "行业指标": "这一行最要紧的指标"}
 
 
+def _nw(news):
+    """V0.33.81：键名写成英文（next_quarter_guidance）、整段写成一句话，都认。英伟达、台积电 12-31 10:45：搜到了指引，键名不对被退，重发时它就改填「没查到」。"""
+    import json as _j
+    if isinstance(news, str):
+        try:
+            news = _j.loads(news)
+        except Exception:
+            return {k: news.strip() for k in list(_NEED)[:1]} if news.strip() else {}
+    if isinstance(news, list):
+        news = {(str(x.get("name") or x.get("key") or i) if isinstance(x, dict) else str(i)): x for i, x in enumerate(news)}
+    if not isinstance(news, dict):
+        return {}
+    kw = (("下一季指引", ("指引", "guid", "outlook")), ("目标价和下次财报日", ("目标价", "财报日", "target", "next_earn", "next earn", "earnings_date")),
+          ("超没超预期", ("预期", "beat", "surprise", "consensus", "reaction", "estimate")), ("行业指标", ("行业", "industry", "kpi", "metric", "sector")),
+          ("最新一季和业务", ("最新", "业务", "latest", "quarter", "segment", "result")))
+    o = {}
+    for k, v in news.items():
+        t = (v if isinstance(v, str) else _j.dumps(v, ensure_ascii=False) if v else "").strip()
+        if not t:
+            continue
+        a = str(k) if k in _NEED else next((n for n, w in kw if any(x in str(k).lower() for x in w)), str(k))
+        o[a] = (o[a] + "；" + t) if a in o else t
+    return o
+
+
 def _lk(v):
     """把光秃秃的网址变成能点的「来源」。"""
     import re
@@ -756,7 +781,7 @@ def main(data=None, params=None):
         params = p
     if rep:                                       # V0.33.77：研报先检索、再算。光写在卡里，6 份里 5 份跳过联网，指引、预期、目标价全空（工单 C-1231-02）
         p["detail"] = True
-        nw = {str(k): str(v).strip() for k, v in news.items() if str(v or "").strip()} if isinstance(news, dict) else {}
+        nw = _nw(news)
         web = [k for k in _NEED if "http" in nw.get(k, "") and ("sec.gov" not in nw[k].lower() or k in ("最新一季和业务", "下一季指引"))]      # V0.33.78：没联网却填「搜过没有」（台积电，12-31 10:19），所以要看到网址
         try:
             tr_ = int(float(p.pop("tries", 0) or 0))
@@ -767,7 +792,7 @@ def main(data=None, params=None):
             mk_ = (data or {}).get("market") if isinstance(data, dict) else None
             sy = str(mk_.get("symbol") if isinstance(mk_, dict) else "").upper()
             q = en or sy
-            return {"🔴 先别写，还差一步：联网检索": "news 里这几样没有网页链接：%s。**现在单独用一步，只做联网检索，不和任何别的工具放在同一步，放一起检索会丢。** 翻 10-Q 不能代替：里面没有指引，也没有预期和目标价。" % "、".join(lost),
+            return {"🔴 先别写，还差一步：联网检索": "news 里这几样没有网页链接：%s。**你上一次填过的那几样，就是你自己联网搜到的（检索记录过一步会从你眼前消失），这次原样带上，不许改成「没查到」。** **现在单独用一步，只做联网检索，不和任何别的工具放在同一步，放一起检索会丢。** 翻 10-Q 不能代替：里面没有指引，也没有预期和目标价。" % "、".join(lost),
                     "照这个搜": {k: _NEED[k] % {"q": q, "s": sy} for k in lost},
                     "查完": "每样写成「数；来源名；日期；网页链接」，放进 params_json 的 news，再调一次，别的参数不动。没联网搜过，不许填「搜过没有」。真的搜了两轮还缺，params_json 里加 \"tries\":2。"}
     p.pop("tries", None)
@@ -776,10 +801,10 @@ def main(data=None, params=None):
         try:
             r = _report(data, p, out)
             if rep:
-                ok_ = {k: _lk(v) for k, v in nw.items() if "搜过没有" not in v and "没查到" not in v}
+                ok_ = {k: _lk(v) for k, v in nw.items() if "http" in v or ("搜过没有" not in v and "没查到" not in v)}
                 no_ = [k for k in _NEED if k not in ok_]
                 if ok_:                           # V0.33.80：原来写成「查到的·××」排在最后，英伟达那份 news 里有指引和目标价，正文照样写「现有材料未提供」（12-31 10:36）
-                    r = {"🔴 先贴这几行（原样贴进「最新一季」那张表下面，一行都不少，链接留着，英文的翻成中文再贴；速览卡的目标价、下次财报日也从这里抄）": "\n\n".join("**%s：** %s" % (_NAME.get(k, k), v) for k, v in ok_.items()), **r}
+                    r = {"🔴 先贴这几行（贴进「最新一季」那张表下面，一行都不少，数和链接一个不改；研报是中文就写成中文，是英文就写成英文；速览卡的目标价、下次财报日也从这里抄）": "\n\n".join("**%s：** %s" % (_NAME.get(k, k), v) for k, v in ok_.items()), **r}
                 r["写的时候"] = "**上面「先贴这几行」，是你自己前面联网搜到、抄进来的。检索结果过一步就从你眼前消失，这是平台的正常现象，不等于没搜过。所以这几样在研报里不许再写「未提供」「未收录」「没查到」「未列入」，也不许留「—」。** 「最新一季」那张表的「比预期」那一格，从「比预期」那一行抄；公司新闻稿和 10-Q 的营收对不上，写 10-Q 的，另起一句说两个数不一样。" + ("只在最后「数据来源」末尾说一次没查到：%s。" % "、".join(no_) if no_ else "最后「数据来源」只列来源，不写缺什么。")
             if r:
                 if any("🔴 这家公司的财报" in k for k in r):
