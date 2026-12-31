@@ -425,7 +425,7 @@ def _no_cash(out, data, p, c, miss):
         return None
 
 
-def main(data=None, params=None):
+def _main0(data=None, params=None):
     try:
         p = dict(params or {})
         bad = [k for k in p if k not in ALLOWED]
@@ -665,3 +665,89 @@ def main(data=None, params=None):
         return _with_plan(out, p) or _front(out, p.get("detail") in (True, "true", 1))
     except Exception as e:
         return {"error": "没算成", "原因": type(e).__name__ + ": " + str(e)[:200]}
+
+
+def _report(data, p, out):
+    """V0.33.75（工单 C-1231-01~07）：研报要用的数一次给齐。外国公司原来只回一句「合理价不给」，研报整份空白；市值、毛利率、市盈率原来也没给，研报就写「未取得」。"""
+    d = fin_run.normalize(data or {})
+    bars = _bars(d.get("market"))
+    sy = str(p.get("symbol") or (d.get("market") or {}).get("symbol") or "").upper()
+    fc = fin_run.foreign(sy, d.get("financials"), d.get("fin_q"), d.get("balance"))
+    one = fin_run._one(sy, {"market": d.get("market"), "financials": d.get("financials"), "fin_q": d.get("fin_q")}) if bars else {}
+    r = {}
+    yi = lambda x: ("{:,.2f} 万亿".format(x / 1e12) if x >= 1e12 else "{:,.0f} 亿".format(x / 1e8) if x >= 1e11 else "{:,.1f} 亿".format(x / 1e8))
+    if bars:
+        px = float(bars[-1]["close"])
+        yr = [float(b["close"]) for b in bars[-252:]]
+        r["现价"] = "%.2f 美元（%s 收盘）" % (px, str(bars[-1].get("date"))[:10])
+        r["一年高低"] = "最高 %.2f、最低 %.2f；现在比最高点低 %.0f%%" % (max(yr), min(yr), (1 - px / max(yr)) * 100)
+        if len(yr) >= 252:
+            r["一年涨跌"] = "%+.0f%%" % ((px / yr[0] - 1) * 100)
+        if not fc:
+            bal = ((d.get("balance") or {}).get("fields") or {})
+            sh = _latest(bal, "WeightedAverageDilutedShares")
+            n = float(sh["value"]) if sh else None
+            if not n:
+                m = {"fields": {}}
+                for k in ("financials", "fin_q"):
+                    for a, rows in ((d.get(k) or {}).get("fields") or {}).items():
+                        if isinstance(rows, list):
+                            m["fields"].setdefault(a, []).extend(rows)
+                n = fin_run._shares(m, None)[0]
+            if n:
+                r["市值"] = "约 %s美元（收盘价 × 稀释后的股数 %s股）" % (yi(px * n), yi(n))
+                st = "短期投资" in str((out.get("这次的口径") or {}).get("没取到的") if isinstance(out.get("这次的口径"), dict) else out)
+                if st:
+                    r["短期投资没取到，影响多大"] = "没算进去。每多 100 亿美元，合理价每股只多 %.1f 美元；公司公告里查到了现金加短期投资的数，就照这个比例说一句，不说「结论站不住」" % (1e10 / n)
+    cur = "（%s）" % fc if fc else ""
+    if one.get("营收（百万美元）") and not fc:
+        t = ["%s：营收 %s 美元" % (one.get("最新一季", ""), yi(one["营收（百万美元）"] * 1e6))]
+        if one.get("营收同比") is not None:
+            t.append("比去年同季 %+.1f%%" % one["营收同比"])
+        rq = fin_run._quarters(d.get("fin_q"), d.get("financials"), "Revenue")
+        same = True
+        if len(rq) >= 3:
+            a, b = fin_run._days(rq[-2].get("period_end"), rq[-1].get("period_end")), fin_run._days(rq[-3].get("period_end"), rq[-2].get("period_end"))
+            same = bool(a and b and abs(a - b) <= 10)
+        if one.get("营收环比") is not None:
+            t.append("比上一季 %+.1f%%" % one["营收环比"] if same else "两季长短不一样，不和上一季比")
+        r["最新一季营收"] = "，".join(t)
+        if one.get("净利润（百万美元）"):
+            r["最新一季净利润"] = "%s 美元%s" % (yi(one["净利润（百万美元）"] * 1e6), "，比去年同季 %+.1f%%" % one["净利润同比"] if one.get("净利润同比") is not None else "")
+        for k in ("毛利率", "营业利润率", "净利率"):
+            if one.get(k) is not None:
+                r[k] = "%.1f%%%s" % (one[k], "，去年同季 %.1f%%" % one[k + "去年同季"] if one.get(k + "去年同季") is not None else "")
+    elif fc:
+        rows = ((d.get("financials") or {}).get("fields") or {})
+        for m, k in (("Revenue", "营收"), ("NetIncome", "净利润")):
+            a = sorted([x for x in rows.get(m) or [] if str(x.get("basis")) == "annual"], key=lambda x: str(x.get("period_end")))
+            if len(a) >= 2 and float(a[-2]["value"]) > 0:
+                r["最近一个财年" + k] = "比上一年 %+.1f%%（截至 %s，按%s算）" % ((float(a[-1]["value"]) / float(a[-2]["value"]) - 1) * 100, str(a[-1].get("period_end"))[:10], fc)
+        r["🔴 这家公司的财报按%s算" % fc] = ("平台里没有它的季报。**最新一季的营收、毛利率、每股收益、指引、业务占比，全用刚查到的公司公告**（公告常同时给美元数，就用美元数，写清是哪种钱）；市值用查到的。"
+            "估值不列坏 / 中 / 好三个价：写查到的预期市盈率、分析师平均目标价（家数、日期），再讲三种业务走法。**这不是缺数据，别写「数据受限」，别的块一块都不少。**")
+    if not fc:
+        try:
+            qk = fin_run._quick(sy, {"financials": d.get("financials"), "fin_q": d.get("fin_q"), "market": d.get("market")}, {})
+            if isinstance(qk.get("市盈率"), float):
+                b = qk.get("按它自己过去的估值算的合理价") or {}
+                r["市盈率"] = "%.1f 倍（最近四季）%s" % (qk["市盈率"], "；%s" % qk["现价落在哪"] if qk.get("现价落在哪") else "")
+                if b:
+                    r["按它自己过去的估值"] = "%s，大约 %s～%s" % (b.get("尺子"), b.get("偏低"), b.get("偏高"))
+        except Exception:
+            pass
+    return r
+
+
+def main(data=None, params=None):
+    p = dict(params) if isinstance(params, dict) else {}
+    out = _main0(data, params)
+    if p.get("detail") in (True, "true", 1) and isinstance(out, dict):
+        try:
+            r = _report(data, p, out)
+            if r:
+                if any("🔴 这家公司的财报" in k for k in r):
+                    out = {("只在他问估值时用，写研报不用" if str(k).startswith("回答就照这个写") else k): v for k, v in out.items()}
+                out = {"写研报就用这些数（照抄；这里没有的，用刚查到的公司公告补）": r, **out}
+        except Exception as e:
+            out["研报的数没拼成"] = type(e).__name__ + ": " + str(e)[:120]
+    return out

@@ -45,34 +45,44 @@ reports:
 
 ## 二、第 1 步：一次发齐（同一步发出，只重试失败的；目标：整份研报 90 秒内）
 
-🔴 **整份研报一共只调 3 次工具，同一步发出，回来就写：公开检索 2 次，`execute_python` 1 次。** 那一次 `execute_python` 已经把五份数据和估值都算完，**只发一遍，不拆开、不重复发**。回来以后不再读脚本、不查文档目录、不取证、不调电话会、不另查同行。缺的写「没取到」。
-1. 公开检索一次：最新财报的公司指引、发布后盘后 / 次日涨跌、有没有发布前的市场一致预期（搜「公司名 季度 earnings guidance consensus」）。
-2. 公开检索一次：这家公司靠什么赚钱、最大的反方观点（事件研究改搜事件本身）。
-3. 调一次程序（数据体检、最新一季同比环比、估值一起出）：
+🔴 **下面 7 样同一步一起发，回来就写；不分两轮。** 程序那一次已经把数据和估值都算完，不拆开、不重复发。回来以后不再读脚本、不查文档目录、不调电话会。
+1. **公开检索 4 次**（只用公司公告、SEC、路透、CNBC、彭博、雅虎财经、纳斯达克官网这类；论坛、自媒体、学生论文、补习网站的不用）：
+   - ① 公司最新一季的**官方新闻稿**：「公司名 最新季度 results press release revenue gross margin segment outlook」。要拿：营收、毛利率、每股收益、**各业务收入**、**下一季指引**、回购分红、现金加短期投资。
+   - ② **超没超预期、目标价、下次财报日**：「代码 earnings beat consensus estimate analyst average price target next earnings date」。要拿：发布前的一致预期、发布后股价涨跌、平均目标价和家数、下次财报日。
+   - ③ **伤到公司的大事**：「公司名 10-Q material weakness investigation lawsuit export ban latest」。
+   - ④ **这一行最要紧的指标**（先看下面那张表挑词）和主要对手：「公司名 指标名 competitors market share」。
+2. **翻公司文件 1 次**：最新 10-Q、8-K（外国公司是 6-K、20-F），看内控重大缺陷、调查、诉讼、重大承诺、业务分部。
+3. **一致预期工具 1 次**：下一财年每股收益和营收的平均预期、几位分析师。
+
+**这一行要讲的指标，④ 照着搜，正文至少写两个带数的：** 会员制零售（Costco）：会员费收入、续费率、同店销售、门店数｜零售、餐饮：同店销售、客流、门店数｜芯片设计：数据中心收入占比、大客户资本开支、毛利率｜晶圆代工（台积电）：先进制程占比、产能利用率、资本开支、海外厂｜软件：续费率、剩余履约义务、大客户数｜平台、广告：用户数、广告收入增速、资本开支｜汽车：交付量、单车毛利｜银行：净息差、坏账率、核心一级资本｜医药：主打药销售、专利到期、在研节点｜能源：产量、成本、实现价格。
+
+4. **程序 1 次**（数据体检、最新一季同比环比、估值一起出）：
 ```
 {"code":"import valuation_run\n\ndef main(data, params):\n    return valuation_run.main(data, params)\n",
  "datasets":[{"key":"market","symbol":"<代码>","interval":"1d","include_actions":true,"start_date":"<三年前>","end_date":"<最近一个已收盘的交易日>"},
              {"key":"bench","symbol":"SPY","interval":"1d","start_date":"<两年前>","end_date":"<最近一个已收盘的交易日>"},
              {"key":"financials","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"NetIncome","basis":"annual","period_count":4},{"metric":"DilutedEPS","basis":"annual","period_count":4},{"metric":"OperatingCashFlow","basis":"ttm"},{"metric":"CapitalExpenditures","basis":"ttm"},{"metric":"ShareBasedCompensation","basis":"ttm"}]},
-             {"key":"fin_q","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"quarterly","period_count":6},{"metric":"NetIncome","basis":"quarterly","period_count":6}]},
+             {"key":"fin_q","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"quarterly","period_count":6},{"metric":"NetIncome","basis":"quarterly","period_count":6},{"metric":"GrossProfit","basis":"quarterly","period_count":6},{"metric":"OperatingIncome","basis":"quarterly","period_count":6}]},
              {"key":"balance","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"CashAndCashEquivalentsAtCarryingValue","basis":"quarterly","period_count":1},{"metric":"ShortTermInvestments","basis":"quarterly","period_count":1},{"metric":"MarketableSecuritiesCurrent","basis":"quarterly","period_count":1},{"metric":"LongTermDebt","basis":"quarterly","period_count":1},{"metric":"DebtCurrent","basis":"quarterly","period_count":1},{"metric":"OperatingLeaseLiability","basis":"quarterly","period_count":1},{"metric":"WeightedAverageDilutedShares","basis":"quarterly","period_count":1}]}],
  "params_json":"{\"as_of\":\"<美东今天；北京下午 1 点前问，填昨天的日期>\",\"detail\":true}",
  "source_skill_files":["skills/equity-research/scripts/valuation_run.py"]}
 ```
+- 🔴 **外国公司（台积电 TSM、阿斯麦 ASML、阿里、诺和诺德、丰田这类，不在美国报 10-Q 的）：`datasets` 只放 `market`、`bench`、`financials` 三份，`financials` 里只要 Revenue 和 NetIncome 两样（annual，period_count 4）。** 平台没有它们的季报和负债表，多放一份就整单退，连股价都没有。
+- 🔴 **平台回 `data_unavailable`：看它列的 `missing` 是哪几份，把那几份从 `datasets` 里拿掉，马上再发一次。** 股价一定拿得到，不许因此写「数据受限版」。
 - 🔴 **`datasets` 五份整段照抄，只换代码和日期**，不加指标、不改口径。现金、借款、股数、股权激励都在里面，**不要再另外取任何财务数、不要先查后算**。
 - 平台说参数不合格（is not valid under any of the given schemas）：多半抄漏了一个字段（最常漏 `"type":"financial"`），对着补齐，原样再发一次。
 - **平台报 `incomplete_price_data`：这只票上市不到三年**（比如 SNDK），把 `market` 的 `start_date` 改成一年前再发一次；还不行就用三个月前。不许因此改去别的工具一项项取。
-- **第一句照「回答就照这个写」那一份的第一行写**（研报不照抄整份，只用里面的数；三种情况、口径在「追问才看」那一格里）。数照程序，一个不改；程序列在「没取到的」里的，回答里点一句，不再去补取。
+- **第一句照「回答就照这个写」那一份的第一行写**（研报不照抄整份，只用里面的数；三种情况、口径在「追问才看」那一格里）。数照程序，一个不改；**先看「写研报就用这些数」那一格**：现价、市值、市盈率、毛利率都在里面。
 - 程序真的没给出任何区间（没有「回答就照这个写」），才改调一次 `calc_valuation.py` 倍数法（`"tool":"multiples"`，`metric` 用 `revenue` 或 `net_income`，同行倍数 `peers` 给 4 家以上）。
 - 日期：行情不带 `include_quote`，`end_date` 填最近一个已收盘的交易日。
 - 股权激励当成本扣掉（Lin 12-22 定），回答里写一句「扣了股权激励 ×」。折现率、增长率、永续增长不传，用户自己给了才传（`discount_pct`、`growth_pct`、`terminal_pct`）。
 
 ## 四、第 3 步：照这个顺序写（一页版约 2,200~2,500 字，倒金字塔）
 
-1. **速览卡**（一张小表，约 150 字）：现价、市值、估值的坏 / 中 / 好三个数、现价隐含的年增长、一句话定调（例「生意很强，但价格已经押了很高的预期」）、数据截到哪天。
-2. **结论和预期差**（约 250 字）：第一句亮观点；第二句「市场现在在押什么」；第三句「最要紧的一个风险」。预期差照这个写法：**市场以为 A，但最新数据显示 B，如果 B 成立，利润或估值会差 C%**。不写「生态强大、长期看好」这种空话。
-3. **最新一季**（约 500 字）：两个亮点、两个隐忧，各带数和同比 / 环比；单独一行写指引（上调 / 下调 / 持平）和管理层口气的变化。没有发布前的一致预期时，开头写明「没接入华尔街一致预期，下面和公司上季指引、过去趋势比」，用三样当锚：上季指引中值、增速在加快还是放慢、发布后盘后 / 次日涨跌。
-4. **估值**（约 550 字）：程序给的坏 / 中 / 好三个数，**每个都配一两条业务假设说人话**（例「坏：大客户自己做芯片、毛利率跌到 62% 以下」），不说「折现率加一个点」；「买在现价，等于在赌每年增长 ×%」；和同行比在什么位置（看市盈率配增速、看市销率配利润率）。**程序没给坏 / 中 / 好三个数的，就不列、也不自己算**，改写「现价押了多高的增长」和它自己过去的估值区间，再配坏、中、好三种业务走法（不带每股价格）。不给三种情况的概率。
+1. **速览卡**（一张小表，约 200 字）：现价、市值、市盈率（和它自己过去比）、估值的坏 / 中 / 好三个数、现价隐含的年增长、分析师平均目标价（几家、哪天）、下次财报日、一句话定调（例「生意很强，但价格已经押了很高的预期」）、数据截到哪天。
+2. **结论和预期差**（约 250 字）：第一句亮观点；第二句「市场现在在押什么」；第三句「最要紧的一个风险」。**10-Q、8-K 里有内控重大缺陷、调查、停供、重大诉讼的，单独一段，用「**先知道一件事：**」开头，写清哪天、什么事。**预期差照这个写法：**市场以为 A，但最新数据显示 B，如果 B 成立，利润或估值会差 C%**。不写「生态强大、长期看好」这种空话。
+3. **最新一季**（约 600 字）：**先一张表：营收、毛利率、每股收益，三列写「实际、比去年同季、比预期」**；再一行写各业务收入和占比（**照公司现在的分法**，不用几年前的老分法）；一行写下一季指引（区间，中间值比预期高还是低）；一行写这一行最要紧的两个指标。然后两个亮点、两个隐忧，各带数。查不到发布前预期的，就和上一季的指引比。
+4. **估值**（约 550 字）：程序给的坏 / 中 / 好三个数，**每个都配一两条业务假设说人话**（例「坏：大客户自己做芯片、毛利率跌到 62% 以下」），不说「折现率加一个点」；「买在现价，等于在赌每年增长 ×%」；和同行比在什么位置（看市盈率配增速、看市销率配利润率）。**程序没给坏 / 中 / 好三个数的，就不列、也不自己算**，改写「现价押了多高的增长」和它自己过去的估值区间，再配坏、中、好三种业务走法（不带每股价格）。不给三种情况的概率。**折现率一句话说为什么是这个数**（「它股价比大盘晃得小，所以用得低」）。分析师平均目标价写在旁边，说一句和我们差在哪。
 5. **最强反方**（约 450 字）：站在看空的人角度写两三条最致命的，不写「宏观波动」这种。
 6. **看错的信号和时间表**（约 400 字）：看错的信号要能数出来、非此即彼（例「连续两个季度数据中心收入环比增长低于 5%，或毛利率跌破 68%，看多就不成立」）；催化剂写成「时间 — 事件 — 会往哪边影响」，三个月内、一年内各一两件。最后一行写数据截到哪天、从哪来。
 
@@ -80,7 +90,8 @@ reports:
 
 - 银行、保险、地产信托不套普通公司的指标和现金流折现，说一句为什么；半导体、能源、航运这类周期股，说一句「用最近四季的现金流算，在景气高点会看着便宜」。
 - 事实、算出来的、推断、情景假设，用话说清是哪种（不用英文标签）。
-- 数据不够写扎实的地方照实写缺什么，不拿空话填。
+- 🔴 **缺的那一项整行不写，正文里不出现「未取得」「未核实」「没有可核验」「不能负责任地判断」。** 真缺的，只在最后「数据来源」那行末尾说一次：「没查到：×、×」。先确认 ① ② 的结果里真没有，新闻稿里有的不许说没有。
+- **完整版接着简版写：** 简版给过的数一个不改、不推翻；业务分法照最新新闻稿。
 
 ## 五、底线
 
