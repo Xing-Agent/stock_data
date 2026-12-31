@@ -45,10 +45,10 @@ reports:
 
 ## 二、第 1 步：一次发齐（同一步发出，只重试失败的；目标：整份研报 90 秒内）
 
-🔴 **下面 7 样同一步一起发，回来就写；不分两轮。** 程序那一次已经把数据和估值都算完，不拆开、不重复发。回来以后不再读脚本、不查文档目录、不调电话会。
+🔴 **下面 7 样同一步一起发，回来就写；不分两轮。** 程序那一次已经把数据和估值都算完，不拆开、不重复发。回来以后不再读脚本、不查文档目录、不调电话会。**只有一种情况再补一次：下一季指引、超没超预期、平均目标价这三样缺了两样以上，就再检索一次**（「<代码> guidance next quarter analyst price target consensus」），补完就写。
 1. **公开检索 4 次**（只用公司公告、SEC、路透、CNBC、彭博、雅虎财经、纳斯达克官网这类；论坛、自媒体、学生论文、补习网站的不用）：
-   - ① 公司最新一季的**官方新闻稿**：「公司名 最新季度 results press release revenue gross margin segment outlook」。要拿：营收、毛利率、每股收益、**各业务收入**、**下一季指引**、回购分红、现金加短期投资。
-   - ② **超没超预期、目标价、下次财报日**：「代码 earnings beat consensus estimate analyst average price target next earnings date」。要拿：发布前的一致预期、发布后股价涨跌、平均目标价和家数、下次财报日。
+   - ① 公司最新一季的**官方新闻稿**，照这个写：「<英文公司名> announces financial results <第几季> fiscal <年> revenue gross margin segment "outlook" next quarter revenue expected」。要拿：营收、毛利率、每股收益、**各业务收入**、**下一季指引**、回购分红、现金加短期投资。🔴 **10-Q 里从来没有指引，指引只在新闻稿和电话会里**：翻了 10-Q 没有，不等于公司没给。
+   - ② **超没超预期、目标价、下次财报日**，照这个写：「<代码> earnings beat estimates analysts expected revenue EPS shares after earnings price target next earnings date」。要拿：发布前的一致预期、发布后股价涨跌、平均目标价和家数、下次财报日。
    - ③ **伤到公司的大事**：「公司名 10-Q material weakness investigation lawsuit export ban latest」。
    - ④ **这一行最要紧的指标**（先看下面那张表挑词）和主要对手：「公司名 指标名 competitors market share」。
 2. **翻公司文件 1 次**：最新 10-Q、8-K（外国公司是 6-K、20-F），看内控重大缺陷、调查、诉讼、重大承诺、业务分部。
@@ -67,7 +67,7 @@ reports:
  "params_json":"{\"as_of\":\"<美东今天；北京下午 1 点前问，填昨天的日期>\",\"detail\":true}",
  "source_skill_files":["skills/equity-research/scripts/valuation_run.py"]}
 ```
-- 🔴 **外国公司（台积电 TSM、阿斯麦 ASML、阿里、诺和诺德、丰田这类，不在美国报 10-Q 的）：`datasets` 只放 `market`、`bench`、`financials` 三份，`financials` 里只要 Revenue 和 NetIncome 两样（annual，period_count 4）。** 平台没有它们的季报和负债表，多放一份就整单退，连股价都没有。
+- 🔴 **外国公司（台积电 TSM、阿斯麦 ASML、阿里、诺和诺德、丰田这类，不在美国报 10-Q 的）：`datasets` 只放 `market`、`bench`、`financials` 三份，`financials` 里只要 Revenue 和 NetIncome 两样（annual，period_count 4）。** 平台没有它们的季报和负债表，多放一份就整单退，连股价都没有。**它们最新一季的数，以 ① 查到的公司新闻稿为准**：检索词写英文，带上「US$ revenue gross margin guidance」（例「TSMC 3Q26 results revenue US$ gross margin operating margin 4Q26 guidance capex」），要拿到营收（公司给了美元数就用美元数）、同比、毛利率、下一季指引、全年增速、资本开支。申报文件里是一长串原始数字（千元）的，**换成「亿」再写，带上是哪种钱**，不照抄一长串；没有同比的数，自己不下「增长」的结论。市值写查到的最近一个月内的；查到的是一年前的，就不写。
 - 🔴 **平台回 `data_unavailable`：看它列的 `missing` 是哪几份，把那几份从 `datasets` 里拿掉，马上再发一次。** 股价一定拿得到，不许因此写「数据受限版」。
 - 🔴 **`datasets` 五份整段照抄，只换代码和日期**，不加指标、不改口径。现金、借款、股数、股权激励都在里面，**不要再另外取任何财务数、不要先查后算**。
 - 平台说参数不合格（is not valid under any of the given schemas）：多半抄漏了一个字段（最常漏 `"type":"financial"`），对着补齐，原样再发一次。
@@ -90,7 +90,7 @@ reports:
 
 - 银行、保险、地产信托不套普通公司的指标和现金流折现，说一句为什么；半导体、能源、航运这类周期股，说一句「用最近四季的现金流算，在景气高点会看着便宜」。
 - 事实、算出来的、推断、情景假设，用话说清是哪种（不用英文标签）。
-- 🔴 **缺的那一项整行不写，正文里不出现「未取得」「未核实」「没有可核验」「不能负责任地判断」。** 真缺的，只在最后「数据来源」那行末尾说一次：「没查到：×、×」。先确认 ① ② 的结果里真没有，新闻稿里有的不许说没有。
+- 🔴 **缺的那一项整行不写，正文里不出现「未取得」「未核实」「没有可核验」「不能负责任地判断」。** 真缺的，只在最后「数据来源」那行末尾说一次：「没查到：×、×」；表里没有的那一格写「—」，不解释。先确认 ① ② 的结果里真没有，新闻稿里有的不许说没有。
 - **完整版接着简版写：** 简版给过的数一个不改、不推翻；业务分法照最新新闻稿。
 
 ## 五、底线

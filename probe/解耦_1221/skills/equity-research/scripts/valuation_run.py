@@ -732,7 +732,7 @@ def _report(data, p, out):
                 b = qk.get("按它自己过去的估值算的合理价") or {}
                 r["市盈率"] = "%.1f 倍（最近四季）%s" % (qk["市盈率"], "；%s" % qk["现价落在哪"] if qk.get("现价落在哪") else "")
                 if b:
-                    r["按它自己过去的估值"] = "%s，大约 %s～%s" % (b.get("尺子"), b.get("偏低"), b.get("偏高"))
+                    r["按它自己过去的估值"] = "%s是 %s；照这个倍数，折成每股 %s～%s 美元（这是股价，不是倍数）" % (b.get("尺子"), b.get("倍数") or "—", b.get("偏低"), b.get("偏高"))
         except Exception:
             pass
     return r
