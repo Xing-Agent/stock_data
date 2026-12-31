@@ -696,8 +696,8 @@ def _blocks(r, ok):
         card.append(row("分析师目标价、下次财报日", ok["目标价和下次财报日"].replace("|", "／").replace("\n", " ")))
     q = [str(r[k]) if k == "最新一季营收" else "%s：%s" % (k, r[k]) for k in ("最新一季营收", "毛利率", "营业利润率", "最新一季净利润") if r.get(k)]
     q = ["- " + x for x in q] + ["**%s：** %s" % (_NAME[k], ok[k]) for k in ("超没超预期", "下一季指引", "最新一季和业务", "行业指标") if ok.get(k)]
-    return {"① 速览卡（整张照抄；下面再加三行：估值坏 / 中 / 好、现价隐含的年增长、一句话定调；研报是英文就翻成英文）": "\n".join(card),
-            "② 最新一季（整节照抄，一行不少，链接留着；写完再加两个亮点、两个隐忧；研报是英文就翻成英文）": "\n\n".join(q)}
+    return {"🔴 ① 速览卡（整张照抄；下面再加三行：估值坏 / 中 / 好、现价隐含的年增长、一句话定调；研报是英文就翻成英文）": "\n".join(card),
+            "🔴 ② 最新一季（整节照抄，一行不少，链接留着；写完再加两个亮点、两个隐忧；研报是英文就翻成英文）": "\n\n".join(q)}
 
 
 def _nw(news):
@@ -820,8 +820,14 @@ def main(data=None, params=None):
             tr_ = int(float(p.pop("tries", 0) or 0))
         except Exception:
             tr_ = 0
-        if not web:                               # V0.33.83：先算后查。原来先查后算，检索结果过一步就没了，它不敢信自己抄的数，3 份里 2 份把指引和目标价扔了（12-31 11:10）
-            nw = {}
+        lost = [k for k in _NEED if k not in web]
+        if len(lost) > 1 and tr_ < 2:
+            mk_ = (data or {}).get("market") if isinstance(data, dict) else None
+            sy = str(mk_.get("symbol") if isinstance(mk_, dict) else "").upper()
+            q = en or sy
+            return {"🔴 先别写，还差一步：联网检索": "news 里这几样没有网页链接：%s。**你上一次填过的那几样，就是你自己联网搜到的（检索记录过一步会从你眼前消失），这次原样带上，不许改成「没查到」。** **现在单独用一步，只做联网检索，不和任何别的工具放在同一步，放一起检索会丢。** 翻 10-Q 不能代替：里面没有指引，也没有预期和目标价。" % "、".join(lost),
+                    "照这个搜": {k: _NEED[k] % {"q": q, "s": sy} for k in lost},
+                    "查完": "每样写成「数；来源名；日期；网页链接」，放进 params_json 的 news，再调一次，别的参数不动。没联网搜过，不许填「搜过没有」。真的搜了两轮还缺，params_json 里加 \"tries\":2。"}
     p.pop("tries", None)
     out = _main0(data, params)
     if p.get("detail") in (True, "true", 1) and isinstance(out, dict):
@@ -832,14 +838,7 @@ def main(data=None, params=None):
                 no_ = [k for k in _NEED if k not in ok_]
                 if ok_:                           # V0.33.82：只写「先贴这几行」，英伟达、微软照样写「没有可核实的」（12-31 11:01，数都在 news 里）。整段照抄最稳，所以整张卡、整节拼好给它
                     r = {**_blocks(r, ok_), **r}
-                if not ok_:
-                    mk_ = (data or {}).get("market") if isinstance(data, dict) else None
-                    sy_ = str(mk_.get("symbol") if isinstance(mk_, dict) else "").upper()
-                    b_ = _blocks(r, {k: "【检索】" for k in _NEED})
-                    r = {"🔴 还差最后一步，先别写": "下一步**只做联网检索，下面 5 条一起发，不放别的工具**。查完**马上写整份研报，不再调任何工具**：再调一次，检索结果就看不见了。",
-                         "照这 5 条搜": {k: v % {"q": en or sy_, "s": sy_} for k, v in _NEED.items()}, **b_, **r}
-                r["写的时候"] = ("标着【检索】的格子，用刚查到的填，数后面带来源链接。billion 换成亿要乘 10（45.67 billion = 456.7 亿）。中文研报用中文，英文研报全英文。翻 10-Q 查不到指引、预期、目标价，这几样只看检索。真没查到的，只在最后「数据来源」说一次。" if not ok_ else
-                    "**「速览卡」和「最新一季」两块已经写好了，整块照抄，只翻译、不删行。** 里面的指引、目标价、预期，是这次联网检索的结果，每条都带来源链接；平台过一步就把检索记录收起来，所以你往回看不到那一步，这是正常的。**不许写「没有可核实的」「未提供」「没查到」来代替它们。** 公司新闻稿和 10-Q 的营收对不上，写 10-Q 的，另起一句说两个数不一样。" + ("只在最后「数据来源」末尾说一次没查到：%s。" % "、".join(no_) if no_ else "最后「数据来源」只列来源，不写缺什么。"))
+                r["写的时候"] = "**「速览卡」和「最新一季」两块已经写好了，整块照抄，只翻译、不删行。** 里面的指引、目标价、预期，是这次联网检索的结果，每条都带来源链接；平台过一步就把检索记录收起来，所以你往回看不到那一步，这是正常的；用户界面上这一轮显示着「已搜索网页」。**不许写「没有可核实的」「未提供」「没查到」来代替它们。** 公司新闻稿和 10-Q 的营收对不上，写 10-Q 的，另起一句说两个数不一样。" + ("只在最后「数据来源」末尾说一次没查到：%s。" % "、".join(no_) if no_ else "最后「数据来源」只列来源，不写缺什么。")
             if r:
                 if any("🔴 这家公司的财报" in k for k in r):
                     out = {("只在他问估值时用，写研报不用" if str(k).startswith("回答就照这个写") else k): v for k, v in out.items()}
