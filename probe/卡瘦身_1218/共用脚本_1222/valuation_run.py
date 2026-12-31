@@ -227,6 +227,24 @@ def _prices(data):
         t = next((v for k, v in b.items() if k.startswith("计划一句话")), None)
         t = (t.get("中文") if isinstance(t, dict) else t) or ""
         o["_单"] = t
+        try:                                      # V0.33.89：买在哪、买几股、止损，直接用单独问「能不能买」那份成稿（12-31：ASML「贵不贵」给 13 股，单独问 6 股，大盘没站稳那次没减半）
+            q_ = {"symbol": sym, "need": "buy", "horizon": "short", "lang": "zh", "news": "没有", "acct": "没说"}
+            if not d.get("intraday"):
+                q_["daily_only"] = True
+            u_ = K.main(dict(d, bench=data.get("bench")), q_)
+            u_ = str(u_.get(next(iter(u_))))
+            g_ = lambda x: (re.search(x, u_) or [None, None])[1]
+            b_, l_, n_ = g_(r"在哪买：\*\*[^\n]*?([\d.]+(?:～[\d.]+)?)"), g_(r"止损：\*\*[^\n]*?([\d.]+)"), g_(r"买多少：\*\*[^\n]*?(\d+) 股")
+            w_ = g_(r"收盘涨过 ([\d.]+)") if not b_ else None
+            if (b_ or w_) and l_:
+                o["买"], o["损"], o["股"] = b_ or w_, l_, n_ or ""
+                o["等"] = bool(w_)
+                o["少"] = "，比平时少买一半" if ("一半的量" in u_ or "少买" in u_) else ""
+                return o
+            if "还差" not in u_[:40]:
+                return o
+        except Exception:
+            pass
         m1 = re.search(r"\*\*在哪买：\*\* (?:等它跌到|就在)? ?([0-9.]+(?:～[0-9.]+)?)", t)
         m2 = re.search(r"\*\*止损：\*\* (?:收盘价低于|跌到) ?([0-9.]+)", t)
         if m1 and m2:
@@ -272,7 +290,7 @@ def _say_val(out, qk, how, px, lo, mid, hi, do_, base):
                   "- **%s 以上，偏贵%s：** 没买的先等；手里有的别再加，也不用因为贵就全卖。" % (m(hi), now_(2))]
             go = []
             if pr.get("买"):
-                go.append("没买的，等跌到 %s、跌不动了再买，跌到 %s 就卖" % (pr["买"], pr["损"]))
+                go.append(("没买的，先等收盘涨过 %s，再等它跌回这附近停住才买，收盘低于 %s 就卖" if pr.get("等") else "没买的，等跌到 %s、跌不动了再买，跌到 %s 就卖") % (pr["买"], pr["损"]))
             if pr.get("走"):
                 go.append("已经拿着的，%s收盘低于 %s 就卖" % ("涨到 %s 先卖一半，" % pr["卖"] if pr.get("卖") else "", pr["走"]))
             if go:
@@ -431,10 +449,10 @@ def _main0(data=None, params=None):
             bs_ = ((raw_.get("market") or {}).get("bars") or [])
             px_ = ("现价 %s（%s 收盘）。" % (("%.2f" % float(bs_[-1]["close"])).rstrip("0").rstrip("."), str(bs_[-1].get("date"))[:10])) if bs_ else ""
             nm_ = sy_ or "这家公司"
-            act_ = "没买的，等跌到 %s、跌不动了再买%s，跌到 %s 就卖" % (pr_["买"], "（先按 10 万美元举例，买 %s 股）" % pr_["股"] if pr_.get("股") else "", pr_["损"]) if pr_.get("买") else "没买的，现在没有好买点，先不买"
+            act_ = ("没买的，先等收盘涨过 %s，再等它跌回这附近停住才买%s，收盘低于 %s 就卖" if pr_.get("等") else "没买的，等跌到 %s、跌不动了再买%s，跌到 %s 就卖") % (pr_["买"], "（先按 10 万美元举例，买 %s 股%s）" % (pr_["股"], pr_.get("少", "")) if pr_.get("股") else "", pr_["损"]) if pr_.get("买") else "没买的，现在没有好买点，先不买"
             own_ = "已经拿着的，%s收盘低于 %s 就卖" % ("涨到 %s 先卖一半，" % pr_["卖"] if pr_.get("卖") else "", pr_["走"]) if pr_.get("走") else ""
             return {"回答就照这个写（括号里的由你填，别的照抄；价位是用美元股价算的，没有币种问题，一定要写）": "\n".join([
-                "**%s。** %s" % ("先别急着买，等跌到 %s" % pr_["买"] if pr_.get("买") else "现在没有好买点，先不买", px_), "",
+                "**%s。** %s" % (("先别买，等收盘涨过 %s" if pr_.get("等") else "先别急着买，等跌到 %s") % pr_["买"] if pr_.get("买") else "现在没有好买点，先不买", px_), "",
                 "**要买，看这几个价**", "- " + act_ + "。"] + (["- " + own_ + "。"] if own_ else []) + ["",
                 "**贵不贵：** 合理价我这次不给。%s 的财报按%s算，股价是美元，美股的一份还可能不等于一股，硬算会错。能看的是联网查到的：预期市盈率（只写别人算好的现成倍数，带来源和日期；**不自己拿股价除每股收益，也不写过去 12 个月的市盈率**，没查到就不写这一项；每股收益也不写）；分析师平均目标价（数、来源、日期）。" % (nm_, fc_), "",
                 "**生意怎么样：** （最近一季营收和利润比去年同期多还是少，只写百分比）", "", "**记住一句：** 贵不贵算不准的时候，先守住跌到哪走。"])}
