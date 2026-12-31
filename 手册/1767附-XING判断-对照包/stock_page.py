@@ -96,7 +96,7 @@ def main(data, params=None):
     s = str(p.get("symbol") or "").upper()
     d = {k: v for k, v in dict(data).items() if k != "hist_bench"}
     buy, ob = _run(d, {"symbol": s, "need": "buy", "with_history": p.get("with_history")})
-    hold, _ = _run(d, {"symbol": s, "need": "stop", "with_history": p.get("with_history")})
+    hold, oh = _run(d, {"symbol": s, "need": "stop", "with_history": p.get("with_history")})
     one = {"它是谁": "", "性格": "", "技术面": "", "基本面": ""}
     try:
         one["性格"] = temper(_bars(data.get("hist_" + s), s), _bars(data.get("hist_bench"), "SPY"))
@@ -105,9 +105,22 @@ def main(data, params=None):
     m = re.search(r"\*\*大方向：\*\* ([^\n]*)", buy)
     head = re.sub(r"[*]", "", buy.split("\n")[0]) if buy else ""
     trend = (m.group(1) if m else head.split("（", 1)[-1].split("。", 1)[-1])
-    line = re.search(r"收盘低于 ([\d.]+)", hold)
-    one["技术面"] = (trend.split("。")[0] + "。" if trend else "") + ("已经拿着的，收盘低于 %s 就该走。" % line.group(1) if line else "")
-    f = re.search(r"\*\*公司：\*\* ([^\n]*)", buy)
+    # 技术 12-31：分两档卖的（MSFT、AVGO），原来只写第一档，像是一次全卖。改成把「已经拿着」那份第一句整句放上来
+    h1 = next((re.findall(r"\*\*([^*]+)\*\*", x)[0] for x in hold.split("\n") if re.match(r"\*\*[^*]*(?:卖|走|拿着)", x)), "") if hold else ""
+    h1 = re.sub(r"(先|再)?卖 \d+ 股", lambda z: (z.group(1) or "") + "卖一部分", h1).rstrip("。")
+    if not re.search(r"涨|跌|弱|强|方向|震荡|上下", trend.split("。")[0] if trend else ""):
+        trend = ""                                # 没有大方向那一段时，别把小标题当成一句话
+    one["技术面"] = (trend.split("。")[0] + "。" if trend else "") + ("已经拿着的：%s。" % h1 if h1 else "")
+    f = re.search(r"\*\*(?:公司|贵不贵)：\*\* ([^\n]*)", buy)
     one["基本面"] = re.sub(r"[*]", "", f.group(1)) if f else ""
+    if not one["基本面"]:                         # 技术 12-31：20 只全空。买卖正文里没写到公司的，直接从财务数据算这一句
+        try:
+            bs = _bars(data.get("market"), s) or []
+            one["基本面"] = re.sub(r"[*]", "", K._firm_line(data, s, float(bs[-1]["close"])) or "") if bs else ""
+        except Exception:
+            pass
+    if not (data.get("intraday") or {}).get("bars"):      # 只有日线的（FRHC），不叫人去看 1 小时图
+        fix = lambda x: re.sub(r"到了(?:也)?先看 1 小时图，跌不动了、开始往上走，再买", "到了先等一天，收盘收在当天高处、第二天又往上走，再买", x).replace("1 小时图", "日线图").replace("4 小时图", "日线图")
+        buy, hold = fix(buy), fix(hold)
     last = str((_bars(data.get("market"), s) or [{}])[-1].get("date"))[:10]
-    return {"代码": s, "按哪天收盘算": last, "一分钟看懂": one, "XING判断": {"还没买": buy, "已经拿着": hold}, "chart_plan": ob.get("chart_plan") or {}}
+    return {"代码": s, "按哪天收盘算": last, "一分钟看懂": one, "XING判断": {"还没买": buy, "已经拿着": hold}, "chart_plan": ob.get("chart_plan") or {}, "chart_plan_已经拿着": oh.get("chart_plan") or {}}

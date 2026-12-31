@@ -748,7 +748,7 @@ def main(data=None, params=None):
     if rep:                                       # V0.33.77：研报先检索、再算。光写在卡里，6 份里 5 份跳过联网，指引、预期、目标价全空（工单 C-1231-02）
         p["detail"] = True
         nw = {str(k): str(v).strip() for k, v in news.items() if str(v or "").strip()} if isinstance(news, dict) else {}
-        web = [k for k in _NEED if "http" in nw.get(k, "") and "sec.gov" not in nw[k].lower()]      # V0.33.78：没联网却填「搜过没有」（台积电，12-31 10:19），所以要看到网址
+        web = [k for k in _NEED if "http" in nw.get(k, "") and ("sec.gov" not in nw[k].lower() or k in ("最新一季和业务", "下一季指引"))]      # V0.33.78：没联网却填「搜过没有」（台积电，12-31 10:19），所以要看到网址
         try:
             tr_ = int(float(p.pop("tries", 0) or 0))
         except Exception:
@@ -758,7 +758,7 @@ def main(data=None, params=None):
             mk_ = (data or {}).get("market") if isinstance(data, dict) else None
             sy = str(mk_.get("symbol") if isinstance(mk_, dict) else "").upper()
             q = en or sy
-            return {"🔴 先别写，还差一步：联网检索": "news 里这几样没有网页链接：%s。**现在单独用一步，只做联网检索，不和任何别的工具放在同一步，放一起检索会丢。** 翻公司文件不能代替：10-Q、6-K 里没有指引，也没有预期和目标价。" % "、".join(lost),
+            return {"🔴 先别写，还差一步：联网检索": "news 里这几样没有网页链接：%s。**现在单独用一步，只做联网检索，不和任何别的工具放在同一步，放一起检索会丢。** 翻 10-Q 不能代替：里面没有指引，也没有预期和目标价。" % "、".join(lost),
                     "照这个搜": {k: _NEED[k] % {"q": q, "s": sy} for k in lost},
                     "查完": "每样写成「数；来源名；日期；网页链接」，放进 params_json 的 news，再调一次，别的参数不动。没联网搜过，不许填「搜过没有」。真的搜了两轮还缺，params_json 里加 \"tries\":2。"}
     p.pop("tries", None)
@@ -769,7 +769,7 @@ def main(data=None, params=None):
             if rep:
                 r = {**r, **{"查到的·" + k: v for k, v in nw.items() if "搜过没有" not in v and "没查到" not in v}}
                 no_ = [k for k in _NEED if not nw.get(k) or "搜过没有" in nw[k] or "没查到" in nw[k]]
-                r["写的时候"] = "上面每一样都要写进研报：速览卡放市值、市盈率、目标价、下次财报日；「最新一季」那张表放实际、同比、比预期；指引单独一行；业务收入和行业指标各一行。" + ("只在最后「数据来源」末尾说一次没查到：%s。" % "、".join(no_) if no_ else "不写「没查到」。")
+                r["写的时候"] = "**「查到的·」那几样，是你前面联网搜到、连同网页链接一起抄进来的，可以直接写进研报，数后面附上那个链接。检索结果过一步就从你眼前消失，这是平台的正常现象，不等于没搜过；不许因为现在看不到就写「没查到」「未核实」、把格子留成「—」。** 上面每一样都要写进研报：速览卡放市值、市盈率、目标价、下次财报日；「最新一季」那张表放实际、同比、比预期；指引单独一行；业务收入和行业指标各一行。" + ("只在最后「数据来源」末尾说一次没查到：%s。" % "、".join(no_) if no_ else "不写「没查到」。")
             if r:
                 if any("🔴 这家公司的财报" in k for k in r):
                     out = {("只在他问估值时用，写研报不用" if str(k).startswith("回答就照这个写") else k): v for k, v in out.items()}
