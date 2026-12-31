@@ -352,6 +352,9 @@ def main(data, params=None):
                 say_ = "只有 1 只" if len(near_) == 1 else "有 %d 只" % len(near_)
                 return {"名单只列这几只": [s for _, s, _ in near_], "回答就照这个写（接在名单后面，分行、每个数字都照抄；不再算第二次，不拿别的凑数）":
                         "我从筛出来的里面，先看了 %d 只（%s），现在有买点、离得又近的%s。\n\n%s\n\n%s\n\n**下单前：** 价位是按收盘算的。到了价先别急，等它跌不动了再买。" % (n_, "、".join(syms[:15]), say_, st_, how_), **fx_}
+            left_ = [x for x in rk_ if x not in _SKIP9 and x not in syms and x not in [str(y).upper() for y in p.get("nodata") or []]][:7]
+            if left_ and n_ < 12:                        # V0.33.98：只看了 7 只就说「今天没有」（12-31 16:22：中文说没有，英文同一分钟给了 AMGN）；名次里还有没看的，不许收工
+                return {"还没完，先别回答": "前面这些都没买点，还有没看的。这一次放这 %d 只，按这个次序：%s。新调一次（别用 retry），params_json 里 rank 照带，再加 \"seen\":%s，不加 all。" % (len(left_), "、".join(left_), __import__("json").dumps(list(syms), ensure_ascii=False))}
             if not seen_ and not p.get("all"):           # V0.33.82：平台一次最多 8 份数据，只装得下 7 只；中英文各看了不同的 7 只，一个说有、一个说没有（12-31 11:02）
                 return {"还没完，先别回答": "这 %d 只都没买点。拿名单里接着往后的 7 只，照原样**新调一次**（别用 retry），params_json 里加 \"seen\":%s；名单里没有别的了，就还放这几只，加 \"all\":true。" % (n_, __import__("json").dumps(list(syms), ensure_ascii=False))}
             far_ = _say_pick([(s, t) for _, s, t in got_[:3]], int(100000 * _RK[0])) if got_ else None
