@@ -34,7 +34,7 @@ import math
 
 import re
 
-ALLOWED = {"with_plan", "detail", "items", "revenue_hist", "revenue_hist_unit", "eps_hist", "splits", "as_of", "deduct_sbc", "rf_pct", "erp_pct", "eps_next", "eps_next_note", "pe_exit",
+ALLOWED = {"report", "news", "name_en", "with_plan", "detail", "items", "revenue_hist", "revenue_hist_unit", "eps_hist", "splits", "as_of", "deduct_sbc", "rf_pct", "erp_pct", "eps_next", "eps_next_note", "pe_exit",
            "growth_pct", "terminal_pct", "discount_pct", "lang"}
 
 
@@ -667,6 +667,15 @@ def _main0(data=None, params=None):
         return {"error": "没算成", "原因": type(e).__name__ + ": " + str(e)[:200]}
 
 
+_NEED = {
+    "最新一季和业务": "%(q)s announces financial results latest quarter revenue gross margin segment revenue US$",
+    "下一季指引": "%(q)s next quarter guidance revenue expected outlook gross margin",
+    "超没超预期": "%(q)s earnings beat analysts estimates revenue EPS shares after earnings",
+    "目标价和下次财报日": "%(s)s average analyst price target consensus next earnings date",
+    "行业指标": "%(q)s（这一行最要紧的指标，看卡里那张表）latest",
+}
+
+
 def _report(data, p, out):
     """V0.33.75（工单 C-1231-01~07）：研报要用的数一次给齐。外国公司原来只回一句「合理价不给」，研报整份空白；市值、毛利率、市盈率原来也没给，研报就写「未取得」。"""
     d = fin_run.normalize(data or {})
@@ -740,10 +749,28 @@ def _report(data, p, out):
 
 def main(data=None, params=None):
     p = dict(params) if isinstance(params, dict) else {}
+    news, rep = p.pop("news", None), str(p.pop("report", "")).lower() in ("1", "true", "yes")
+    en = str(p.pop("name_en", "") or "").strip()
+    if isinstance(params, dict):
+        params = p
+    if rep:                                       # V0.33.77：研报先检索、再算。光写在卡里，6 份里 5 份跳过联网，指引、预期、目标价全空（工单 C-1231-02）
+        p["detail"] = True
+        nw = {str(k): str(v).strip() for k, v in news.items() if str(v or "").strip()} if isinstance(news, dict) else {}
+        got = [k for k in _NEED if nw.get(k)]
+        if len(got) < len(_NEED):
+            sy = str((data or {}).get("market", {}).get("symbol") if isinstance((data or {}).get("market"), dict) else "").upper()
+            q = en or sy
+            return {"🔴 先别写，还差一步：联网检索": "news 里缺：%s。**现在用平台的联网检索（新闻类），下面几条同一步发出；翻公司文件不能代替，10-Q、6-K 里没有指引，也没有预期和目标价：**" % "、".join(k for k in _NEED if not nw.get(k)),
+                    "照这个搜": {k: _NEED[k] % {"q": q, "s": sy} for k in _NEED if not nw.get(k)},
+                    "查完": "把每样写成一句话（数 + 来源 + 日期）放进 params_json 的 news，再调一次这个程序，别的参数不动。真搜过还是没有的，那一样写「搜过没有」。"}
     out = _main0(data, params)
     if p.get("detail") in (True, "true", 1) and isinstance(out, dict):
         try:
             r = _report(data, p, out)
+            if rep:
+                r = {**r, **{"查到的·" + k: v for k, v in nw.items() if "搜过没有" not in v}}
+                no_ = [k for k in _NEED if "搜过没有" in nw.get(k, "")]
+                r["写的时候"] = "上面每一样都要写进研报：速览卡放市值、市盈率、目标价、下次财报日；「最新一季」那张表放实际、同比、比预期；指引单独一行；业务收入和行业指标各一行。" + ("只在最后「数据来源」末尾说一次没查到：%s。" % "、".join(no_) if no_ else "不写「没查到」。")
             if r:
                 if any("🔴 这家公司的财报" in k for k in r):
                     out = {("只在他问估值时用，写研报不用" if str(k).startswith("回答就照这个写") else k): v for k, v in out.items()}

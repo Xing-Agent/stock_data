@@ -12,7 +12,7 @@ description: 正式研究报告。用户明确要一份成文的美股研报时�
 2. **一页版就是下面第四节那六块，一块不少**：速览卡 → 结论和预期差 → 最新一季（两个亮点两个隐忧 + 指引）→ 估值坏 / 中 / 好三种情况 → 最强反方 → 能数出来的看错信号和催化剂时间表。写完对一遍六块齐不齐。
 3. **每一块的标题都用二级标题（`## ` 开头），不用加粗代替；最后一块固定是免责声明，少了平台不让存：** 标题 `## 免责声明`，正文「本报告仅供信息参考，不构成投资建议。」英文写 `## Disclaimer`，正文 `This report is for information only and is not investment advice.` 它放在「→ 」后面，后面不再写别的字。
 
-**快是要求：取数一步、估值一步、写一份一屏能看完主要结论的报告。**
+**全比快要紧：查一步、算一步，再写；该有的数一个不缺。**
 
 ## 一、先定两件事（自己定，不反问）
 
@@ -21,12 +21,15 @@ description: 正式研究报告。用户明确要一份成文的美股研报时�
   - **默认「一页版」，约 2,200~2,500 字**：没说长短的一律用这个。写完最后一句问「要展开成完整版吗」。
   - 「完整版」「标准」，约 6,000 字；「深度」「全面」，约 10,000 字：用户说了才写。
 
-## 二、第 1 步：一次发齐（同一步发出，只重试失败的；目标：整份研报 90 秒内）
+## 二、先查，再算（两步；目标：整份研报 2 分钟内）
 
-🔴 **下面 7 样同一步一起发，回来就写；不分两轮。** 程序那一次已经把数据和估值都算完，不拆开、不重复发。回来以后不再读脚本、不查文档目录、不调电话会。**只有一种情况再补一次：下一季指引、超没超预期、平均目标价这三样缺了两样以上，就再检索一次**（「<代码> guidance next quarter analyst price target consensus」），补完就写。
-1. **公开检索 4 次**（只用公司公告、SEC、路透、CNBC、彭博、雅虎财经、纳斯达克官网这类；论坛、自媒体、学生论文、补习网站的不用）：
+🔴 **两步：先查，再算。程序会查你有没有带上查到的数，没带就不给结果。**
+**第 1 步（同一步一起发）：联网检索 5 次、翻公司文件 1 次、一致预期 1 次。第 2 步：把查到的写进 `news`，跑一次程序，回来就写。** 回来以后不再读脚本、不查文档目录、不调电话会。
+
+1. **联网检索 5 次（用平台的联网检索，新闻类；翻公司文件不能代替）**（只用公司公告、SEC、路透、CNBC、彭博、雅虎财经、纳斯达克官网这类；论坛、自媒体、学生论文、补习网站的不用）：
    - ① 公司最新一季的**官方新闻稿**，照这个写：「<英文公司名> announces financial results <第几季> fiscal <年> revenue gross margin segment "outlook" next quarter revenue expected」。要拿：营收、毛利率、每股收益、**各业务收入**、**下一季指引**、回购分红、现金加短期投资。🔴 **10-Q 里从来没有指引，指引只在新闻稿和电话会里**：翻了 10-Q 没有，不等于公司没给。
-   - ② **超没超预期、目标价、下次财报日**，照这个写：「<代码> earnings beat estimates analysts expected revenue EPS shares after earnings price target next earnings date」。要拿：发布前的一致预期、发布后股价涨跌、平均目标价和家数、下次财报日。
+   - ② **超没超预期**：「<公司英文名> earnings beat analysts estimates revenue EPS shares after earnings」。要拿：发布前的一致预期、发布后股价涨跌。
+   - ②b **目标价、下次财报日**：「<代码> average analyst price target consensus next earnings date」。要拿：平均目标价、几家、哪天，下次财报日。
    - ③ **伤到公司的大事**：「公司名 10-Q material weakness investigation lawsuit export ban latest」。
    - ④ **这一行最要紧的指标**（先看下面那张表挑词）和主要对手：「公司名 指标名 competitors market share」。
 2. **翻公司文件 1 次**：最新 10-Q、8-K（外国公司是 6-K、20-F），看内控重大缺陷、调查、诉讼、重大承诺、业务分部。
@@ -34,7 +37,7 @@ description: 正式研究报告。用户明确要一份成文的美股研报时�
 
 **这一行要讲的指标，④ 照着搜，正文至少写两个带数的：** 会员制零售（Costco）：会员费收入、续费率、同店销售、门店数｜零售、餐饮：同店销售、客流、门店数｜芯片设计：数据中心收入占比、大客户资本开支、毛利率｜晶圆代工（台积电）：先进制程占比、产能利用率、资本开支、海外厂｜软件：续费率、剩余履约义务、大客户数｜平台、广告：用户数、广告收入增速、资本开支｜汽车：交付量、单车毛利｜银行：净息差、坏账率、核心一级资本｜医药：主打药销售、专利到期、在研节点｜能源：产量、成本、实现价格。
 
-4. **程序 1 次**（数据体检、最新一季同比环比、估值一起出）：
+4. **第 2 步，程序 1 次**（数据体检、最新一季同比环比、估值一起出）：
 ```
 {"code":"import valuation_run\n\ndef main(data, params):\n    return valuation_run.main(data, params)\n",
  "datasets":[{"key":"market","symbol":"<代码>","interval":"1d","include_actions":true,"start_date":"<三年前>","end_date":"<最近一个已收盘的交易日>"},
@@ -42,12 +45,12 @@ description: 正式研究报告。用户明确要一份成文的美股研报时�
              {"key":"financials","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"NetIncome","basis":"annual","period_count":4},{"metric":"DilutedEPS","basis":"annual","period_count":4},{"metric":"OperatingCashFlow","basis":"ttm"},{"metric":"CapitalExpenditures","basis":"ttm"},{"metric":"ShareBasedCompensation","basis":"ttm"}]},
              {"key":"fin_q","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"quarterly","period_count":6},{"metric":"NetIncome","basis":"quarterly","period_count":6},{"metric":"GrossProfit","basis":"quarterly","period_count":6},{"metric":"OperatingIncome","basis":"quarterly","period_count":6}]},
              {"key":"balance","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"CashAndCashEquivalentsAtCarryingValue","basis":"quarterly","period_count":1},{"metric":"ShortTermInvestments","basis":"quarterly","period_count":1},{"metric":"MarketableSecuritiesCurrent","basis":"quarterly","period_count":1},{"metric":"LongTermDebt","basis":"quarterly","period_count":1},{"metric":"DebtCurrent","basis":"quarterly","period_count":1},{"metric":"OperatingLeaseLiability","basis":"quarterly","period_count":1},{"metric":"WeightedAverageDilutedShares","basis":"quarterly","period_count":1}]}],
- "params_json":"{\"as_of\":\"<美东今天；北京下午 1 点前问，填昨天的日期>\",\"detail\":true}",
+ "params_json":"{\"as_of\":\"<美东今天；北京下午 1 点前问，填昨天的日期>\",\"report\":true,\"name_en\":\"<公司英文名>\",\"news\":{\"最新一季和业务\":\"<营收、毛利率、每股收益、各业务收入；来源、日期>\",\"下一季指引\":\"<区间；来源、日期>\",\"超没超预期\":\"<实际对预期；财报后股价；来源、日期>\",\"目标价和下次财报日\":\"<平均目标价、几家、哪天；下次财报日；来源>\",\"行业指标\":\"<两个带数的指标；来源、日期>\"}}",
  "source_skill_files":["skills/xt-equity-research/scripts/valuation_run.py"]}
 ```
 - 🔴 **外国公司（台积电 TSM、阿斯麦 ASML、阿里、诺和诺德、丰田这类，不在美国报 10-Q 的）：`datasets` 只放 `market`、`bench`、`financials` 三份，`financials` 里只要 Revenue 和 NetIncome 两样（annual，period_count 4）。** 平台没有它们的季报和负债表，多放一份就整单退，连股价都没有。**它们最新一季的数，以 ① 查到的公司新闻稿为准**：检索词写英文，带上「US$ revenue gross margin guidance」（例「TSMC 3Q26 results revenue US$ gross margin operating margin 4Q26 guidance capex」），要拿到营收（公司给了美元数就用美元数）、同比、毛利率、下一季指引、全年增速、资本开支。申报文件里是一长串原始数字（千元）的，**换成「亿」再写，带上是哪种钱**，不照抄一长串；没有同比的数，自己不下「增长」的结论。市值写查到的最近一个月内的；查到的是一年前的，就不写。
-- 🔴 **平台回 `data_unavailable`：看它列的 `missing` 是哪几份，把那几份从 `datasets` 里拿掉，马上再发一次。** 股价一定拿得到，不许因此写「数据受限版」。
-- 🔴 **`datasets` 五份整段照抄，只换代码和日期**，不加指标、不改口径。现金、借款、股数、股权激励都在里面，**不要再另外取任何财务数、不要先查后算**。
+- 🔴 **`news` 五样都要填，真搜过没有的写「搜过没有」；程序回「还差一步」，就照它给的词搜完再调。平台回 `data_unavailable`：看它列的 `missing` 是哪几份，把那几份从 `datasets` 里拿掉，马上再发一次。** 股价一定拿得到，不许因此写「数据受限版」。
+- 🔴 **`datasets` 五份整段照抄，只换代码和日期**，不加指标、不改口径。现金、借款、股数、股权激励都在里面，**不要再另外取任何财务数**。
 - 平台说参数不合格（is not valid under any of the given schemas）：多半抄漏了一个字段（最常漏 `"type":"financial"`），对着补齐，原样再发一次。
 - **平台报 `incomplete_price_data`：这只票上市不到三年**（比如 SNDK），把 `market` 的 `start_date` 改成一年前再发一次；还不行就用三个月前。不许因此改去别的工具一项项取。
 - **第一句照「回答就照这个写」那一份的第一行写**（研报不照抄整份，只用里面的数；三种情况、口径在「追问才看」那一格里）。数照程序，一个不改；**先看「写研报就用这些数」那一格**：现价、市值、市盈率、毛利率都在里面。
