@@ -26,7 +26,7 @@ import calc_valuation
 import data_check
 import fin_run
 
-ALLOWED = {"report", "tries", "news", "name_en", "with_plan", "detail", "items", "revenue_hist", "revenue_hist_unit", "eps_hist", "splits", "as_of", "deduct_sbc", "rf_pct", "erp_pct", "eps_next", "eps_next_note", "pe_exit",
+ALLOWED = {"lang", "report", "tries", "news", "name_en", "with_plan", "detail", "items", "revenue_hist", "revenue_hist_unit", "eps_hist", "splits", "as_of", "deduct_sbc", "rf_pct", "erp_pct", "eps_next", "eps_next_note", "pe_exit",
            "growth_pct", "terminal_pct", "discount_pct", "lang"}
 
 
@@ -688,9 +688,19 @@ def _yi_zh(t):
     return re.sub(r"(US\$|NT\$|\$|€)?\s?" + N + r"(?:\s?(billion|bn|B|十亿)?\s?[–—\-~～至到]\s?(?:US\$|NT\$|\$|€)?\s?" + N + r")?\s?" + U + r"\s*(美元|新台币|欧元|元)?", g, t)
 
 
-def _blocks(r, ok):
+def _blocks(r, ok, eng=False):
     """整张速览卡、整节「最新一季」。"""
     row = lambda a, b: "| %s | %s |" % (a, b)
+    if eng:                                       # V0.33.85：英文要研报，给中文块让它照抄，整份就成了中文（12-31 11:24）
+        E = {"现价": "Share price", "市值": "Market cap", "市盈率": "P/E", "一年高低": "52-week range", "毛利率": "Gross margin", "营业利润率": "Operating margin", "最新一季净利润": "Net income", "最新一季营收": "Revenue",
+             "超没超预期": "Versus estimates", "下一季指引": "Next-quarter guidance", "最新一季和业务": "Business lines", "行业指标": "Key industry metrics"}
+        c = ["| Item | Data |", "|---|---|"] + [row(E[k], r[k]) for k in ("现价", "市值", "市盈率", "一年高低") if r.get(k)]
+        if ok.get("目标价和下次财报日"):
+            c.append(row("Average analyst target / next earnings", ok["目标价和下次财报日"].replace("|", "/").replace("\n", " ")))
+        q = ["- %s: %s" % (E[k], r[k]) for k in ("最新一季营收", "毛利率", "营业利润率", "最新一季净利润") if r.get(k)] + ["**%s:** %s" % (E[k], ok[k]) for k in ("超没超预期", "下一季指引", "最新一季和业务", "行业指标") if ok.get(k)]
+        return {"🔴 LANGUAGE": "The user wrote in English. Write the ENTIRE report in English: title, tables, headings, body. Translate every Chinese phrase below; keep every number and link. 亿 = 100 million, 万亿 = trillion.",
+                "🔴 1. Snapshot (copy every row, in English; then add bear / base / bull values, growth implied by the price, one-line view)": "\n".join(c),
+                "🔴 2. Latest quarter (copy every line, in English, keep the links; then add two positives and two concerns)": "\n\n".join(q)}
     card = ["| 项目 | 数据 |", "|---|---|"] + [row(k, r[k]) for k in ("现价", "市值", "市盈率", "一年高低") if r.get(k)]
     if ok.get("目标价和下次财报日"):
         card.append(row("分析师目标价、下次财报日", ok["目标价和下次财报日"].replace("|", "／").replace("\n", " ")))
@@ -725,14 +735,14 @@ def _nw(news):
     return o
 
 
-def _lk(v):
+def _lk(v, eng=False):
     """把光秃秃的网址变成能点的「来源」。"""
     import re
     if "](http" in v:
         return v
     p = re.split(r"(https?://[^\s；;，,。）)\]】]+)", v)
-    v = "".join(x if i % 2 else _yi_zh(x) for i, x in enumerate(p))
-    return re.sub(r"https?://[^\s；;，,。）)\]】]+", lambda m: "[来源](%s)" % m.group(0), v)
+    v = "".join(x if i % 2 else (x if eng else _yi_zh(x)) for i, x in enumerate(p))
+    return re.sub(r"https?://[^\s；;，,。）)\]】]+", lambda m: "[%s](%s)" % ("source" if eng else "来源", m.group(0)), v)
 
 
 def _report(data, p, out):
@@ -810,6 +820,7 @@ def main(data=None, params=None):
     p = dict(params) if isinstance(params, dict) else {}
     news, rep = p.pop("news", None), str(p.pop("report", "")).lower() in ("1", "true", "yes")
     en = str(p.pop("name_en", "") or "").strip()
+    eng_ = str(p.pop("lang", "") or "").lower().startswith("en")
     if isinstance(params, dict):
         params = p
     if rep:                                       # V0.33.77：研报先检索、再算。光写在卡里，6 份里 5 份跳过联网，指引、预期、目标价全空（工单 C-1231-02）
@@ -834,10 +845,10 @@ def main(data=None, params=None):
         try:
             r = _report(data, p, out)
             if rep:
-                ok_ = {k: _lk(v) for k, v in nw.items() if "http" in v or ("搜过没有" not in v and "没查到" not in v)}
+                ok_ = {k: _lk(v, eng_) for k, v in nw.items() if "http" in v or ("搜过没有" not in v and "没查到" not in v)}
                 no_ = [k for k in _NEED if k not in ok_]
                 if ok_:                           # V0.33.82：只写「先贴这几行」，英伟达、微软照样写「没有可核实的」（12-31 11:01，数都在 news 里）。整段照抄最稳，所以整张卡、整节拼好给它
-                    r = {**_blocks(r, ok_), **r}
+                    r = {**_blocks(r, ok_, eng_), **r}
                 r["写的时候"] = "**「速览卡」和「最新一季」两块已经写好了，整块照抄，只翻译、不删行。** 里面的指引、目标价、预期，是这次联网检索的结果，每条都带来源链接；平台过一步就把检索记录收起来，所以你往回看不到那一步，这是正常的；用户界面上这一轮显示着「已搜索网页」。**不许写「没有可核实的」「未提供」「没查到」来代替它们。** 公司新闻稿和 10-Q 的营收对不上，写 10-Q 的，另起一句说两个数不一样。" + ("只在最后「数据来源」末尾说一次没查到：%s。" % "、".join(no_) if no_ else "最后「数据来源」只列来源，不写缺什么。")
             if r:
                 if any("🔴 这家公司的财报" in k for k in r):
