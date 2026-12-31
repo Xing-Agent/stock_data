@@ -14,6 +14,7 @@ exec(compile('"""整个仓位怎么调：按「单只上限 + 整体最多亏多
 #   每只给 shares（股数）、weight_pct（占账户百分之几）、value（市值）三样里的一样就行。
 _one_main = main
 _BRIEF[0] = False                                # 几只一起算，要整份的来拆
+_CHART_NEW = False                            # 名单要用旧的 chart_plan 认买点，不画图
 _GATE = False                                 # 几只一起算、选股只带日线的，不拦
 
 
@@ -292,13 +293,13 @@ def main(data, params=None):
                     bad_.append(s)
             hit_.sort(); wait_.sort(); hit_ = hit_[:3]
             seen_ = [str(x) for x in p.get("seen") or [] if str(x) not in syms] if isinstance(p.get("seen"), list) else []
-            if not hit_ and not seen_ and not p.get("all"):
-                return {"还没完，先别回答": "这几只都还没冲出来。拿名单里接着往后的 7 只，照原样**新调一次**（别用 retry），params_json 里加 \"seen\":%s；名单里没有别的了，就还放这几只，加 \"all\":true。" % __import__("json").dumps(list(syms), ensure_ascii=False)}
+            if not hit_ and not seen_ and len(syms) < 12 and not p.get("all"):
+                return {"还没完，先别回答": "这几只都还没冲出来。拿名单里接着往后的 14 只，照原样**新调一次**（别用 retry），params_json 里加 \"seen\":%s；名单里没有别的了，就还放这几只，加 \"all\":true。" % __import__("json").dumps(list(syms), ensure_ascii=False)}
             nn_ = len(syms) + len(seen_)
             up_ = _spy30(dd_)
             o_ = [("**有 %d 只刚走出底部，但大盘还没往上走，这套先不开新的。** 标普 30 周平均价还没往上，等它往上了再照下面买。" % len(hit_)) if hit_ and up_ is False else ("**现在刚走出底部的有 %d 只，先看 %s。**" % (len(hit_), hit_[0][2])) if hit_ else "**今天没有一只刚好走出底部，先不买。**", "", "我从筛出来的里面看了 %d 只，要同时做到两样：有一周收盘冲过前面 13 周的最高价，那一周的成交量是平时的两倍以上。" % nn_]
             if hit_:
-                o_ += ["", "| 股票 | 最近收盘 | 冲过的那个价 | 买几股 | 跌到哪全卖 | 30 周平均价 |", "|---|---|---|---|---|---|"] + [x[1] for x in hit_] + ["", ("**怎么买：** 大盘往上走了再买，股数%s，一只最多占一成。离" if up_ is False else "**怎么买：** 现在就可以买，股数%s，一只最多占一成。离") + "冲过的那个价超过一成的，已经没放进来，那叫追高。" % ("按你的本金算" if p.get("capital") else "先按 10 万美元举例"),
+                o_ += ["", "| 股票 | 最近收盘 | 冲过的那个价 | 买几股 | 跌到哪全卖 | 30 周平均价 |", "|---|---|---|---|---|---|"] + [x[1] for x in hit_] + ["", (("**怎么买：** 大盘往上走了再买，股数%s，一只最多占一成。离" if up_ is False else "**怎么买：** 现在就可以买，股数%s，一只最多占一成。离") + "冲过的那个价超过一成的，已经没放进来，那叫追高。") % ("按你的本金算" if p.get("capital") else "先按 10 万美元举例"),
                        "**怎么拿：** 每周看一次。周五收盘还在 30 周平均价上面就不动，跌破就全卖。不设目标价。"]
             else:
                 o_ += ["", "**先盯着这几只，还差一步：**"] + [x[1] for x in wait_[:3]] if wait_ else ["", "**现在做什么：** 钱先放短期国债 ETF（SGOV），下周再问我一次。"]
@@ -308,7 +309,7 @@ def main(data, params=None):
             rk_ = [str(x).upper() for x in p.get("rank") or []] if isinstance(p.get("rank"), list) else []      # V0.33.95（工单 C-1231-23）：中英文各看了不同的 14 只，一个挑 AMGN 一个挑 PG；收哪几只改由程序按名次点名
             if rk_ and not it0_(dd_):
                 sn_ = [str(x).upper() for x in p.get("seen") or []] if isinstance(p.get("seen"), list) else []
-                want_ = [x for x in rk_ if x not in _SKIP9 and x not in sn_][:7]
+                want_ = [x for x in rk_ if x not in _SKIP9 and x not in sn_][:14]
                 lost_ = [x for x in want_ if x not in syms and _sub(data, x) is None and x not in [str(y).upper() for y in p.get("nodata") or []]]
                 if lost_ or [x for x in syms if x not in want_]:
                     return {"🔴 先别回答，收的票和名次对不上": "这一次只放这 %d 只，按这个次序，一只不换：%s。新调一次（别用 retry）；有哪只平台说取不到，就把它写进 params_json 的 \"nodata\" 里再调。" % (len(want_), "、".join(want_))}
@@ -335,7 +336,7 @@ def main(data, params=None):
                 except Exception:
                     no_ += 1
             got_.sort()
-            how_ = "**这套叫「强势成长」，三步：** ① 挑在赚钱、生意在长、最近半年走得强的；② 不追，等它跌回来；③ 跌不动了、第二天又往上走，再买。\n**管用吗：** 只买最强的、等跌回来再买，是我们试过最好的一套：2005～2014 每年约赚 17%，2015～2021 每年约赚 13%（挂的单要是有些没成交，后一段约 8%）；最惨的时候账户跌过 34%。\n**怎么拿：** 最多拿半年。涨到目标先卖一半，剩下的把止损提到买入价；满半年就换。" if p.get("how", True) else ""
+            how_ = "**这套叫「强势成长」，买法就是「等跌回来再买」，三步：** ① 挑在赚钱、生意在长、最近半年走得强的；② 不追，等它跌回来；③ 跌不动了、第二天又往上走，再买。\n**管用吗：** 只买最强的、等跌回来再买，是我们试过最好的一套：2005～2014 每年约赚 17%，2015～2021 每年约赚 13%（挂的单要是有些没成交，后一段约 8%）；最惨的时候账户跌过 34%。\n**怎么拿：** 最多拿半年。涨到目标先卖一半，剩下的把止损提到买入价；满半年就换。" if p.get("how", True) else ""
             seen_ = [str(x) for x in p.get("seen") or [] if str(x) not in syms] if isinstance(p.get("seen"), list) else []
             n_ = len(got_) + no_ + len(seen_)
             syms = seen_ + list(syms)
@@ -352,11 +353,11 @@ def main(data, params=None):
                 say_ = "只有 1 只" if len(near_) == 1 else "有 %d 只" % len(near_)
                 return {"名单只列这几只": [s for _, s, _ in near_], "回答就照这个写（接在名单后面，分行、每个数字都照抄；不再算第二次，不拿别的凑数）":
                         "我从筛出来的里面，先看了 %d 只（%s），现在有买点、离得又近的%s。\n\n%s\n\n%s\n\n**下单前：** 价位是按收盘算的。到了价先别急，等它跌不动了再买。" % (n_, "、".join(syms[:15]), say_, st_, how_), **fx_}
-            left_ = [x for x in rk_ if x not in _SKIP9 and x not in syms and x not in [str(y).upper() for y in p.get("nodata") or []]][:7]
+            left_ = [x for x in rk_ if x not in _SKIP9 and x not in syms and x not in [str(y).upper() for y in p.get("nodata") or []]][:14]
             if left_ and n_ < 12:                        # V0.33.98：只看了 7 只就说「今天没有」（12-31 16:22：中文说没有，英文同一分钟给了 AMGN）；名次里还有没看的，不许收工
                 return {"还没完，先别回答": "前面这些都没买点，还有没看的。这一次放这 %d 只，按这个次序：%s。新调一次（别用 retry），params_json 里 rank 照带，再加 \"seen\":%s，不加 all。" % (len(left_), "、".join(left_), __import__("json").dumps(list(syms), ensure_ascii=False))}
-            if not seen_ and not p.get("all"):           # V0.33.82：平台一次最多 8 份数据，只装得下 7 只；中英文各看了不同的 7 只，一个说有、一个说没有（12-31 11:02）
-                return {"还没完，先别回答": "这 %d 只都没买点。拿名单里接着往后的 7 只，照原样**新调一次**（别用 retry），params_json 里加 \"seen\":%s；名单里没有别的了，就还放这几只，加 \"all\":true。" % (n_, __import__("json").dumps(list(syms), ensure_ascii=False))}
+            if not seen_ and n_ < 12 and not p.get("all"):           # V0.33.82：平台一次最多 8 份数据，只装得下 7 只；中英文各看了不同的 7 只，一个说有、一个说没有（12-31 11:02）
+                return {"还没完，先别回答": "这 %d 只都没买点。拿名单里接着往后的 14 只，照原样**新调一次**（别用 retry），params_json 里加 \"seen\":%s；名单里没有别的了，就还放这几只，加 \"all\":true。" % (n_, __import__("json").dumps(list(syms), ensure_ascii=False))}
             far_ = _say_pick([(s, t) for _, s, t in got_[:3]], int(100000 * _RK[0])) if got_ else None
             far_ = "\n".join(x for x in far_.split("\n") if x.startswith(("|", "- "))) if far_ else ""
             return {"回答就照这个写（不再算第二次，不拿别的凑数）": "**今天先不买个股。** 我从筛出来的里面，先看了 %d 只（%s），没有一只在好买的位置：不是离买价太远，就是还在往下跌。硬买，多半一进去就先亏。\n\n**现在做什么：** 钱先放短期国债 ETF（SGOV），过几天再问我一次，我重新看。%s\n\n%s" % (

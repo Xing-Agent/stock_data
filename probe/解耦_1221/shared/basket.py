@@ -81,7 +81,7 @@ def main(data, params):
             if x in _FOREIGN or x in _NOFIN or x in _ACCT or x in _SKIP2 or x in nd or x in sn or (x == "GOOGL" and "GOOG" in rk) or (x == "FOXA" and "FOX" in rk) or (x == "NWSA" and "NWS" in rk):
                 continue
             seen.append(x)
-        want = seen[:7]
+        want = seen[:10]
         if [x for x in want if x not in have]:
             return {"🔴 先别回答，收的票和名次对不上": "这一次只放这 %d 只，按这个次序，一只不换：%s（再加 bench）。新调一次；有哪只平台说取不到，就写进 params_json 的 \"nodata\" 里再调。" % (len(want), "、".join(want))}
         have = want
@@ -95,7 +95,7 @@ def main(data, params):
         return {"error": "没收到 SPY 的日线，开关看不了", "怎么办": "datasets 里带上 bench：SPY 日线，起点放两年前。"}
     each = cap * w; one = each / times
     rows, day = [], ""
-    for s in [x for x in order if x not in _FOREIGN and x not in _NOFIN and x not in _ACCT][:10]:      # 财报不是美元的，平台算的市盈率靠不住，不放
+    for s in [x for x in order if x not in _FOREIGN and x not in _NOFIN and x not in _ACCT][:14]:      # 财报不是美元的，平台算的市盈率靠不住，不放
         b = _bars(data.get("market_" + s))
         if not b:
             continue

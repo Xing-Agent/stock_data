@@ -26,7 +26,7 @@ description: 正式研究报告。用户明确要一份成文的美股研报时�
 🔴 **三步，一步都不能省，也不能并：**
 - **第 1 步：只做联网检索，5 条一起发。这一步不放任何别的工具，放一起检索会丢**（12-31：和公司文件一起发，检索整个没跑，指引、预期、目标价全空）。
 - **第 2 步：翻公司文件、一致预期、财报日历，同一步发。**
-- **第 3 步：把第 1 步查到的写进 `news`（每样带网页链接），跑一次程序，回来就写。** 程序看不到链接，就不给数。**键名照抄下面那五个中文的，一个字不改；内容里不用英文双引号、不换行，不然整单报错。报错重发，`news` 原样带上：里面就是你搜到的，检索记录过一步会消失，不许改成「没查到」。**`news` 只抄检索结果里真看到的数和链接，不凭印象填；**用户用中文问就写中文，用英文问就写英文；每样一两句，程序会拼成几行还给你，原样贴进研报。****第 1 步一搜完，马上把五样抄成一句一句的（数、来源、日期、链接）留着**：检索结果过一步就看不见了。
+- **第 3 步：把第 1 步查到的写进 `news`（每样带网页链接），跑一次程序，回来就写。** 程序看不到链接，就不给数。**财报的数，链接用正式的 10-Q、10-K 或业绩新闻稿；NT 10-Q 是延期通知，只用来说晚交，不当数的来源。****键名照抄下面那六个中文的，两样指引分开填，缺一样就只写那一样公司没给，别的照填；一个字不改；内容里不用英文双引号、不换行，不然整单报错。报错重发，`news` 原样带上：里面就是你搜到的，检索记录过一步会消失，不许改成「没查到」。**`news` 只抄检索结果里真看到的数和链接，不凭印象填；**用户用中文问就写中文，用英文问就写英文；每样一两句，程序会拼成几行还给你，原样贴进研报。****第 1 步一搜完，马上把五样抄成一句一句的（数、来源、日期、链接）留着**：检索结果过一步就看不见了。
 
 1. **第 1 步：联网检索 5 条（平台的联网检索，新闻类；翻公司文件不能代替）**（只用公司公告、SEC、路透、CNBC、彭博、雅虎财经、纳斯达克官网这类；论坛、自媒体、学生论文、补习网站的不用）：
    - ① 公司最新一季的**官方新闻稿**，照这个写：「<英文公司名> announces financial results <第几季> fiscal <年> revenue gross margin segment "outlook" next quarter revenue expected」。要拿：营收、毛利率、每股收益、**各业务收入**、**下一季指引**、回购分红、现金加短期投资。🔴 **10-Q 里没有指引，指引在业绩新闻稿里**（美国公司是 8-K 的附件，外国公司是 6-K 里的业绩新闻稿）：翻了 10-Q 没有，不等于公司没给。
@@ -47,11 +47,11 @@ description: 正式研究报告。用户明确要一份成文的美股研报时�
              {"key":"financials","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"annual","period_count":4},{"metric":"NetIncome","basis":"annual","period_count":4},{"metric":"DilutedEPS","basis":"annual","period_count":4},{"metric":"OperatingCashFlow","basis":"ttm"},{"metric":"CapitalExpenditures","basis":"ttm"},{"metric":"ShareBasedCompensation","basis":"ttm"}]},
              {"key":"fin_q","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"Revenue","basis":"quarterly","period_count":6},{"metric":"NetIncome","basis":"quarterly","period_count":6},{"metric":"GrossProfit","basis":"quarterly","period_count":6},{"metric":"OperatingIncome","basis":"quarterly","period_count":6}]},
              {"key":"balance","type":"financial","symbol":"<代码>","financial_inputs":[{"metric":"CashAndCashEquivalentsAtCarryingValue","basis":"quarterly","period_count":1},{"metric":"ShortTermInvestments","basis":"quarterly","period_count":1},{"metric":"MarketableSecuritiesCurrent","basis":"quarterly","period_count":1},{"metric":"LongTermDebt","basis":"quarterly","period_count":1},{"metric":"DebtCurrent","basis":"quarterly","period_count":1},{"metric":"OperatingLeaseLiability","basis":"quarterly","period_count":1},{"metric":"WeightedAverageDilutedShares","basis":"quarterly","period_count":1}]}],
- "params_json":"{\"as_of\":\"<美东今天；北京下午 1 点前问，填昨天的日期>\",\"report\":true,\"lang\":\"<用户用英文问填 en，中文填 zh>\",\"name_en\":\"<公司英文名>\",\"news\":{\"最新一季和业务\":\"<营收、毛利率、每股收益、各业务收入；来源、日期、链接>\",\"下一季指引\":\"<区间；来源、日期、链接>\",\"超没超预期\":\"<实际对预期；财报后股价；来源、日期、链接>\",\"目标价和下次财报日\":\"<平均目标价、几家、哪天；下次财报日；来源、链接>\",\"行业指标\":\"<两个带数的指标；来源、日期、链接>\"}}",
+ "params_json":"{\"as_of\":\"<美东今天；北京下午 1 点前问，填昨天的日期>\",\"report\":true,\"lang\":\"<用户用英文问填 en，中文填 zh>\",\"name_en\":\"<公司英文名>\",\"news\":{\"最新一季和业务\":\"<营收、毛利率、每股收益、各业务收入；来源、日期、链接>\",\"下一季营收指引\":\"<哪一季；中间值加减多少；来源、日期、链接>\",\"下一季毛利率指引\":\"<哪一季；区间；是不是 GAAP；来源、日期、链接>\",\"超没超预期\":\"<实际对预期；财报后股价；来源、日期、链接>\",\"目标价和下次财报日\":\"<平均目标价、几家、统计到哪天，这三样用同一个网站的；下次财报日；来源、链接>\",\"行业指标\":\"<两个带数的指标；来源、日期、链接>\"}}",
  "source_skill_files":["skills/xt-equity-research/scripts/valuation_run.py"]}
 ```
 - 🔴 **外国公司（台积电 TSM、阿斯麦 ASML、阿里、诺和诺德、丰田这类，不在美国报 10-Q 的）：`datasets` 只放 `market`、`bench`、`financials` 三份，`financials` 里只要 Revenue 和 NetIncome 两样（annual，period_count 4）。** 平台没有它们的季报和负债表，多放一份就整单退，连股价都没有。**它们最新一季的数，以 ① 查到的公司新闻稿为准**：检索词写英文，带上「US$ revenue gross margin guidance」（例「TSMC 3Q26 results revenue US$ gross margin operating margin 4Q26 guidance capex」），要拿到营收（公司给了美元数就用美元数）、同比、毛利率、下一季指引、全年增速、资本开支。申报文件里是一长串原始数字（千元）的，**换成「亿」再写，带上是哪种钱**，不照抄一长串；没有同比的数，自己不下「增长」的结论。市值写查到的最近一个月内的；查到的是一年前的，就不写。
-- 🔴 **`news` 五样都要填；程序回「还差一步」，就照它给的词单独搜一步，再调。平台回 `data_unavailable`：看它列的 `missing` 是哪几份，把那几份从 `datasets` 里拿掉，马上再发一次。** 股价一定拿得到，不许因此写「数据受限版」。
+- 🔴 **`news` 六样都要填；程序回「还差一步」，就照它给的词单独搜一步，再调。平台回 `data_unavailable`：看它列的 `missing` 是哪几份，把那几份从 `datasets` 里拿掉，马上再发一次。** 股价一定拿得到，不许因此写「数据受限版」。
 - 🔴 **`datasets` 五份整段照抄，只换代码和日期**，不加指标、不改口径。现金、借款、股数、股权激励都在里面，**不要再另外取任何财务数**。
 - 平台说参数不合格（is not valid under any of the given schemas）：多半抄漏了一个字段（最常漏 `"type":"financial"`），对着补齐，原样再发一次。
 - **平台报 `incomplete_price_data`：这只票上市不到三年**（比如 SNDK），把 `market` 的 `start_date` 改成一年前再发一次；还不行就用三个月前。不许因此改去别的工具一项项取。
