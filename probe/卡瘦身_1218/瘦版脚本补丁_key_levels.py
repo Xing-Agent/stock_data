@@ -3642,7 +3642,55 @@ def _fit(data, q):
     else:
         bt.append(T("→ 我只想做几周，%s适合哪套？" % nm, "→ I only want to hold %s for weeks. Which method fits?" % nm))
     bt.append(T("→ 想看细一点的专业版？", "→ Can I see the detailed version?") if pick in ("g", "d") else T("→ 帮我找几只现在对得上的？", "→ Find me a few stocks that fit now?"))
+    if str(q.get("rule") or "").lower() in ("pullback", "等跌回来", "等回踩"):      # V0.34.1（C-1231-38、《1785》）：专家、技能自己量哪一段涨幅，量法不一样，同一只票两个答案；改成程序定
+        nm_r = T("等跌回来再买", "buy the dip")
+        each = 0.0
+        try:
+            each = float(q.get("each") or 0)
+        except Exception:
+            pass
+        o2 = []
+        if can and ok["d"]:
+            z_ = zq[2] if zq else (_re.search(r"\d+(?:\.\d+)?", L["在"].split("**")[-1]) or [""])[0]
+            wait_ = z_ and float(z_) < F["px"]
+            o2.append(T("**%s符合「%s」。%s**现价 %s。" % (nm, nm_r, "先别追，等它跌到 %s 以下、站住了再买。" % z_ if wait_ else "已经到买的地方了，等它跌不动了再买。", r2_(F["px"])), "**%s fits “%s”. %s** Price now: %s." % (nm, nm_r, "Don't chase; wait until it drops to %s or below and holds." % z_ if wait_ else "It is at the buying area; wait until it stops falling.", r2_(F["px"]))))
+            ln = {k: L[k] for k in ("在", "多", "损", "赚")}
+            if each > 0:
+                st_ = _re.search(r"\d+(?:\.\d+)?", ln["损"].split("**")[-1])
+                sh_ = _re.search(r"(?:买|buy) (\d+)", ln["多"].split("**")[-1]) or _re.search(r"(\d+) (?:股|shares)", ln["多"])
+                e_ = float(z_) if z_ else F["px"]
+                _risk_now({"bench": (_as_data(data) or {}).get("bench")}, s)
+                half = _RK[0] < .005
+                n_ = int(each * (.5 if half else 1) / e_)
+                if sh_:
+                    n_ = min(n_, int(sh_[1]))
+                loss_ = n_ * (e_ - float(st_[0])) if st_ else 0
+                ln["多"] = T("- **买多少：** 按每只最多 %s 美元，买 %d 股%s。" % (_m0(each), n_, "（大盘还没站稳，减一半）" if half else ""), "- **How much:** at most $%s a stock: %d shares%s." % (_m0(each), n_, " (halved, because the market is weak)" if half else "")) if n_ else T("- **买多少：** 每只最多 %s 美元，不够买 1 股，换一只便宜点的。" % _m0(each), "- **How much:** $%s is not enough for one share. Pick a lower-priced stock." % _m0(each))
+                if st_:
+                    ln["损"] = T("- **止损：** 跌到 %s 就卖，大约亏 %s 美元。" % (st_[0], _m0(loss_)), "- **Stop:** sell at %s, a loss of about $%s." % (st_[0], _m0(loss_)))
+        else:
+            o2.append(T("**%s现在不符合「%s」，先不买。**现价 %s。" % (nm, nm_r, r2_(F["px"])), "**%s does not fit “%s” right now. Don't buy yet.** Price now: %s." % (nm, nm_r, r2_(F["px"]))))
+            ln = {}
+        if n0:
+            o2 += ["", n0.strip()]
+        if ln:
+            o2 += ["", T("**怎么做**", "**What to do**")] + [ln[k] for k in ("在", "多", "损", "赚") if ln[k]]
+            o2.append(T("- **最多拿多久：** 三周没动静就走。财报前一天还没卖过一半，先走。", "- **How long at most:** if nothing happens in three weeks, sell. If you haven't sold half by the day before earnings, get out."))
+        else:
+            w2 = (None, r2_(F["m200"])) if weak else _re.search(r"收盘(?:价)?(?:涨过|站上|站回) ([\d.]+)", u) or _re.search(r"close (?:back )?above ([\d.]+)", u)
+            o2 += ["", T("**为什么：** %s" % ("大方向还在往下。这套要先有一段像样的上涨，大跌后的反弹不算。" if weak else "现在没有清楚的买点。"), "**Why:** %s" % ("the bigger trend is still down. This method needs a proper run up first; a bounce after a big fall doesn't count." if weak else "there is no clear entry right now."))]
+            o2 += ["", T("**什么时候再看：** %s" % (("收盘站回 200 日平均价 %s 上面，再走出一段上涨。" if weak else "收盘涨过 %s，说明它转强了。") % w2[1] if w2 else "等它走出一段像样的上涨。"), "**When to look again:** %s" % ("once it closes above %s." % w2[1] if w2 else "once it makes a proper move up."))]
+        o2 += ["", T("**记住一句：** %s" % ("没到位置，就不动手。" if ln else "对不上就等，好票不止这一只。"), "**One rule to keep:** %s" % ("no price, no trade." if ln else "no fit, no trade. There are other stocks."))]
+        b2 = [T("→ 到了价提醒我？", "→ Alert me when it gets there?") if ln else T("→ 站上这个价提醒我？", "→ Alert me when it gets back above that price?") if w2 else T("→ 它要走到什么样才算符合？", "→ What would make it fit?"), T("→ 换一只，帮我挑个现在符合的？", "→ Find me one that fits now?")]
+        r_ = {"回答就照这个写（整份照抄，价位、股数不改；量哪一段涨幅程序定好了，不自己另量）": "\n".join(o2), "最后给这几条下一步（照抄）": "\n".join(b2)}
+        for k_ in ("chart", "chart_plan"):
+            if ln and o.get(k_):
+                r_[k_] = o[k_]
+        return r_
     ret = {"回答就照这个写（整份照抄：第一行、表格每一行、每个数字，一条不少；「先知道一件事」有就加在第一行下面）": "\n".join(out), "最后给这几条下一步（照抄）": "\n".join(bt), "他后面接着问（买了、涨了跌了、改哪一步）": "都照选中的这一套说，不换别的办法；价位、股数就用上面这一份。"}
+    for k_ in ("chart", "chart_plan"):          # 对得上、给了价位的，图也带上（V0.34.1）
+        if pick in ("g", "d") and can and o.get(k_) and not q.get("_in"):
+            ret[k_] = o[k_]
     if not q.get("_in"):                      # 他多半接着点「我想拿好几年」：同一次就备好，免得他点了，小星自己另写一份、漏掉分三次怎么买
         try:
             r9 = _fit(data, dict(q, horizon="short" if long_ else "long", _in=1))
