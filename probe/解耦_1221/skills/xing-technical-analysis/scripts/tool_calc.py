@@ -1289,7 +1289,7 @@ def tc__main(data, params=None):
             idx = [b for b in idx if b['date'][:10] <= str(p['as_of'])[:10]]
     ctx = {'p': p, 'bars': bars, 'closes': [b['close'] for b in bars], 'atr': a, 'last': last, 'entry': entry, 'stop': stop, 'side': side, 'capital': float(p['capital']) if p.get('capital') else None, 'risk_pct': float(p.get('risk_pct', 0.5)), 'since': tc__since(bars, p.get('entry_date')), 'held': bool(p.get('entry_date')), 'daily_all': daily, 'm5': m5, 'h1': K.merge(m5, 12) if m5 else [], 'index': idx, 'K': K}
     out = fn(ctx)
-    if p.get('switch') and len(out) == 1:
+    if p.get('switch') and next(iter(out), '').startswith('回答就照这个写'):
         return out
     res = {'工具': zh, '哪一类': cat, '数据到': bars[-1]['date'][:10], '现价': tc_r2(last), 'ATR（14 天）': tc_r2(a), '用的进场价': tc_r2(entry), '用的止损': tc_r2(stop) if not p.get('stop') or stop_note else '%s（用户给的）' % tc_r2(stop), '我们试的结果（回答里必须带这一句）': status}
     res.update(out)
@@ -2815,6 +2815,21 @@ def t4_mkt_lights(ctx):
                   '- **标普 ETF（SPY）：** %.2f（%s收盘）' % (px_, day_), '- **%s：** %.2f' % (nm_, av_), '- **差多少：** 比平均价%s %.1f%%' % ('高' if on_ else '低', g_), '',
                   '**什么时候反过来：** 哪天收盘%s平均价，第二天就%s。' % ('跌到' if on_ else '站上', '先卖掉' if on_ else '按原来的份数买回'), '',
                   '**记住一句：** 选了这套，就别猜，开关说了算。']
+        if sw_ == 'm10' and ctx['p'].get('start'):      # V0.33.90（Lin 12-31）：什么都没有、不知道买啥的人，先递第 ⑧ 套，再让他认自己像哪一种；原来给的是没试过的 60/20/20 配法
+            own_ = bool(ctx['p'].get('capital'))
+            who_ = '你的 %s 美元' % format(int(cap_), ',') if own_ else '先按 10 万美元举例'
+            now_ = ('标普现在离长期平均价太近，先别动，等月底最后一个交易日收盘再定。') if g_ < 2 else ('标普现在在长期平均价上面，可以买。%s，大约买 %d 股 %s。' % (who_, int(cap_ // px_), by_) if by_ == 'SPY' else '标普现在在长期平均价上面，可以买 QQQ。') if on_ else '标普现在在长期平均价下面，先不买，钱放短期国债（SGOV）。'
+            L_ = ['**拿不定，就从最省心的这套开始：只拿标普，走坏就躲。** 一个月只看一次，不用挑票。', '', '**现在怎么做**',
+                  '- **先留出来：** 半年的生活费，还有三年内要用的钱，都不放进来。', '- **今天：** ' + now_,
+                  '- **看哪个平均价：** %s，现在是 %.2f；SPY 收在 %.2f（%s），%s %.1f%%。' % (nm_, av_, px_, day_, '高' if on_ else '低', g_),
+                  '- **以后：** 每个月最后一个交易日看一次。收在平均价上面，拿着；收在下面，第二天全卖，换成 SGOV；重新站上去，再买回来。月中跌得再凶也不动。', '',
+                  '**我们试过没有：** 试过。2005～2014 每年约赚 9.4%%，2015～2021 每年约赚 8.2%%。2008 年大盘跌掉三成七，这套几乎没亏。**难受的地方：** 最深也跌过 23%%，%s会剩 %s。急跌急涨的年头，会卖低买高，一年最多亏过 8%%。' % ('你这笔钱' if own_ else '10 万', '%.1f 万' % (cap_ * .77 / 1e4) if cap_ >= 1e4 else '%d 美元' % (cap_ * .77)), '',
+                  '**要是你更像下面哪一种，换那一套更合适**', '', '| 你是哪种人 | 用哪套 | 最难受的时候 |', '|---|---|---|',
+                  '| 想多赚，能忍大跌 | 强势成长，拿几周到半年 | 跌过 34% |', '| 爱买便宜货 | 便宜又会赚钱，一次买二三十只，拿一年以上 | 跌过 41% |',
+                  '| 想买好公司，拿好多年 | 好公司长期拿，八到十五只 | 跌过 39% |', '| 已经看上一只票 | 告诉我是哪只，我看它适合哪套 | 看是哪只 |', '',
+                  '**记住一句：** 先选一套自己守得住的，再谈赚多少。']
+            return {'回答就照这个写（整份照抄，表格一行不少；说过「先不买」「先别动」的，不另给买法）': '\n'.join(L_),
+                    '最后给这几条下一步（照抄）': '→ 我想多赚一点，能忍大跌，照那套帮我挑几只？\n→ 我爱买便宜的好公司，照那套帮我挑几只？\n→ 我看上英伟达了，它适合哪套？'}
         return {'回答就照这个写（分行、每个数字都照抄）': '\n'.join(L_)}
     out = {'算的是': src}
     zh_parts = []

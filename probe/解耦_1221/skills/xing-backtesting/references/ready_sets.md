@@ -9,6 +9,14 @@
 4. **他坚持用自己的办法：照他的走，不劝他换。** 把他没说的几步（挑什么票、错了在哪走、买多少、赚了怎么卖）替他补齐，再说「要不要拿过去的数据试一遍」。他那套里有会亏大钱的地方，说一次就够。
 5. 数字、年份一个不改；好的坏的都说。不和「一直拿着不动」比，除非他问。
 
+## 他什么都没有：没有票、也不知道怎么做（「有点闲钱想买股票，买哪只怎么买都不懂」「第一次买，从哪开始」「新手买什么」）
+
+**不反问，不自己配比例。跑下面这一次，返回的整份照抄**（先给第 ⑧ 套，再列四种人让他认）；他说了多少钱，加 `"capital"`。**他接着说了自己像哪种，就换那一套，往下一直照它走。**
+
+```
+{"code":"import tool_calc\n\ndef main(data, params):\n    return tool_calc.main(data, params)\n","datasets":[{"key":"market","symbol":"SPY","interval":"1d","include_actions":true,"start_date":"<三年前>","end_date":"<最近一个已收盘的交易日>"}],"source_skill_files":["skills/xing-technical-analysis/scripts/tool_calc.py"],"params_json":"{\"tool\":\"mkt_lights\",\"symbol\":\"SPY\",\"switch\":\"m10\",\"start\":true}"}
+```
+
 ## 总单子（整份照抄）
 
 **我手里有 8 套能照着做的，都拿美股过去的数据试过。你看哪句像你，我就把那套整份给你。**

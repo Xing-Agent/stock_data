@@ -944,7 +944,7 @@ def _say_long(full, p):
     m = sum(c[-200:]) / 200 if len(c) >= 200 else None
     f = _far_low(full, px, px, (240,)) or {}
     weak = m is not None and px < m
-    b = "%s 的账户，这一只最多放四分之一，分三次，每次约 %s 美元%s。" % ("你 %s美元" % ("%g 万" % (cap / 1e4) if cap >= 1e4 else "%g " % cap) if p.get("capital") else "按 10 万美元", _m0(cap / 12), "，%d 股" % n if n else "（不够 1 股，就少分几次）")
+    b = "%s的账户，这一只最多放四分之一，分三次，每次约 %s 美元%s。" % ("你 %s美元" % ("%g 万" % (cap / 1e4) if cap >= 1e4 else "%g " % cap) if p.get("capital") else "按 10 万美元", _m0(cap / 12), "，%d 股" % n if n else "（不够 1 股，就少分几次）")
     o = ["**长期拿，就分三次买，别一次买满。**现价 %s。" % r2(px), "", "**怎么买**", "- **买多少：** " + b,
          "- **第一次：** %s" % ("它现在在 200 日平均价 %s 下面，还弱着。只放第一份，后面的先不动。" % r2(m) if weak else "现在就可以放第一份。"),
          "- **第二次：** %s" % ("收盘站回 %s 上面再放。" % r2(m) if weak else "等它跌回来一成左右，约 %s，再放。没跌，就等下一份财报出来，生意没变坏再放。" % r2(px * .9) if not f.get("线") or px * .9 > float(f["线"]) * 1.03 else "等下一份财报出来，生意没变坏再放。跌下来不急着加，先看有没有跌破下面那个价。"),
@@ -3456,6 +3456,175 @@ def _acct(q, px=0):
     return True
 
 
+def _fit_facts(data, s):
+    """这只票对不对得上每套办法的条件，只用能算的。取不到的给 None。"""
+    d = _as_data(data) or {}
+    D = adjust_for_splits((d.get("market") or {}).get("bars") or [], (d.get("market") or {}).get("actions") or [])
+    D = D[0] if isinstance(D, tuple) else D
+    D = sorted(({k: (float(v) if k in ("open", "high", "low", "close", "volume") else v) for k, v in dict(b, date=str(b.get("date") or b.get("time"))).items()} for b in D if b.get("close")), key=lambda b: b["date"])
+    c = [b["close"] for b in D]
+    F = {"px": c[-1], "r120": (c[-1] / c[-121] - 1) * 100 if len(c) > 121 else None, "m200": sum(c[-200:]) / 200 if len(c) >= 200 else None}
+    wk = _weekly(D)
+    try:
+        import datetime as _ds
+        if _wk_open(_ds.date(*[int(x) for x in D[-1]["date"][:10].split("-")])):
+            wk = wk[:-1]
+    except Exception:
+        pass
+    w = [b["close"] for b in wk]
+    F["wk"] = None
+    if len(w) >= 34:
+        ma, old = sum(w[-30:]) / 30, sum(w[-34:-4]) / 30
+        fresh = None
+        for i in range(max(17, len(w) - 4), len(w)):
+            base = wk[i - 13:i]
+            v4 = sum(b["volume"] for b in wk[i - 4:i]) / 4
+            if w[i] > max(b["high"] for b in base) and v4 > 0 and wk[i]["volume"] >= 2 * v4 and ma >= old * .995:
+                fresh = max(b["high"] for b in base)
+        F["wk"] = {"ma": ma, "up": ma > old * 1.005, "above": w[-1] > ma, "fresh": fresh}
+    F["rev"] = F["ni"] = F["rv"] = None
+    try:
+        import fin_run as R
+        fa, fq = d.get("fin_" + s) or {}, d.get("finq_" + s) or {}
+        rq = R._quarters(fq, fa, "Revenue")
+        ya = R._year_ago(rq) if rq else None
+        if ya and R._f(ya["value"]) and R._f(ya["value"]) > 0:
+            F["rev"] = (R._f(rq[-1]["value"]) / R._f(ya["value"]) - 1) * 100
+        ni, rv = [(str(r.get("fiscal_year") or str(r.get("period_end"))[:4]), R._f(r["value"])) for r in R._rows(fa, "NetIncome", "annual")], [R._f(r["value"]) for r in R._rows(fa, "Revenue", "annual")]
+        F["ni"], F["rv"] = (ni if len(ni) >= 3 else None), (rv if len(rv) >= 3 else None)
+    except Exception:
+        pass
+    return F
+
+
+def _fit(data, q):
+    """「这只票适合用什么策略做」（V0.33.90，Lin 12-31 14:02：用户有股票、不知道做哪套，要一套套对给他看，再照对上的那套给买卖价）。"""
+    en = str(q.get("lang", "")).lower() == "en"
+    T = lambda z, e: e if en else z
+    s = _sym9(q) or str(((_as_data(data) or {}).get("market") or {}).get("symbol") or "").upper()
+    hz = str(q.get("horizon") or "").lower()
+    if s in _BROAD9:
+        return {T("先别回答，去策略回测", "Do not answer yet"): "%s 是一篮子股票，最对得上的是第 ⑧ 套「只拿标普，走坏就躲」。加载策略回测，读 references/ready_sets.md 第 ⑧ 套整份照抄（纳斯达克的那几句也在里面），再跑它那段「这个月该拿还是该躲」。" % s}
+    b = {k: v for k, v in q.items() if k not in ("need", "horizon", "detail", "who")}
+    b.update(need="buy", horizon="short", symbol=s)
+    o = main(copy.deepcopy(data), b)
+    k0 = next(iter(o), "")
+    if not str(k0).startswith("回答就照这个写") and not (en and isinstance(o.get(k0), str) and o[k0].startswith("**")):
+        return o
+    u = str(o[k0])
+    F = _fit_facts(data, s)
+    L = {k: next((x for x in u.split("\n") if x.startswith(p)), "") for k, p in (("在", T("- **在哪买：**", "- **Where:**")), ("多", T("- **买多少：**", "- **How much:**")), ("损", T("- **止损：**", "- **Stop:**")), ("赚", T("- **赚了怎么办：**", "- **If it works:**")))}
+    can = bool(L["在"] and L["损"])
+    weak = can and F["m200"] and F["px"] < F["m200"] and (F["r120"] or 0) < 0      # 大方向往下：只能算小做一把反弹，不算「等回踩」真对得上
+    nm = str(q.get("name") or s)
+    r2_ = lambda x: r2(x)
+    rows, ok = [], {}
+    # ① 强势成长
+    bad, nil = [], False
+    if F["rev"] is None:
+        nil = True
+    elif F["rev"] < 15:
+        bad.append(T("最近一季营收比去年同期%s %.0f%%，要多一成半以上" % ("多" if F["rev"] >= 0 else "少", abs(F["rev"])), "latest-quarter revenue is %s %.0f%% on the year; it needs +15%%" % ("up" if F["rev"] >= 0 else "down", abs(F["rev"]))))
+    if F["r120"] is not None and F["r120"] < 15:
+        bad.append(T("最近半年%s %.0f%%，不算强" % ("涨" if F["r120"] >= 0 else "跌", abs(F["r120"])), "%s %.0f%% over six months, not strong enough" % ("up" if F["r120"] >= 0 else "down", abs(F["r120"]))))
+    if F["m200"] and F["px"] < F["m200"]:
+        bad.append(T("价格在 200 日平均价 %s 下面" % r2_(F["m200"]), "it is below its 200-day average, %s" % r2_(F["m200"])))
+    ok["g"] = not bad and not nil
+    rows.append((T("强势成长（几周到半年）", "Strong growth (weeks to 6 months)"), T("对不上：", "No: ") + bad[0] if bad else T("营收这次没取到，还不能定", "Can't tell: revenue data was not available") if nil else T("**对得上：** 营收多 %.0f%%，半年涨 %.0f%%" % (F["rev"], F["r120"] or 0), "**Yes:** revenue +%.0f%%, price +%.0f%% in six months" % (F["rev"], F["r120"] or 0))))
+    # ⑥ 等回踩
+    ok["d"] = can
+    rows.append((T("等跌回来再买（几天到几周）", "Buy the dip (days to weeks)"), T("勉强：大方向还在往下，只能小做一把反弹", "Barely: the bigger trend is still down, so only a small try at a bounce") if weak else T("**对得上：** 有清楚的买点和止损", "**Yes:** there is a clear entry and stop") if can else T("现在对不上：还没有好的买点，先等", "Not now: no good entry yet")))
+    # ⑦ 走出底部
+    w = F["wk"]
+    ok["b"] = bool(w and w["fresh"])
+    rows.append((T("走出底部，拿住（几个月）", "Out of the base (months)"), T("周线不够长，看不了", "Not enough weekly history") if not w else T("**对得上：** 最近放量冲过了横着那段的高点 %s" % r2_(w["fresh"]), "**Yes:** it just broke above its base high, %s, on heavy volume" % r2_(w["fresh"])) if w["fresh"] else T("对不上：还在 30 周平均价 %s 下面，没走出来" % r2_(w["ma"]), "No: still below its 30-week average, %s" % r2_(w["ma"])) if not w["above"] else T("现在对不上：最近四周没有放量冲出来的那一下，等下一次", "Not now: no high-volume breakout in the last four weeks")))
+    # ④ 好公司长期拿
+    lose = [y for y, v in (F["ni"] or []) if v is not None and v <= 0]
+    grow = bool(F["rv"] and F["rv"][-1] > F["rv"][0])
+    ok["q"] = bool(F["ni"]) and not lose and grow
+    rows.append((T("好公司长期拿（三年以上）", "Quality, held for years (3+)"), T("这次没取到几年的利润，还不能定", "Can't tell: multi-year profit data was not available") if not F["ni"] else T("对不上：%s 年亏过钱" % lose[-1], "No: it lost money in %s" % lose[-1]) if lose else T("对不上：这几年营收没长大", "No: revenue has not grown over these years") if not grow else T("**过了头两关：** 近 %d 年都赚钱，营收在长大。欠债多不多、贵不贵，还要细看" % len(F["ni"]), "**Passes the first two checks:** profitable in each of the last %d years and growing. Debt and price still need a look" % len(F["ni"]))))
+    long_ = hz in ("long", "长期")
+    if long_:
+        pick = "q" if ok["q"] else ""
+    else:
+        pick = "b" if hz in ("months", "month", "几个月") and ok["b"] else "g" if ok["g"] and can else "d" if can else ""
+    N = {"g": T("强势成长", "strong growth"), "d": T("等跌回来再买", "buy the dip"), "b": T("走出底部，拿住", "out of the base"), "q": T("好公司长期拿", "quality, held for years")}
+    zq = _re.search(r"([\d.]+)(?:～|–)([\d.]+)", L["在"])
+    out = []
+    if pick in ("g", "d"):
+        z = zq[2] if zq else (_re.search(r"\d+(?:\.\d+)?", L["在"].split("**")[-1]) or [""])[0]
+        if weak:
+            out.append(T("**%s现在没有一套真对得上，只能小做一把反弹：等它跌到 %s 附近、站住了再买。**" % (nm, z), "**%s doesn't really fit any method now. At most, a small try at a bounce near %s once it holds.**" % (nm, z)))
+        weak or out.append(T("**%s现在最对得上的，是「%s」。先别追，等它跌到 %s 以下、站住了再买。**" % (nm, N[pick], z), "**%s fits “%s” best right now. Don't chase; wait until it drops to %s or below and holds.**" % (nm, N[pick], z)) if z and float(z) < F["px"] else T("**%s现在最对得上的，是「%s」。已经到买的地方了，等它跌不动了再买。**" % (nm, N[pick]), "**%s fits “%s” best right now. It is in the buy area; buy once it stops falling.**" % (nm, N[pick])))
+    elif pick == "q":
+        out.append(T("**想拿几年，%s可以用「好公司长期拿」：分三次买，别一次买满。**" % nm, "**To hold %s for years, use “quality, held for years”: buy in three parts, not all at once.**" % nm))
+    elif pick == "b":
+        out.append(T("**%s现在最对得上的，是「走出底部，拿住」。**" % nm, "**%s fits “out of the base” best right now.**" % nm))
+    elif long_:
+        out.append(T("**想拿几年，%s现在过不了「好公司」那一关，先别当长期票买。**" % nm, "**To hold for years, %s does not pass the quality check now. Don't buy it as a long-term holding yet.**" % nm))
+    else:
+        out.append(T("**%s现在哪套都对不上，先不买。**" % nm, "**%s fits none of our methods right now. Don't buy yet.**" % nm))
+    out[0] += T("现价 %s。" % r2_(F["px"]), " Price now: %s." % r2_(F["px"]))
+    n0 = next((x for x in u.split("\n\n") if x.startswith(("**先知道一件事", "**Know this first", "**First, know"))), "")
+    if n0:
+        out += ["", n0.strip()]
+    out += ["", T("**一套套对给你看**", "**How each method fits**"), "", T("| 办法（拿多久） | 对不对得上 |", "| Method (how long) | Does it fit? |"), "|---|---|"] + ["| %s | %s |" % x for x in rows]
+    out += ["", T("「便宜又会赚钱」「又便宜又在涨」要一次买二三十只，单看一只定不了，这里不比。", "The two value methods need a basket of 20–30 stocks, so one stock can't be judged on them.")]
+    if pick in ("g", "d"):
+        out += ["", T("**照这套，现在怎么做**", "**What to do with this method**")] + [L[k] for k in ("在", "多", "损", "赚") if L[k]]
+        out.append(T("- **最多拿多久：** %s" % ("半年，到期就换。财报前一天还没卖过一半，先走。" if pick == "g" else "三周没动静就走。财报前一天还没卖过一半，先走。"), "- **How long at most:** %s" % ("six months. If you haven't sold half by the day before earnings, get out." if pick == "g" else "if nothing happens in three weeks, sell. If you haven't sold half by the day before earnings, get out.")))
+    elif pick == "q":
+        try:
+            lg = main(copy.deepcopy(data), dict(b, horizon="long"))
+            lg = str(lg.get(next(iter(lg))))
+            ln = [x for x in lg.split("\n") if x.startswith(("- **买多少：**", "- **第一次：**", "- **第二次：**", "- **第三次：**", "- **先看生意：**", "- **价格跌破", "- **How much", "- **First", "- **Second", "- **Third"))]
+        except Exception:
+            ln = []
+        if en:
+            c3 = float(q.get("capital") or 1e5) / 12
+            ln = ["- **How much:** at most a quarter of the account in this one stock, in three parts of about $%s (%d shares) each." % (_m0(c3), int(c3 / F["px"])),
+                  "- **First part:** %s" % ("now. Hold the other two until it closes back above its 200-day average, %s." % r2_(F["m200"]) if F["m200"] and F["px"] < F["m200"] else "now."),
+                  "- **The other two:** one after each of the next two earnings reports, if the business is still fine.", "- **When to leave:** when the reason you bought it is gone, not because the price dipped."]
+        out += (["", T("**照这套，怎么做**", "**What to do with this method**")] + ln) if ln else []
+    elif pick == "b":
+        D = (_as_data(data) or {})["market"]["bars"]
+        st = min(float(x["low"]) for x in D[-20:]) * .998
+        cap, own = 1e5, False
+        try:
+            cap, own = (float(q["capital"]), True) if q.get("capital") else (1e5, False)
+        except Exception:
+            pass
+        _risk_now({"bench": (_as_data(data) or {}).get("bench")}, s)
+        n = int(min(cap * .01 * (_RK[0] / .005) / (F["px"] - st), cap * .1 / F["px"])) if F["px"] > st else 0
+        out += ["", T("**照这套，现在怎么做**", "**What to do with this method**"), T("- **买多少：** %s买 %d 股，占一成以内。" % ("按你的本金，" if own else "先按 10 万美元举例，", n), "- **How much:** %d shares on %s, at most a tenth of the account." % (n, "your account" if own else "a $100,000 account")),
+                T("- **止损：** 跌到 %s 就卖，在最近 20 天最低价下面一点，大约亏 %s 美元。" % (r2_(st), _m0(n * (F["px"] - st))), "- **Stop:** sell at %s, just under the 20-day low, a loss of about $%s." % (r2_(st), _m0(n * (F["px"] - st)))),
+                T("- **怎么拿：** 每周看一次。周五收盘还在 30 周平均价（现在 %s）上面就不动，跌破就全卖，不设目标价。" % r2_(w["ma"]), "- **Hold:** check once a week. Keep it while the weekly close is above the 30-week average (now %s); sell all when it closes below. No price target." % r2_(w["ma"]))]
+    else:
+        wt = _re.search(r"收盘(?:价)?(?:涨过|站上|站回) ([\d.]+)", u) or _re.search(r"close (?:back )?above ([\d.]+)", u)
+        if long_:
+            out += ["", T("**那怎么办：** 想拿几年，换一只年年赚钱、生意在长大的；不想挑，就用「只拿标普，走坏就躲」。", "**Instead:** pick a company that is profitable every year and growing, or simply hold the S&P 500 and step aside when it breaks down.")]
+        else:
+            out += ["", T("**什么时候再看：** %s到时候再问我一次，我重新对。" % ("收盘涨过 %s，说明它转强了。" % wt[1] if wt else "等它走出一段像样的上涨。"), "**When to look again:** %s Ask me again then." % ("once it closes above %s." % wt[1] if wt else "once it makes a proper move up."))]
+    R_ = {"g": T("2005～2014 每年约赚 17%，2015～2021 每年约赚 13%，最惨的时候账户跌过 34%。那是一次挑好几只的成绩", "about 17% a year in 2005–2014 and 13% in 2015–2021, with a worst drop of 34%. That is for a group of stocks"),
+          "d": T("2005～2021 年两万多笔，十笔里赚五笔多，两段都比随便挑一天买强。每笔赚得不多，靠守规矩", "over 20,000 trades in 2005–2021; a bit over half made money, better than buying on a random day in both periods. Each win is small"),
+          "b": T("2005～2014 每年约赚 7.3%，2015～2021 每年约赚 5.2%，最深跌过 25%。十笔里只赚四五笔，靠少数几只大的", "about 7.3% a year in 2005–2014 and 5.2% in 2015–2021, with a worst drop of 25%. Only four or five in ten made money"),
+          "q": T("2015～2021 每年约赚 14.5%，最深跌过 39%。只算到 2019 年底，每年只有 6.6%。那是一次拿八到十五只的成绩", "about 14.5% a year in 2015–2021 (6.6% if you stop at the end of 2019), with a worst drop of 39%. That is for 8–15 stocks held together")}
+    if pick:
+        out += ["", T("**我们试过没有：** 试过。拿一大批美股一起试的：%s。**不是%s一只的成绩**，这一只单独能不能赚，不能保证。" % (R_[pick], nm), "**Have we tested it?** Yes, on a large set of US stocks: %s. **It is not a result for %s alone** and is no guarantee." % (R_[pick], nm))]
+        out += ["", T("**记住一句：** 先看票对得上哪套，再照那一套做到底，中途别换。" , "**One rule to keep:** match the stock to a method, then stick with that method to the end.")]
+    else:
+        out += ["", T("**记住一句：** 对不上就等，好票不止这一只。", "**One rule to keep:** no fit, no trade. There are other stocks.")]
+    bt = []
+    if pick in ("g", "d") and can:
+        bt.append(T("→ 就用这套，跌到 %s 提醒我？" % z, "→ Use this method and alert me at %s?" % z) if z and float(z) < F["px"] else T("→ 就用这套，我买了以后怎么盯？", "→ Use this method. What do I watch after I buy?"))
+    if not long_:
+        bt.append(T("→ 我想拿好几年，%s适合哪套？" % nm, "→ I want to hold %s for years. Which method fits?" % nm))
+    else:
+        bt.append(T("→ 我只想做几周，%s适合哪套？" % nm, "→ I only want to hold %s for weeks. Which method fits?" % nm))
+    bt.append(T("→ 想看细一点的专业版？", "→ Can I see the detailed version?") if pick in ("g", "d") else T("→ 帮我找几只现在对得上的？", "→ Find me a few stocks that fit now?"))
+    return {"回答就照这个写（整份照抄：第一行、表格每一行、每个数字，一条不少；「先知道一件事」有就加在第一行下面）": "\n".join(out), "最后给这几条下一步（照抄）": "\n".join(bt), "他后面接着问（买了、涨了跌了、改哪一步）": "都照选中的这一套说，不换别的办法；价位、股数就用上面这一份。"}
+
+
 def main(data, params=None):
     miss = False
     try:
@@ -3470,6 +3639,8 @@ def main(data, params=None):
             data, it = d, {}
         s = str(q.get("symbol") or (d.get("market") or {}).get("symbol") or "").upper()
         need = str(q.get("need") or "")
+        if need == "fit":
+            return _fit(data, dict(q, **({"daily_only": True} if only else {})))
         miss = _GATE and not (isinstance(it, dict) and it.get("bars")) and not q.get("_raw") and need in ("", "buy", "stop", "add", "short") and str(q.get("horizon", "")).lower() not in ("long", "长期") and s not in _BROAD9 | _BOND9 | _LEV9 and str(q.get("asset_type", "")).lower() != "crypto" and s not in ("BTC", "ETH") and bool((d.get("market") or {}).get("bars"))
         if miss and not only:
             return {"🔴 先别回答，还差一份数据": "少了 5 分钟线，算出来会换成另一套计划，同一只票前后对不上。照模板把 market、intraday、bench 三份一起放进 datasets 再调一次；不要用 get_market_data 取回来的行情代替，那份是复权的。平台说 5 分钟线取不到，先换 1h；还取不到，才在 params_json 里加 \"daily_only\":true 再调。"}
