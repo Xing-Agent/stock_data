@@ -3874,22 +3874,7 @@ def _chart_new(cp, dataset="market", crypto=False):
     return c
 
 
-_main_v85 = main
-
-
-def main(data, params=None):
-    out = _main_v85(data, params)
-    if not _CHART_NEW or not isinstance(out, dict) or "chart_plan" not in out:
-        return out
-    try:
-        q = _as_params(params)
-        q = q if isinstance(q, dict) else {}
-        ch = _chart_new(out.pop("chart_plan"), "market", str(q.get("asset_type", "")).lower() == "crypto")
-        if ch:
-            out["chart"] = ch
-    except Exception:
-        out.pop("chart_plan", None)               # 图出不来，不能连累文字
-    return out
+# 画图新格式的转换挪到文件最后（V0.33.99）：放在这里，专业版在里面拿不到现价，会悄悄退回普通版
 
 
 # V0.32.2：同一只英伟达，一遍带了 5 分钟线、一遍没带，给出两套计划（等 128.82～132.09 买／没买点等涨过 142.23）。拿 120 只假行情试，少了分钟线有 51 只换成另一套。单只来问必须带；真取不到才放行，并写明。
@@ -4840,6 +4825,24 @@ def merge(bars, n):
             if hour:
                 r["_slot"] = k
             out.append(r)
+    return out
+
+
+_main_v85 = main
+
+
+def main(data, params=None):
+    out = _main_v85(data, params)
+    if not _CHART_NEW or not isinstance(out, dict) or "chart_plan" not in out:
+        return out
+    try:
+        q = _as_params(params)
+        q = q if isinstance(q, dict) else {}
+        ch = _chart_new(out.pop("chart_plan"), "market", str(q.get("asset_type", "")).lower() == "crypto")
+        if ch:
+            out["chart"] = ch
+    except Exception:
+        out.pop("chart_plan", None)               # 图出不来，不能连累文字
     return out
 
 
