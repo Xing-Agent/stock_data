@@ -3523,7 +3523,7 @@ def _fit(data, q):
     F = _fit_facts(data, s)
     L = {k: next((x for x in u.split("\n") if x.startswith(p)), "") for k, p in (("在", T("- **在哪买：**", "- **Where:**")), ("多", T("- **买多少：**", "- **How much:**")), ("损", T("- **止损：**", "- **Stop:**")), ("赚", T("- **赚了怎么办：**", "- **If it works:**")))}
     can = bool(L["在"] and L["损"])
-    weak = can and F["m200"] and F["px"] < F["m200"] and (F["r120"] or 0) < 0      # 大方向往下：只能算小做一把反弹，不算「等回踩」真对得上
+    weak = F["m200"] and F["px"] < F["m200"] and (F["r120"] or 0) < 0      # 大方向往下：只能算小做一把反弹，不算「等回踩」真对得上
     nm = str(q.get("name") or s)
     r2_ = lambda x: r2(x)
     rows, ok = [], {}
@@ -3905,9 +3905,7 @@ def _weak_no(data, q, out):
         o = dict(out)
         o[k0] = a + "\n\n" + ("**The bigger trend is still down, so the default is not to buy. The long side below is only a bounce trade, at half the usual size.**" if en else "**大方向还在往下，平常先不买。下面做多那份只是抢反弹，真要做，也只用平时一半的量。**") + "\n" + b
         return o
-    if "**在哪买：**" not in u and "**Where:**" not in u:
-        return out
-    nm = str(q.get("name") or s)
+    nm = str(q.get("name") or s)          # V0.34.5：没给买点的那种「先不买」也走这里，不然会另报一个近得多的价让他回来买（英伟达 01-01 实测）
     ps = [x.strip() for x in u.split("\n\n") if x.strip()]
     if en:
         p_ = _re.search(r"Price now: \d[\d,]*(?:\.\d+)?", u)
@@ -3918,7 +3916,9 @@ def _weak_no(data, q, out):
               "**One rule to keep:** down a lot doesn't mean it's done falling."]
         bt = ["→ Alert me when it closes above %s?" % m, "→ I want to try a bounce anyway. How?", "→ Find me a few that fit now?"]
     else:
-        p_ = _re.search(r"现价 [^\n]*", ps[0])
+        p_ = _re.search(r"现价 [^。\n]*。", ps[0])
+        rest_ = ps[0][p_.end():].strip() if p_ else ""
+        co_ = [x for x in ps if x.startswith("**公司：**")]
         kn = [x for x in ps if x.startswith("**先知道一件事")]
         own = [x for x in ps if x.startswith("**手里已经有的")]
         big = [_re.sub(r"(?:：这次涨先当反弹做，少买一点，别拿太久|，少买一点，别拿太久)", "", x) for x in ps if x.startswith("**大方向：**")]
@@ -3929,7 +3929,10 @@ def _weak_no(data, q, out):
         if bl:
             t.append("**为什么**\n\n" + "\n".join(bl + ["- **试过：** " + try_]))
         else:
-            t += big + ["**为什么先不买：** " + try_]
+            if not big and len(rest_) > 12:
+                big = ["**大方向：** " + _re.sub(r"(?:：这次涨先当反弹做，少买一点，别拿太久|，少买一点，别拿太久|，别买太多)", "", rest_)]
+            big = [x.replace("上上下下，没有明显的方向", "上上下下，还没转上来") for x in big]
+            t += big + co_ + ["**为什么先不买：** " + try_]
         if str(q.get("who") or "").lower() in ("fear", "retire", "busy"):      # V0.34.4（Lin 01-01 12:40）：又怕亏又想买英伟达，就等日线转成上涨再买
             t.append({"fear": "**你怕亏，就更该等。**", "retire": "**养老的钱，更该等。**", "busy": "**你没空盯，就更该等。**"}[str(q["who"]).lower()] + "等它的日线重新转成上涨再买，少赚开头一段，换个踏实。这段时间不用干等：五年以上不用的钱，可以先用「只拿标普，走坏就躲」，一个月只看一次。")
         t += ["**什么时候再看：** 收盘站回 200 日平均价 %s 上面，再走出一段上涨。到时候再问我一次。" % m, "**记住一句：** 跌得多，不等于跌完了。"]
