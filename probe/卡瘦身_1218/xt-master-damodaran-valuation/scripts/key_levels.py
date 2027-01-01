@@ -4508,7 +4508,7 @@ def _fit(data, q):
     if s in _BROAD9:
         return {T("先别回答，去策略回测", "Do not answer yet"): "%s 是一篮子股票，最对得上的是第 ⑧ 套「只拿标普，走坏就躲」。加载策略回测，读 references/ready_sets.md 第 ⑧ 套整份照抄（纳斯达克的那几句也在里面），再跑它那段「这个月该拿还是该躲」。" % s}
     b = {k: v for k, v in q.items() if k not in ("need", "horizon", "detail", "who")}
-    b.update(need="buy", horizon="short", symbol=s)
+    b.update(need="buy", horizon="short", symbol=s, bounce=True)
     o = main(copy.deepcopy(data), b)
     k0 = next(iter(o), "")
     if not str(k0).startswith("回答就照这个写") and not (en and isinstance(o.get(k0), str) and o[k0].startswith("**")):
@@ -4879,8 +4879,65 @@ def merge(bars, n):
 _main_v85 = main
 
 
+def _weak_no(data, q, out):
+    """V0.34.3（Lin 01-01 11:30 定）：大方向往下的票，问「能买吗」和问「适合哪套」一个口径：先不买，写清涨回哪个价再看；他明说想抢反弹（bounce），才给小仓位的买法。"""
+    need = str(q.get("need") or "").lower()
+    if not _GATE or need not in ("", "buy") or q.get("_raw") or q.get("_in") or q.get("bounce") or q.get("side") or q.get("shares") not in (None, "") or str(q.get("horizon") or "").lower() in ("long", "长期"):
+        return out
+    s = _sym9(q) or str(((_as_data(data) or {}).get("market") or {}).get("symbol") or "").upper()
+    k0 = next(iter(out), "")
+    u = out.get(k0)
+    if s in _BROAD9 | _BOND9 | _LEV9 or not isinstance(u, str) or "先别回答" in str(k0) or str(q.get("asset_type", "")).lower() == "crypto":
+        return out
+    F = _fit_facts(data, s)
+    if not (F["m200"] and F["px"] < F["m200"] and (F["r120"] or 0) < 0):
+        return out
+    en = not _re.search(r"[\u4e00-\u9fff]", u.split("\n")[0].replace(str(q.get("name") or ""), ""))
+    m = r2(F["m200"])
+    if str(q.get("detail") or "").lower() in ("pro", "专业", "true", "1", "both", "两边"):
+        a, _, b = u.partition("\n")
+        o = dict(out)
+        o[k0] = a + "\n\n" + ("**The bigger trend is still down, so the default is not to buy. The long side below is only a bounce trade, at half the usual size.**" if en else "**大方向还在往下，平常先不买。下面做多那份只是抢反弹，真要做，也只用平时一半的量。**") + "\n" + b
+        return o
+    if "**在哪买：**" not in u and "**Where:**" not in u:
+        return out
+    nm = str(q.get("name") or s)
+    ps = [x.strip() for x in u.split("\n\n") if x.strip()]
+    if en:
+        p_ = _re.search(r"Price now: \d[\d,]*(?:\.\d+)?", u)
+        kn = [x for x in ps if x.startswith("**Know this first")]
+        t = ["**%s is still in a downtrend. Don't buy it yet.** %s" % (nm, (p_[0] + ".") if p_ else "Price now: %s." % r2(F["px"]))] + kn
+        t += ["**Why:** the bigger trend is down; it is below its 200-day average, %s, and lower than six months ago. We tested buying stocks while they fall, on 2005-2021 US data: it made no money in either period." % m,
+              "**When to look again:** after it closes back above %s and makes a proper move up. Ask me again then." % m,
+              "**One rule to keep:** down a lot doesn't mean it's done falling."]
+        bt = ["→ Alert me when it closes above %s?" % m, "→ I want to try a bounce anyway. How?", "→ Find me a few that fit now?"]
+    else:
+        p_ = _re.search(r"现价 [^\n]*", ps[0])
+        kn = [x for x in ps if x.startswith("**先知道一件事")]
+        own = [x for x in ps if x.startswith("**手里已经有的")]
+        big = [_re.sub(r"(?:：这次涨先当反弹做，少买一点，别拿太久|，少买一点，别拿太久)", "", x) for x in ps if x.startswith("**大方向：**")]
+        wy = next((x for x in ps if x.startswith("**为什么**")), "")
+        bl = [x for x in u.split("\n") if x.startswith(("- **位置：**", "- **大资金：**", "- **贵不贵：**"))] if wy or "- **位置：**" in u else []
+        try_ = "大跌以后去接，我们拿 2005 到 2021 年的美股试过，两段都没赚到钱。等它重新转强、跌回来再买，两段都赚。"
+        t = ["**%s大方向还在往下，先不买。**%s" % (nm, p_[0] if p_ else "现价 %s。" % r2(F["px"]))] + kn + own
+        if bl:
+            t.append("**为什么**\n\n" + "\n".join(bl + ["- **试过：** " + try_]))
+        else:
+            t += big + ["**为什么先不买：** " + try_]
+        t += ["**什么时候再看：** 收盘站回 200 日平均价 %s 上面，再走出一段上涨。到时候再问我一次。" % m, "**记住一句：** 跌得多，不等于跌完了。"]
+        bt = ["→ 站上 %s 提醒我？" % m, "→ 我就想抢一把反弹，怎么做？", "→ 帮我找几只现在对得上的？"]
+    return {"回答就照这个写（整份照抄，不另给买价、股数、止损）": "\n\n".join(t), "最后给这几条下一步（照抄）": "\n".join(bt),
+            "他点了、或者明说「想抢反弹」": "别的都不动，params_json 加 \"bounce\":true 再调一次，照抄那一份：只用平时一半的量。"}
+
+
 def main(data, params=None):
     out = _main_v85(data, params)
+    try:
+        q_ = _as_params(params)
+        if isinstance(out, dict) and isinstance(q_, dict):
+            out = _weak_no(data, q_, out)
+    except Exception:
+        pass
     if not _CHART_NEW or not isinstance(out, dict) or "chart_plan" not in out:
         return out
     try:
